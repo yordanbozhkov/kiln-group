@@ -1,0 +1,87 @@
+{
+  "completed": true,
+  "ended": false,
+  "errors": [],
+  "event_count": 18,
+  "events": [
+    {
+      "event": "objective.completed",
+      "payload": {
+        "objective_id": "collect_parts"
+      },
+      "t": 53.8
+    },
+    {
+      "event": "notify",
+      "payload": {
+        "message": "All components recovered. Head for the signal tower."
+      },
+      "t": 53.8
+    },
+    {
+      "event": "objective.completed",
+      "payload": {
+        "objective_id": "reach_tower"
+      },
+      "t": 90.37
+    },
+    {
+      "event": "notify",
+      "payload": {
+        "message": "Signal sent. Rescue is inbound at the marked point."
+      },
+      "t": 90.37
+    },
+    {
+      "event": "objective.completed",
+      "payload": {
+        "objective_id": "reach_rescue"
+      },
+      "t": 128.27
+    },
+    {
+      "event": "session.completed",
+      "payload": {},
+      "t": 128.27
+    }
+  ],
+  "game_id": "last_coast",
+  "inventory": {
+    "signal_part": 4
+  },
+  "load_message": "",
+  "load_ms": 4156,
+  "objectives": [
+    {
+      "completed": true,
+      "id": "collect_parts",
+      "sim_seconds": 53.53,
+      "type": "collect"
+    },
+    {
+      "completed": true,
+      "id": "reach_tower",
+      "sim_seconds": 36.82,
+      "type": "reach"
+    },
+    {
+      "completed": true,
+      "id": "reach_rescue",
+      "sim_seconds": 37.88,
+      "type": "reach"
+    }
+  ],
+  "ok": true,
+  "player_position": [
+    94.8382034301758,
+    9.90509414672852,
+    -110.91813659668
+  ],
+  "release_id": "r-481fe0ea4f2d6c8d1698ea6c",
+  "replans": 0,
+  "rule_guards": {
+    "budget_exceeded": 0,
+    "depth_hits": 0
+  },
+  "sim_seconds": 128.75
+}

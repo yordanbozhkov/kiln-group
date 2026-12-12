@@ -1,0 +1,65 @@
+"""Runtime configuration. Everything is local: loopback bind, per-run token, repo-local data directory."""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from quanta_engine import REPO_ROOT
+
+DEV_OWNER = "local-dev"
+
+
+@dataclass
+class Settings:
+    data_dir: Path
+    tokens: dict[str, str]                      # bearer token -> owner id (development identity only)
+    port: int = 8765
+    web_port: int = 3000
+    godot_exe: Path | None = None               # windowed executable (play, edit, capture)
+    godot_console_exe: Path | None = None       # console executable (headless validation/tests)
+    runtime_project: Path = REPO_ROOT / "apps" / "game-runtime"
+    capture_enabled: bool = True
+    game_check_enabled: bool = True
+    job_stage_delay_s: float = 0.0              # test hook: slows stages so cancellation can be exercised
+    extra_origins: tuple[str, ...] = ()
+    environment: str = "development"
+    allowed_origins: tuple[str, ...] = field(init=False)
+    allowed_hosts: tuple[str, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        if self.environment != "development":
+            # The token->owner development identity must never be used for a hosted deployment.
+            raise RuntimeError("Only the local development environment is implemented in this pre-alpha")
+        self.data_dir = Path(self.data_dir).resolve()
+        self.allowed_origins = tuple("http://%s:%d" % (h, self.web_port) for h in ("127.0.0.1", "localhost")) + tuple(self.extra_origins)
+        self.allowed_hosts = tuple("%s:%d" % (h, self.port) for h in ("127.0.0.1", "localhost")) + ("testserver",)
+        for name in ("releases", "drafts", "saves", "captures", "logs", "tmp"):
+            (self.data_dir / name).mkdir(parents=True, exist_ok=True)
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "quanta.db"
+
+    def runtime_available(self) -> bool:
+        return bool(self.godot_exe and self.godot_exe.is_file() and self.godot_console_exe and self.godot_console_exe.is_file()
+                    and (self.runtime_project / "project.godot").is_file())
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        token = os.environ.get("QUANTA_TOKEN", "")
+        if len(token) < 32:
+            raise RuntimeError("QUANTA_TOKEN must be set by the launcher (scripts/dev.ps1) to a random value of at least 32 characters")
+        toolchain = json.loads((REPO_ROOT / "toolchain.json").read_text(encoding="utf-8"))
+        godot_dir = Path(os.environ.get("QUANTA_GODOT_DIR", REPO_ROOT / ".tools" / "godot"))
+        exe, console = godot_dir / toolchain["godot"]["exe"], godot_dir / toolchain["godot"]["console_exe"]
+        return cls(
+            data_dir=Path(os.environ.get("QUANTA_DATA_DIR", REPO_ROOT / ".quanta")),
+            tokens={token: DEV_OWNER},
+            port=int(os.environ.get("QUANTA_API_PORT", "8765")),
+            web_port=int(os.environ.get("QUANTA_WEB_PORT", "3000")),
+            godot_exe=exe if exe.is_file() else None,
+            godot_console_exe=console if console.is_file() else None,
+            capture_enabled=os.environ.get("QUANTA_CAPTURE", "1") != "0",
+        )

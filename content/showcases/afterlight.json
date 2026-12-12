@@ -1,0 +1,540 @@
+{
+  "schema_version": "0.1.0",
+  "id": "afterlight",
+  "revision": 1,
+  "runtime_version": "0.1.0",
+  "title": "Afterlight",
+  "genre": "survival",
+  "description": "The light is going and the forest is getting cold. Gather wood, stone and fibre, craft a camp kit and carry it to the clearing before dark.",
+  "world": {
+    "seed": 408127,
+    "generator_version": "0.1.0",
+    "catalogue_version": "0.1.0",
+    "size_m": 256,
+    "biome": "forest",
+    "elevation_m": 12,
+    "vegetation_density": 0.6,
+    "lighting": "dusk",
+    "spawn": [
+      0,
+      0,
+      0
+    ]
+  },
+  "session": {
+    "max_players": 1,
+    "mode": "offline",
+    "friendly_fire": false
+  },
+  "modules": [
+    {
+      "id": "movement",
+      "version": "1.0.0",
+      "config": {
+        "walk_speed": 4.5,
+        "sprint_speed": 7.5,
+        "jump_height": 1.1
+      }
+    },
+    {
+      "id": "interaction",
+      "version": "1.0.0",
+      "config": {
+        "range_m": 3
+      }
+    },
+    {
+      "id": "inventory",
+      "version": "1.0.0",
+      "config": {
+        "capacity_kg": 30
+      }
+    },
+    {
+      "id": "objectives",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "rules",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "gathering",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "crafting",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "attributes",
+      "version": "1.0.0",
+      "config": {
+        "max_health": 100
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "wood",
+      "name": "Wood",
+      "max_stack": 50,
+      "weight_kg": 0.5,
+      "tags": [
+        "resource"
+      ]
+    },
+    {
+      "id": "stone",
+      "name": "Stone",
+      "max_stack": 50,
+      "weight_kg": 0.8,
+      "tags": [
+        "resource"
+      ]
+    },
+    {
+      "id": "fiber",
+      "name": "Plant fibre",
+      "max_stack": 50,
+      "weight_kg": 0.1,
+      "tags": [
+        "resource"
+      ]
+    },
+    {
+      "id": "stone_axe",
+      "name": "Stone axe",
+      "max_stack": 1,
+      "weight_kg": 1.2,
+      "tags": [
+        "tool"
+      ]
+    },
+    {
+      "id": "camp_kit",
+      "name": "Camp kit",
+      "max_stack": 1,
+      "weight_kg": 4.0,
+      "tags": [
+        "crafted"
+      ]
+    }
+  ],
+  "recipes": [
+    {
+      "id": "stone_axe_recipe",
+      "inputs": [
+        {
+          "item_id": "wood",
+          "quantity": 2
+        },
+        {
+          "item_id": "stone",
+          "quantity": 2
+        },
+        {
+          "item_id": "fiber",
+          "quantity": 1
+        }
+      ],
+      "output": {
+        "item_id": "stone_axe",
+        "quantity": 1
+      }
+    },
+    {
+      "id": "camp_kit_recipe",
+      "inputs": [
+        {
+          "item_id": "wood",
+          "quantity": 5
+        },
+        {
+          "item_id": "stone",
+          "quantity": 3
+        },
+        {
+          "item_id": "fiber",
+          "quantity": 3
+        }
+      ],
+      "output": {
+        "item_id": "camp_kit",
+        "quantity": 1
+      }
+    }
+  ],
+  "entities": [
+    {
+      "id": "wood_01",
+      "asset_id": "builtin.tree_pine",
+      "kind": "resource",
+      "position": [
+        6.0,
+        0,
+        14.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 4
+    },
+    {
+      "id": "wood_02",
+      "asset_id": "builtin.tree_pine",
+      "kind": "resource",
+      "position": [
+        14.0,
+        0,
+        19.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 4
+    },
+    {
+      "id": "wood_03",
+      "asset_id": "builtin.tree_pine",
+      "kind": "resource",
+      "position": [
+        -24.0,
+        0,
+        2.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 4
+    },
+    {
+      "id": "wood_04",
+      "asset_id": "builtin.tree_pine",
+      "kind": "resource",
+      "position": [
+        -20.0,
+        0,
+        -41.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 4
+    },
+    {
+      "id": "wood_05",
+      "asset_id": "builtin.tree_pine",
+      "kind": "resource",
+      "position": [
+        -21.0,
+        0,
+        -30.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 4
+    },
+    {
+      "id": "stone_01",
+      "asset_id": "builtin.rock",
+      "kind": "resource",
+      "position": [
+        -8.0,
+        0,
+        -12.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "stone",
+      "quantity": 3
+    },
+    {
+      "id": "stone_02",
+      "asset_id": "builtin.rock",
+      "kind": "resource",
+      "position": [
+        19.0,
+        0,
+        33.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "stone",
+      "quantity": 3
+    },
+    {
+      "id": "stone_03",
+      "asset_id": "builtin.rock",
+      "kind": "resource",
+      "position": [
+        -44.0,
+        0,
+        0.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "stone",
+      "quantity": 3
+    },
+    {
+      "id": "stone_04",
+      "asset_id": "builtin.rock",
+      "kind": "resource",
+      "position": [
+        -36.0,
+        0,
+        45.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "stone",
+      "quantity": 3
+    },
+    {
+      "id": "fiber_01",
+      "asset_id": "builtin.bush",
+      "kind": "resource",
+      "position": [
+        -5.0,
+        0,
+        -19.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "fiber",
+      "quantity": 2
+    },
+    {
+      "id": "fiber_02",
+      "asset_id": "builtin.bush",
+      "kind": "resource",
+      "position": [
+        2.0,
+        0,
+        22.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "fiber",
+      "quantity": 2
+    },
+    {
+      "id": "fiber_03",
+      "asset_id": "builtin.bush",
+      "kind": "resource",
+      "position": [
+        -21.0,
+        0,
+        -14.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "fiber",
+      "quantity": 2
+    },
+    {
+      "id": "fiber_04",
+      "asset_id": "builtin.bush",
+      "kind": "resource",
+      "position": [
+        -12.0,
+        0,
+        -36.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "fiber",
+      "quantity": 2
+    },
+    {
+      "id": "campsite",
+      "asset_id": "builtin.marker",
+      "kind": "marker",
+      "position": [
+        50.0,
+        0,
+        -14.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "gather_wood",
+      "type": "collect",
+      "target_id": "wood",
+      "quantity": 7,
+      "label": "Gather wood"
+    },
+    {
+      "id": "gather_stone",
+      "type": "collect",
+      "target_id": "stone",
+      "quantity": 5,
+      "label": "Gather stone"
+    },
+    {
+      "id": "gather_fiber",
+      "type": "collect",
+      "target_id": "fiber",
+      "quantity": 4,
+      "label": "Gather plant fibre"
+    },
+    {
+      "id": "craft_axe",
+      "type": "craft",
+      "target_id": "stone_axe",
+      "quantity": 1,
+      "label": "Craft a stone axe"
+    },
+    {
+      "id": "craft_camp",
+      "type": "craft",
+      "target_id": "camp_kit",
+      "quantity": 1,
+      "label": "Craft a camp kit"
+    },
+    {
+      "id": "reach_campsite",
+      "type": "reach",
+      "target_id": "campsite",
+      "quantity": 1,
+      "label": "Carry the kit to the clearing"
+    }
+  ],
+  "rules": [
+    {
+      "id": "camp_ready",
+      "event": "crafting.completed",
+      "condition": {
+        "type": "item_quantity_at_least",
+        "target_id": "camp_kit",
+        "quantity": 1
+      },
+      "action": {
+        "type": "notify",
+        "message": "Camp kit ready. Follow the beacon to the clearing."
+      },
+      "frequency": "once_per_session"
+    }
+  ]
+}

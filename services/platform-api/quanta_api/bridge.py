@@ -1,0 +1,211 @@
+"""Safe local bridge to the Godot runtime.
+
+Only the configured Godot executable is ever started, always with an argument array (never a shell),
+a fixed project path and a package directory that was resolved from the database and verified to live
+inside the data directory. Output is bounded and tokens are redacted before anything is stored.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import threading
+import uuid
+from pathlib import Path
+
+from .config import Settings
+from .store import Store, now
+
+MAX_OUTPUT_LINES = 200
+MAX_LINE_CHARS = 500
+_HEX64 = re.compile(r"^[a-f0-9]{64}$")
+
+
+class BridgeError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code, self.message = code, message
+
+
+class RuntimeBridge:
+    def __init__(self, settings: Settings, store: Store):
+        self.settings = settings
+        self.store = store
+        self._lock = threading.Lock()
+        self._procs: dict[str, subprocess.Popen] = {}      # launch id -> process (only processes we started)
+        self._output: dict[str, list[str]] = {}
+        self._threads: list[threading.Thread] = []
+        self._stopped: set[str] = set()                     # launches the user stopped from Quanta
+
+    def available(self) -> bool:
+        return self.settings.runtime_available()
+
+    # ---- path safety ------------------------------------------------------------------------------
+    def package_dir(self, root_name: str, manifest_hash: str) -> Path:
+        """Resolve <data>/<releases|drafts>/<sha256> and prove it stays inside that root."""
+        if root_name not in ("releases", "drafts") or not _HEX64.match(manifest_hash):
+            raise BridgeError("package.reference", "Invalid package reference")
+        root = (self.settings.data_dir / root_name).resolve()
+        path = (root / manifest_hash).resolve()
+        if path.parent != root or not path.is_dir() or path.is_symlink():
+            raise BridgeError("package.missing", "Package is not available on this machine")
+        return path
+
+    def save_dir(self, manifest_hash: str, owner: str) -> Path:
+        if not _HEX64.match(manifest_hash) or not re.match(r"^[a-z0-9-]{1,40}$", owner):
+            raise BridgeError("package.reference", "Invalid save reference")
+        path = self.settings.data_dir / "saves" / manifest_hash / owner
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    # ---- process helpers ----------------------------------------------------------------------------
+    def _redact(self, line: str) -> str:
+        for token in self.settings.tokens:
+            line = line.replace(token, "[redacted]")
+        return line[:MAX_LINE_CHARS]
+
+    def _env(self, with_token: bool) -> dict[str, str]:
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("QUANTA_")}
+        if with_token:
+            env["QUANTA_TOKEN"] = next(iter(self.settings.tokens))
+        return env
+
+    def _argv(self, exe: Path, engine_args: list[str], user_args: list[str]) -> list[str]:
+        return [str(exe), *engine_args, "--path", str(self.settings.runtime_project), "--", *user_args]
+
+    def run_headless(self, mode: str, package: Path, timeout_s: float, extra: list[str] | None = None) -> dict:
+        """Run a non-interactive runtime mode (validate/test/unit) and return its result document."""
+        if not self.available():
+            raise BridgeError("runtime.unavailable", "The Godot runtime is not installed. Run scripts/setup.ps1.")
+        result_path = self.settings.data_dir / "tmp" / ("result-%s.json" % uuid.uuid4().hex)
+        argv = self._argv(self.settings.godot_console_exe, ["--headless", "--fixed-fps", "60"],
+                          ["--mode=" + mode, "--package=" + package.as_posix(), "--result=" + result_path.as_posix(), *(extra or [])])
+        try:
+            proc = subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  timeout=timeout_s, env=self._env(False), cwd=str(self.settings.data_dir), text=True,
+                                  encoding="utf-8", errors="replace")
+            lines = [self._redact(line) for line in proc.stdout.splitlines()[-MAX_OUTPUT_LINES:]]
+            result = None
+            if result_path.is_file():
+                try:
+                    result = json.loads(result_path.read_text(encoding="utf-8"))
+                except json.JSONDecodeError:
+                    result = None
+            return {"returncode": proc.returncode, "result": result, "output": lines, "timed_out": False}
+        except subprocess.TimeoutExpired:
+            return {"returncode": None, "result": None, "output": [], "timed_out": True}
+        finally:
+            result_path.unlink(missing_ok=True)
+
+    def capture(self, package: Path, out_png: Path, timeout_s: float = 60.0, extra: list[str] | None = None) -> dict:
+        """Render an actual runtime screenshot of a package (needs a display and GPU)."""
+        if not self.available():
+            raise BridgeError("runtime.unavailable", "The Godot runtime is not installed")
+        result_path = self.settings.data_dir / "tmp" / ("capture-%s.json" % uuid.uuid4().hex)
+        argv = self._argv(self.settings.godot_console_exe, ["--resolution", "1280x720", "--position", "40,40"],
+                          ["--mode=capture", "--package=" + package.as_posix(), "--out=" + out_png.as_posix(),
+                           "--result=" + result_path.as_posix(), *(extra or [])])
+        try:
+            proc = subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  timeout=timeout_s, env=self._env(False), cwd=str(self.settings.data_dir), text=True,
+                                  encoding="utf-8", errors="replace")
+            result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.is_file() else {}
+            return {"ok": proc.returncode == 0 and out_png.is_file(), "result": result}
+        except (subprocess.TimeoutExpired, json.JSONDecodeError):
+            return {"ok": False, "result": {}}
+        finally:
+            result_path.unlink(missing_ok=True)
+
+    # ---- interactive sessions -----------------------------------------------------------------------
+    def active_launch(self) -> str | None:
+        with self._lock:
+            for launch_id, proc in self._procs.items():
+                if proc.poll() is None:
+                    return launch_id
+        return None
+
+    def launch(self, owner: str, kind: str, package: Path, user_args: list[str], release_id: str | None = None,
+               project_id: str | None = None, with_token: bool = False) -> dict:
+        if not self.available():
+            raise BridgeError("runtime.unavailable", "The Godot runtime is not installed. Run scripts/setup.ps1.")
+        if self.active_launch() is not None:
+            raise BridgeError("launch.already_running", "A Quanta runtime window is already open. Close it before starting another.")
+        launch = self.store.create_launch(owner, kind, release_id, project_id)
+        argv = self._argv(self.settings.godot_exe, [], ["--package=" + package.as_posix(), *user_args])
+        try:
+            proc = subprocess.Popen(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    env=self._env(with_token), cwd=str(self.settings.data_dir), text=True, encoding="utf-8",
+                                    errors="replace")
+        except OSError as exc:
+            self.store.update_launch(launch["id"], state="failed", message="Could not start the runtime: %s" % exc.strerror, ended_at=now())
+            raise BridgeError("launch.failed", "Could not start the runtime") from exc
+        with self._lock:
+            self._procs[launch["id"]] = proc
+            self._output[launch["id"]] = []
+        thread = threading.Thread(target=self._watch, args=(launch["id"], owner, release_id, proc), daemon=True)
+        with self._lock:
+            self._threads = [t for t in self._threads if t.is_alive()] + [thread]
+        thread.start()
+        return self.store.get_launch(owner, launch["id"])
+
+    def _watch(self, launch_id: str, owner: str, release_id: str | None, proc: subprocess.Popen) -> None:
+        rejected = None
+        assert proc.stdout is not None
+        for raw in proc.stdout:
+            line = self._redact(raw.rstrip())
+            with self._lock:
+                buf = self._output[launch_id]
+                buf.append(line)
+                if len(buf) > MAX_OUTPUT_LINES:
+                    del buf[0]
+            if line.startswith("{") and '"quanta"' in line:
+                try:
+                    status = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if status.get("state") == "ready":
+                    self.store.update_launch(launch_id, state="running", message="Runtime ready")
+                    if release_id:
+                        self.store.mark_played(owner, release_id)     # actual last-played time, set only on a real start
+                elif status.get("state") in ("rejected", "error"):
+                    rejected = "%s (%s)" % (status.get("message", "Package rejected"), status.get("code", "unknown"))
+                    self.store.update_launch(launch_id, state="rejected", message=rejected[:300])
+        code = proc.wait()
+        with self._lock:
+            stopped = launch_id in self._stopped
+            self._stopped.discard(launch_id)
+        if stopped:
+            self.store.update_launch(launch_id, state="exited", exit_code=code, message="Stopped from Quanta", ended_at=now())
+        elif rejected is None:
+            self.store.update_launch(launch_id, state="exited" if code == 0 else "failed", exit_code=code,
+                                     message="Runtime closed" if code == 0 else "Runtime exited with code %d" % code, ended_at=now())
+        else:
+            self.store.update_launch(launch_id, exit_code=code, ended_at=now())
+        with self._lock:
+            self._procs.pop(launch_id, None)
+
+    def output(self, launch_id: str) -> list[str]:
+        with self._lock:
+            return list(self._output.get(launch_id, []))
+
+    def stop(self, launch_id: str) -> bool:
+        with self._lock:
+            proc = self._procs.get(launch_id)
+        if proc is None or proc.poll() is not None:
+            return False
+        with self._lock:
+            self._stopped.add(launch_id)
+        proc.terminate()
+        return True
+
+    def shutdown(self) -> None:
+        with self._lock:
+            procs = list(self._procs.values())
+            threads = list(self._threads)
+            self._stopped.update(self._procs.keys())
+        for proc in procs:                # only children this bridge started
+            if proc.poll() is None:
+                proc.terminate()
+        for thread in threads:            # let watchers record the exit before the database closes
+            thread.join(timeout=10)

@@ -1,0 +1,157 @@
+{
+  "cases": [
+    {
+      "failures": [],
+      "name": "test_assembly_orders_modules_by_dependency",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_assembly_rejects_missing_dependency",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_assembly_rejects_unknown_and_duplicate_modules",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_attribute_modifiers",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_combat_range_cooldown_and_defeat",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_crafting_does_not_consume_when_output_cannot_fit",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_crafting_is_atomic",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_duplicate_craft_request_is_idempotent",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_duplicate_interaction_request_grants_once",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_full_inventory_leaves_loot_in_the_world",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_gathering_depletes_and_respects_cooldown",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_health_is_clamped_and_death_happens_once",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_interaction_requires_range_and_a_valid_target",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_inventory_enforces_stack_and_capacity",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_inventory_rejects_invalid_quantities",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_inventory_transactions_are_atomic",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_npc_chases_and_damages_the_player",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_objective_completion_is_not_replayable",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_objectives_complete_in_order_from_state",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_once_rules_fire_once",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_reach_requires_entering_the_marker",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_restore_rejects_foreign_and_malformed_saves",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_rule_budget_per_tick",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_rule_conditions_and_actions",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_save_from_another_release_is_never_applied",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_save_roundtrip_restores_progress",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_save_store_atomic_write_and_backup",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_schema_interpreter_accepts_and_rejects",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_self_triggering_rule_is_bounded",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_simultaneous_pickup_has_one_winner",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "ok": true,
+  "passed": 30
+}

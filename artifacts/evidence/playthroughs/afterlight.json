@@ -1,0 +1,82 @@
+{
+  "completed": true,
+  "ended": false,
+  "errors": [],
+  "event_count": 15,
+  "events": [
+    {
+      "event": "objective.completed",
+      "payload": {
+        "objective_id": "collect_wood"
+      },
+      "t": 3.1
+    },
+    {
+      "event": "objective.completed",
+      "payload": {
+        "objective_id": "collect_stone"
+      },
+      "t": 4.98
+    },
+    {
+      "event": "crafting.completed",
+      "payload": {
+        "item_id": "camp_kit",
+        "quantity": 1,
+        "recipe_id": "camp_recipe"
+      },
+      "t": 5.22
+    },
+    {
+      "event": "objective.completed",
+      "payload": {
+        "objective_id": "craft_camp"
+      },
+      "t": 5.22
+    },
+    {
+      "event": "session.completed",
+      "payload": {},
+      "t": 5.22
+    }
+  ],
+  "game_id": "afterlight",
+  "inventory": {
+    "camp_kit": 1
+  },
+  "load_message": "",
+  "load_ms": 953,
+  "objectives": [
+    {
+      "completed": true,
+      "id": "collect_wood",
+      "sim_seconds": 2.83,
+      "type": "collect"
+    },
+    {
+      "completed": true,
+      "id": "collect_stone",
+      "sim_seconds": 1.87,
+      "type": "collect"
+    },
+    {
+      "completed": true,
+      "id": "craft_camp",
+      "sim_seconds": 0.1,
+      "type": "craft"
+    }
+  ],
+  "ok": true,
+  "player_position": [
+    9.86064052581787,
+    6.55778741836548,
+    5.52308654785156
+  ],
+  "release_id": "r-a0a58b7b46884f338e591689",
+  "replans": 0,
+  "rule_guards": {
+    "budget_exceeded": 0,
+    "depth_hits": 0
+  },
+  "sim_seconds": 5.32
+}

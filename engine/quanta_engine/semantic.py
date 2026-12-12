@@ -8,7 +8,7 @@ from __future__ import annotations
 from . import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION
 from . import catalogue
 from .contracts import schema_errors
-from .worldgen import World, generate
+from .worldgen import World, generate_cached as generate
 
 INTERACTABLE_KINDS = ("resource", "loot", "marker", "npc")
 UNSUPPORTED_EVENTS = {"timer.completed": "Timers are not implemented in runtime %s" % RUNTIME_VERSION}

@@ -137,6 +137,16 @@ func stop() -> void:
 		modules[id].stop()
 
 
+## Breaks the session <-> module reference cycles so the whole graph is freed. Call once, when finished.
+func dispose() -> void:
+	for id: String in modules.keys():
+		modules[id].session = null
+		set(id, null)
+	modules.clear()
+	module_order.clear()
+	terrain_height_fn = Callable()
+
+
 func log_line(code: String, message: String) -> void:
 	if log_lines.size() < 500:
 		log_lines.append("%s %s" % [code, message])

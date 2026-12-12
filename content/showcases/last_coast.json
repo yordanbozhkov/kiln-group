@@ -1,0 +1,258 @@
+{
+  "schema_version": "0.1.0",
+  "id": "last_coast",
+  "revision": 1,
+  "runtime_version": "0.1.0",
+  "title": "The Last Coast",
+  "genre": "exploration",
+  "description": "A survey island with a dead transmitter. Recover four signal components, bring them to the tower and walk out to the rescue point.",
+  "world": {
+    "seed": 408128,
+    "generator_version": "0.1.0",
+    "catalogue_version": "0.1.0",
+    "size_m": 512,
+    "biome": "island",
+    "elevation_m": 14,
+    "vegetation_density": 0.5,
+    "lighting": "day",
+    "spawn": [
+      0,
+      0,
+      0
+    ]
+  },
+  "session": {
+    "max_players": 1,
+    "mode": "offline",
+    "friendly_fire": false
+  },
+  "modules": [
+    {
+      "id": "movement",
+      "version": "1.0.0",
+      "config": {
+        "walk_speed": 4.5,
+        "sprint_speed": 7.5,
+        "jump_height": 1.1
+      }
+    },
+    {
+      "id": "interaction",
+      "version": "1.0.0",
+      "config": {
+        "range_m": 3
+      }
+    },
+    {
+      "id": "inventory",
+      "version": "1.0.0",
+      "config": {
+        "capacity_kg": 30
+      }
+    },
+    {
+      "id": "objectives",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "rules",
+      "version": "1.0.0",
+      "config": {}
+    }
+  ],
+  "items": [
+    {
+      "id": "signal_part",
+      "name": "Signal component",
+      "max_stack": 10,
+      "weight_kg": 1.5,
+      "tags": [
+        "component"
+      ]
+    }
+  ],
+  "recipes": [],
+  "entities": [
+    {
+      "id": "part_01",
+      "asset_id": "builtin.signal_part",
+      "kind": "loot",
+      "position": [
+        -22.0,
+        0,
+        -12.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "signal_part",
+      "quantity": 1
+    },
+    {
+      "id": "part_02",
+      "asset_id": "builtin.signal_part",
+      "kind": "loot",
+      "position": [
+        3.0,
+        0,
+        53.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "signal_part",
+      "quantity": 1
+    },
+    {
+      "id": "part_03",
+      "asset_id": "builtin.signal_part",
+      "kind": "loot",
+      "position": [
+        51.0,
+        0,
+        65.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "signal_part",
+      "quantity": 1
+    },
+    {
+      "id": "part_04",
+      "asset_id": "builtin.signal_part",
+      "kind": "loot",
+      "position": [
+        -90.0,
+        0,
+        -102.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "signal_part",
+      "quantity": 1
+    },
+    {
+      "id": "signal_tower",
+      "asset_id": "builtin.beacon_tower",
+      "kind": "marker",
+      "position": [
+        58.0,
+        0,
+        98.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "rescue_point",
+      "asset_id": "builtin.marker",
+      "kind": "marker",
+      "position": [
+        95.0,
+        0,
+        -112.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "collect_parts",
+      "type": "collect",
+      "target_id": "signal_part",
+      "quantity": 4,
+      "label": "Recover signal components"
+    },
+    {
+      "id": "reach_tower",
+      "type": "reach",
+      "target_id": "signal_tower",
+      "quantity": 1,
+      "label": "Bring them to the signal tower"
+    },
+    {
+      "id": "reach_rescue",
+      "type": "reach",
+      "target_id": "rescue_point",
+      "quantity": 1,
+      "label": "Reach the rescue point"
+    }
+  ],
+  "rules": [
+    {
+      "id": "parts_found",
+      "event": "item.collected",
+      "condition": {
+        "type": "item_quantity_at_least",
+        "target_id": "signal_part",
+        "quantity": 4
+      },
+      "action": {
+        "type": "notify",
+        "message": "All components recovered. Head for the signal tower."
+      },
+      "frequency": "once_per_session"
+    },
+    {
+      "id": "signal_sent",
+      "event": "objective.completed",
+      "condition": {
+        "type": "objective_is",
+        "target_id": "reach_tower"
+      },
+      "action": {
+        "type": "notify",
+        "message": "Signal sent. Rescue is inbound at the marked point."
+      },
+      "frequency": "once_per_session"
+    }
+  ]
+}

@@ -66,6 +66,7 @@ func _ready() -> void:
 	get_window().title = "Quanta"
 	if mode == "unit":
 		var tests: RefCounted = load("res://tests/unit_tests.gd").new()
+		tests.tmp_dir = String(args.get("tmp-dir", "")).replace("\\", "/")
 		var report: Dictionary = tests.run()
 		_finish(EXIT_OK if report["failed"] == 0 else EXIT_TEST_FAILED, report)
 		return
@@ -117,6 +118,7 @@ func _ready() -> void:
 			result["release_id"] = pkg.manifest["release_id"]
 			result["game_id"] = pkg.game["id"]
 			result["load_ms"] = Time.get_ticks_msec() - started
+			result["load_message"] = game.load_message
 			if args.has("save-dir"):
 				result["saved"] = game.save_game(false)
 			_finish(EXIT_OK if result["ok"] else EXIT_TEST_FAILED, result))

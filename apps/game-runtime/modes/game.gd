@@ -69,6 +69,12 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 	return ""
 
 
+func _exit_tree() -> void:
+	if session != null:
+		session.stop()
+		session.dispose()
+
+
 func _try_load() -> void:
 	for candidate: Dictionary in saves.read_candidates():
 		# Restore into a scratch session first so a rejected save cannot leave partial state behind.
@@ -77,6 +83,7 @@ func _try_load() -> void:
 			return
 		probe.start()
 		var err: String = probe.restore(candidate)
+		probe.dispose()
 		if not err.is_empty():
 			load_message = "Save not loaded: " + err
 			continue

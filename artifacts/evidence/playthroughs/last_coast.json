@@ -1,0 +1,60 @@
+{
+  "completed": true,
+  "ended": false,
+  "errors": [],
+  "event_count": 9,
+  "events": [
+    {
+      "event": "objective.completed",
+      "payload": {
+        "objective_id": "collect_parts"
+      },
+      "t": 3.63
+    },
+    {
+      "event": "objective.completed",
+      "payload": {
+        "objective_id": "reach_rescue"
+      },
+      "t": 4.83
+    },
+    {
+      "event": "session.completed",
+      "payload": {},
+      "t": 4.83
+    }
+  ],
+  "game_id": "last_coast",
+  "inventory": {
+    "signal_part": 2
+  },
+  "load_message": "",
+  "load_ms": 301,
+  "objectives": [
+    {
+      "completed": true,
+      "id": "collect_parts",
+      "sim_seconds": 3.37,
+      "type": "collect"
+    },
+    {
+      "completed": true,
+      "id": "reach_rescue",
+      "sim_seconds": 1.47,
+      "type": "reach"
+    }
+  ],
+  "ok": true,
+  "player_position": [
+    24.0071983337402,
+    11.3771629333496,
+    14.4116201400757
+  ],
+  "release_id": "r-1bf7ce23108394c71bbd4798",
+  "replans": 0,
+  "rule_guards": {
+    "budget_exceeded": 0,
+    "depth_hits": 0
+  },
+  "sim_seconds": 5.35
+}

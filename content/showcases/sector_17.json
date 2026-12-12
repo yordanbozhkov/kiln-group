@@ -1,0 +1,317 @@
+{
+  "schema_version": "0.1.0",
+  "id": "sector_17",
+  "revision": 1,
+  "runtime_version": "0.1.0",
+  "title": "Sector 17",
+  "genre": "scavenging",
+  "description": "An abandoned freight yard under grey skies. Recover supplies, take the access card from the guarded locker and reach the exit gate.",
+  "world": {
+    "seed": 408129,
+    "generator_version": "0.1.0",
+    "catalogue_version": "0.1.0",
+    "size_m": 256,
+    "biome": "industrial",
+    "elevation_m": 2,
+    "vegetation_density": 0.4,
+    "lighting": "overcast",
+    "spawn": [
+      0,
+      0,
+      0
+    ]
+  },
+  "session": {
+    "max_players": 1,
+    "mode": "offline",
+    "friendly_fire": false
+  },
+  "modules": [
+    {
+      "id": "movement",
+      "version": "1.0.0",
+      "config": {
+        "walk_speed": 4.5,
+        "sprint_speed": 7.5,
+        "jump_height": 1.1
+      }
+    },
+    {
+      "id": "interaction",
+      "version": "1.0.0",
+      "config": {
+        "range_m": 3
+      }
+    },
+    {
+      "id": "inventory",
+      "version": "1.0.0",
+      "config": {
+        "capacity_kg": 30
+      }
+    },
+    {
+      "id": "objectives",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "rules",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "attributes",
+      "version": "1.0.0",
+      "config": {
+        "max_health": 100
+      }
+    },
+    {
+      "id": "combat",
+      "version": "1.0.0",
+      "config": {
+        "damage": 12
+      }
+    },
+    {
+      "id": "npc",
+      "version": "1.0.0",
+      "config": {}
+    }
+  ],
+  "items": [
+    {
+      "id": "supplies",
+      "name": "Supplies",
+      "max_stack": 50,
+      "weight_kg": 1.0,
+      "tags": [
+        "resource"
+      ]
+    },
+    {
+      "id": "access_card",
+      "name": "Access card",
+      "max_stack": 1,
+      "weight_kg": 0.1,
+      "tags": [
+        "key"
+      ]
+    }
+  ],
+  "recipes": [],
+  "entities": [
+    {
+      "id": "cache_01",
+      "asset_id": "builtin.loot",
+      "kind": "loot",
+      "position": [
+        5.0,
+        0,
+        17.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 2
+    },
+    {
+      "id": "cache_02",
+      "asset_id": "builtin.crate",
+      "kind": "loot",
+      "position": [
+        -24.0,
+        0,
+        -3.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 2
+    },
+    {
+      "id": "cache_03",
+      "asset_id": "builtin.barrel",
+      "kind": "loot",
+      "position": [
+        -16.0,
+        0,
+        33.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 2
+    },
+    {
+      "id": "cache_04",
+      "asset_id": "builtin.loot",
+      "kind": "loot",
+      "position": [
+        43.0,
+        0,
+        -41.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 2
+    },
+    {
+      "id": "cache_05",
+      "asset_id": "builtin.crate",
+      "kind": "loot",
+      "position": [
+        -54.0,
+        0,
+        -54.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 2
+    },
+    {
+      "id": "card_locker",
+      "asset_id": "builtin.loot",
+      "kind": "loot",
+      "position": [
+        -5.0,
+        0,
+        -60.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "access_card",
+      "quantity": 1
+    },
+    {
+      "id": "exit_gate",
+      "asset_id": "builtin.marker",
+      "kind": "marker",
+      "position": [
+        -19.0,
+        0,
+        78.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "sentry_01",
+      "asset_id": "builtin.sentry",
+      "kind": "npc",
+      "position": [
+        0.0,
+        0,
+        -57.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "recover_supplies",
+      "type": "collect",
+      "target_id": "supplies",
+      "quantity": 6,
+      "label": "Recover supplies"
+    },
+    {
+      "id": "find_card",
+      "type": "collect",
+      "target_id": "access_card",
+      "quantity": 1,
+      "label": "Find the access card"
+    },
+    {
+      "id": "reach_exit",
+      "type": "reach",
+      "target_id": "exit_gate",
+      "quantity": 1,
+      "label": "Reach the exit gate"
+    }
+  ],
+  "rules": [
+    {
+      "id": "card_found",
+      "event": "item.collected",
+      "condition": {
+        "type": "item_quantity_at_least",
+        "target_id": "access_card",
+        "quantity": 1
+      },
+      "action": {
+        "type": "notify",
+        "message": "Access card acquired. The exit gate is marked."
+      },
+      "frequency": "once_per_session"
+    }
+  ]
+}

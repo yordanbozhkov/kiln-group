@@ -24,7 +24,7 @@ from . import catalogue
 from .canonical import CanonicalError, canonical_bytes, canonical_hash, parse_strict, sha256_hex
 from .contracts import schema_errors
 from .semantic import INTERACTABLE_KINDS, has_errors, validate_spec, validate_world
-from .worldgen import CELL_M, CHUNK_M, HEIGHT_BASE_CM, World, generate
+from .worldgen import CELL_M, CHUNK_M, HEIGHT_BASE_CM, World, generate_cached as generate
 
 ALLOWED_FILES = {
     "game.json": 2 * 1024 * 1024,

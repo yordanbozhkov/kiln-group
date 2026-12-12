@@ -39,7 +39,8 @@ func write(snapshot: Dictionary) -> bool:
 	f.flush()
 	f.close()
 	# Verify the temporary file before it replaces anything.
-	if typeof(JSON.parse_string(FileAccess.get_file_as_string(tmp))) != TYPE_DICTIONARY:
+	var check := JSON.new()
+	if check.parse(FileAccess.get_file_as_string(tmp)) != OK or typeof(check.data) != TYPE_DICTIONARY:
 		DirAccess.remove_absolute(tmp)
 		last_error = "Save verification failed"
 		return false
@@ -61,10 +62,11 @@ func read_candidates() -> Array[Dictionary]:
 		var f := FileAccess.open(p, FileAccess.READ)
 		if f == null or f.get_length() > MAX_SAVE_BYTES:
 			continue
-		var parsed: Variant = JSON.parse_string(f.get_as_text())
+		var json := JSON.new()
+		var parsed_ok := json.parse(f.get_as_text()) == OK
 		f.close()
-		if typeof(parsed) == TYPE_DICTIONARY:
-			out.append(parsed)
+		if parsed_ok and typeof(json.data) == TYPE_DICTIONARY:
+			out.append(json.data)
 	return out
 
 
