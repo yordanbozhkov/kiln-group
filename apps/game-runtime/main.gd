@@ -6,6 +6,7 @@ extends Node
 ##   --mode=validate  verify + load the package only, write --result
 ##   --mode=capture   render --out PNG (and optional --bench-seconds benchmark to --bench-out)
 ##   --mode=unit      run domain unit tests, write --result
+##   --mode=inputtest drive an interactive session with real key and mouse events, write --result
 ##   --mode=edit      native studio for a draft package (requires --api and QUANTA_TOKEN)
 ## Packages are data only and are verified (allowlist, sizes, SHA-256, schema, semantics) before use.
 
@@ -13,6 +14,7 @@ const PackageLoader = preload("res://core/package_loader.gd")
 const Hud = preload("res://ui/hud.gd")
 const Game = preload("res://modes/game.gd")
 const Autopilot = preload("res://modes/autopilot.gd")
+const InputProbe = preload("res://modes/input_probe.gd")
 
 const EXIT_OK := 0
 const EXIT_BAD_ARGS := 2
@@ -132,14 +134,22 @@ func _ready() -> void:
 		add_child(pilot)
 	elif mode == "capture":
 		_capture()
+	elif mode == "inputtest":
+		var probe: Node = InputProbe.new()
+		probe.game = game
+		probe.finished.connect(func(result: Dictionary) -> void:
+			result["release_id"] = pkg.manifest["release_id"]
+			result["game_id"] = pkg.game["id"]
+			_finish(EXIT_OK if result["ok"] else EXIT_TEST_FAILED, result))
+		add_child(probe)
 
 
 func _start_game(mode: String) -> String:
 	game = Game.new()
 	game.name = "Game"
 	add_child(game)
-	var interactive := mode == "play" or mode == "playtest"
-	var save_dir: String = args.get("save-dir", "") if mode != "playtest" else ""
+	var interactive := mode == "play" or mode == "playtest" or mode == "inputtest"
+	var save_dir: String = args.get("save-dir", "") if mode == "play" or mode == "test" else ""
 	var err: String = game.setup(pkg, hud, save_dir, interactive, args.get("quality", "balanced"))
 	if err.is_empty():
 		game.quit_requested.connect(_on_game_quit)

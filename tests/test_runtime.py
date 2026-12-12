@@ -4,6 +4,7 @@ Covers AC05 (data-only packages), AC06 (rejection before load), AC07 (same runti
 AC10/AC11 (domain invariants and save integrity, via the in-engine unit tests) and AC19 (no game-specific code).
 """
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ from quanta_engine.canonical import canonical_bytes, sha256_hex
 pytestmark = requires_godot
 RUNTIME = ROOT / "apps" / "game-runtime"
 SHOWCASES = ROOT / "content" / "showcases"
+EVIDENCE = ROOT / "artifacts" / "evidence"
 
 
 def run_runtime(mode, tmp_path, package=None, extra=(), timeout=300):
@@ -227,6 +229,23 @@ def test_corrupt_save_falls_back_cleanly(tmp_path, packages):
     (save_dir / "save.json").write_text("{\"schema_version\": 1, \"release_id\": ")
     code, result, out = run_runtime("test", tmp_path, packages["afterlight"], extra=["--save-dir=" + save_dir.as_posix()])
     assert code == 0 and result["ok"] and result["load_message"] == "", out
+
+
+@pytest.mark.skipif(os.environ.get("QUANTA_SKIP_WINDOWED") == "1", reason="windowed runtime disabled by QUANTA_SKIP_WINDOWED")
+@pytest.mark.parametrize("name", ["showcase_afterlight", "showcase_sector_17"])
+def test_real_keyboard_and_mouse_input_drives_the_player(tmp_path, packages, name):
+    """The interactive player is driven with real key and mouse events (not scripted intents): AC07."""
+    result = tmp_path / "input.json"
+    argv = [str(godot_paths()[1]), "--resolution", "1280x720", "--position", "60,60", "--path", str(RUNTIME), "--",
+            "--mode=inputtest", "--package=" + Path(packages[name]).as_posix(), "--result=" + result.as_posix()]
+    proc = subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          timeout=180, text=True, encoding="utf-8", errors="replace")
+    assert result.is_file(), proc.stdout[-2000:]
+    report = json.loads(result.read_text(encoding="utf-8"))
+    (EVIDENCE / ("input-probe-%s.json" % name.replace("showcase_", ""))).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    failed = [c for c in report["checks"] if not c["ok"]]
+    assert proc.returncode == 0 and report["ok"] and not failed, json.dumps(failed, indent=1)
+    assert len(report["checks"]) >= 10
 
 
 # ---- source scans ------------------------------------------------------------------------------------------------------
