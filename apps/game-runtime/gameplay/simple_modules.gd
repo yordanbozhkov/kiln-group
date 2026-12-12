@@ -1,0 +1,167 @@
+extends RefCounted
+## Small stateless/low-state modules grouped in one file. Each inner class follows the module lifecycle.
+
+const ModuleBase = preload("res://gameplay/module_base.gd")
+
+
+class Movement extends ModuleBase:
+	func walk_speed() -> float:
+		return float(config["walk_speed"])
+
+	func sprint_speed() -> float:
+		return maxf(float(config["sprint_speed"]), walk_speed())
+
+	func jump_velocity(gravity: float) -> float:
+		return sqrt(2.0 * gravity * float(config["jump_height"]))
+
+	func crouch_speed() -> float:
+		return walk_speed() * 0.5
+
+
+class Interaction extends ModuleBase:
+	const FOOTPRINT_TOLERANCE_M := 0.9
+
+	func range_m() -> float:
+		return float(config["range_m"])
+
+	## Authoritative distance check used by every interaction operation.
+	func in_range(actor: Vector3, target: Vector3) -> bool:
+		var flat := Vector2(actor.x - target.x, actor.z - target.z).length()
+		return flat <= range_m() + FOOTPRINT_TOLERANCE_M and absf(actor.y - target.y) <= range_m() + 2.5
+
+
+class Gathering extends ModuleBase:
+	const YIELD_PER_HARVEST := 1
+	const COOLDOWN_S := 0.3
+	var _last_time := -10.0
+
+	func harvest(entity_id: String, actor: Vector3) -> Dictionary:
+		var ent: Dictionary = session.entities.get(entity_id, {})
+		if ent.is_empty() or ent["def"]["kind"] != "resource":
+			return {"ok": false, "code": "gathering.invalid_target"}
+		if int(ent["remaining"]) <= 0:
+			return {"ok": false, "code": "gathering.depleted"}
+		if not session.interaction.in_range(actor, ent["position"]):
+			return {"ok": false, "code": "interaction.out_of_range"}
+		if session.clock - _last_time < COOLDOWN_S:
+			return {"ok": false, "code": "gathering.cooldown"}
+		var qty := mini(YIELD_PER_HARVEST, int(ent["remaining"]))
+		var item_id: String = ent["def"]["item_id"]
+		var err: String = session.inventory.transact([], [{"item_id": item_id, "quantity": qty}])
+		if not err.is_empty():
+			return {"ok": false, "code": err}
+		_last_time = session.clock
+		ent["remaining"] = int(ent["remaining"]) - qty
+		session.emit("item.collected", {"item_id": item_id, "quantity": qty, "source": entity_id})
+		if int(ent["remaining"]) <= 0:
+			ent["alive"] = false
+			session.emit("entity.destroyed", {"entity_id": entity_id, "cause": "depleted"})
+		return {"ok": true, "item_id": item_id, "quantity": qty, "remaining": int(ent["remaining"])}
+
+
+class Crafting extends ModuleBase:
+	func recipe(recipe_id: String) -> Dictionary:
+		for r: Dictionary in session.spec["recipes"]:
+			if r["id"] == recipe_id:
+				return r
+		return {}
+
+	func can_craft(recipe_id: String) -> bool:
+		var r := recipe(recipe_id)
+		if r.is_empty():
+			return false
+		for inp: Dictionary in r["inputs"]:
+			if session.inventory.count(inp["item_id"]) < int(inp["quantity"]):
+				return false
+		return true
+
+	func craft(recipe_id: String) -> Dictionary:
+		var r := recipe(recipe_id)
+		if r.is_empty():
+			return {"ok": false, "code": "crafting.unknown_recipe"}
+		# One transaction: ingredients are consumed and the output granted together, or nothing happens.
+		var err: String = session.inventory.transact(r["inputs"], [r["output"]])
+		if not err.is_empty():
+			return {"ok": false, "code": err}
+		session.emit("crafting.completed", {"recipe_id": recipe_id, "item_id": r["output"]["item_id"],
+				"quantity": int(r["output"]["quantity"])})
+		session.emit("item.collected", {"item_id": r["output"]["item_id"], "quantity": int(r["output"]["quantity"]),
+				"source": "recipe:" + recipe_id})
+		return {"ok": true, "item_id": r["output"]["item_id"], "quantity": int(r["output"]["quantity"])}
+
+
+class Combat extends ModuleBase:
+	const COOLDOWN_S := 0.6
+	const MELEE_RANGE_M := 2.6
+	var _last_attack := -10.0
+
+	func damage() -> float:
+		return float(config["damage"])
+
+	func ready() -> bool:
+		return session.clock - _last_attack >= COOLDOWN_S
+
+	func attack(target_id: String, actor: Vector3) -> Dictionary:
+		if not ready():
+			return {"ok": false, "code": "combat.cooldown"}
+		var ent: Dictionary = session.entities.get(target_id, {})
+		if ent.is_empty() or ent["def"]["kind"] != "npc" or not bool(ent["alive"]):
+			return {"ok": false, "code": "combat.invalid_target"}
+		var flat := Vector2(actor.x - ent["position"].x, actor.z - ent["position"].z).length()
+		if flat > MELEE_RANGE_M:
+			return {"ok": false, "code": "combat.out_of_range"}
+		_last_attack = session.clock
+		var died: bool = session.attributes.change(target_id, -damage())
+		session.emit("combat.hit", {"entity_id": target_id, "damage": damage(), "health": session.attributes.health(target_id)})
+		if died:
+			ent["alive"] = false
+			session.emit("entity.destroyed", {"entity_id": target_id, "cause": "defeated"})
+		return {"ok": true, "died": died}
+
+
+class Npc extends ModuleBase:
+	## Simple hostile state machine: idle -> chase -> attack. Direct steering over terrain (no navmesh).
+	var brains: Dictionary = {}   # entity id -> {state, cooldown, home}
+
+	func start() -> void:
+		for id: String in session.entities.keys():
+			var ent: Dictionary = session.entities[id]
+			if ent["def"]["kind"] != "npc":
+				continue
+			var stats: Dictionary = session.prefabs.get(ent["def"]["asset_id"], {}).get("npc", {})
+			brains[id] = {"state": "idle", "cooldown": 0.0, "home": ent["position"],
+				"speed": clampf(float(stats.get("speed", 2.5)), 0.0, 8.0),
+				"aggro": clampf(float(stats.get("aggro_range_m", 10.0)), 0.0, 40.0),
+				"reach": clampf(float(stats.get("attack_range_m", 1.8)), 0.5, 4.0),
+				"damage": clampf(float(stats.get("attack_damage", 5.0)), 0.0, 100.0),
+				"interval": clampf(float(stats.get("attack_cooldown_s", 1.2)), 0.3, 10.0)}
+			session.attributes.add_pool(id, float(stats.get("max_health", 30.0)))
+
+	func tick(delta: float) -> void:
+		if session.attributes.is_dead("player"):
+			return
+		for id: String in brains.keys():
+			var ent: Dictionary = session.entities[id]
+			var b: Dictionary = brains[id]
+			if not bool(ent["alive"]):
+				b["state"] = "dead"
+				continue
+			b["cooldown"] = maxf(0.0, float(b["cooldown"]) - delta)
+			var pos: Vector3 = ent["position"]
+			var to_player := Vector2(session.player_position.x - pos.x, session.player_position.z - pos.z)
+			var dist := to_player.length()
+			if dist > float(b["aggro"]) * 1.5:
+				b["state"] = "idle"
+			elif dist <= float(b["reach"]):
+				b["state"] = "attack"
+			elif dist <= float(b["aggro"]) or b["state"] == "chase":
+				b["state"] = "chase"
+			if b["state"] == "chase" and dist > 0.01:
+				var step := to_player / dist * float(b["speed"]) * delta
+				var next := Vector3(pos.x + step.x, pos.y, pos.z + step.y)
+				next.y = session.terrain_height(next.x, next.z)
+				if absf(next.y - pos.y) <= 1.2:   # do not climb walls or cliffs
+					ent["position"] = next
+			elif b["state"] == "attack" and float(b["cooldown"]) <= 0.0:
+				b["cooldown"] = float(b["interval"])
+				session.damage_player(float(b["damage"]), id)

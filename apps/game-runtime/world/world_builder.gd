@@ -1,0 +1,347 @@
+extends RefCounted
+## Builds the 3D scene (terrain, water, lighting, props, structures, entities) from a verified package.
+
+const PrefabBuilder = preload("res://world/prefab_builder.gd")
+
+const PALETTES := {
+	"forest": {"low": Color("#4b6338"), "high": Color("#647a45"), "steep": Color("#6b6a62"), "shore": Color("#7a7456")},
+	"island": {"low": Color("#6f8a4a"), "high": Color("#5a7a42"), "steep": Color("#8a8578"), "shore": Color("#cdbd8c")},
+	"industrial": {"low": Color("#6a665b"), "high": Color("#77736a"), "steep": Color("#5a5750"), "shore": Color("#6a665b")},
+}
+const LIGHTING := {
+	"day": {"sun": Color("#fff3d9"), "energy": 1.35, "pitch": -52.0, "yaw": 35.0, "top": Color("#3c6db0"),
+		"horizon": Color("#a8c3de"), "ambient": 0.9, "fog": Color("#b4c8dc"), "fog_density": 0.0022},
+	"overcast": {"sun": Color("#dfe4ea"), "energy": 0.55, "pitch": -60.0, "yaw": 20.0, "top": Color("#6f7a86"),
+		"horizon": Color("#a9afb5"), "ambient": 1.15, "fog": Color("#9aa3ab"), "fog_density": 0.006},
+	"dusk": {"sun": Color("#ffb27a"), "energy": 1.0, "pitch": -11.0, "yaw": 62.0, "top": Color("#272c52"),
+		"horizon": Color("#e59460"), "ambient": 0.7, "fog": Color("#b98a72"), "fog_density": 0.004},
+}
+
+var size := 256
+var samples := 129
+var cell := 2.0
+var heights := PackedFloat32Array()
+var water_level := -INF
+var has_water := false
+var root: Node3D
+var entity_nodes: Dictionary = {}     # entity id -> Node3D
+var structure_rects: Array = []       # [{center: Vector2, half: Vector2}] for path planning
+var sun: DirectionalLight3D
+var environment: Environment
+var _prefabs: Dictionary = {}
+var _mesh_cache: Dictionary = {}
+
+
+func height(x: float, z: float) -> float:
+	var half := size / 2.0
+	var gx := clampf((x + half) / cell, 0.0, samples - 1.000001)
+	var gz := clampf((z + half) / cell, 0.0, samples - 1.000001)
+	var i := int(gx)
+	var j := int(gz)
+	var fx := gx - i
+	var fz := gz - j
+	var a := heights[j * samples + i]
+	var b := heights[j * samples + i + 1]
+	var c := heights[(j + 1) * samples + i]
+	var d := heights[(j + 1) * samples + i + 1]
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz)
+
+
+func mesh_for(asset_id: String) -> ArrayMesh:
+	if not _mesh_cache.has(asset_id):
+		_mesh_cache[asset_id] = PrefabBuilder.build_mesh(_prefabs[asset_id])
+	return _mesh_cache[asset_id]
+
+
+func build(parent: Node, pkg: RefCounted, quality: String = "balanced") -> Node3D:
+	size = int(pkg.world["size_m"])
+	samples = int(pkg.world["samples"])
+	cell = float(pkg.world["cell_m"])
+	heights = pkg.heights
+	_prefabs = pkg.prefabs
+	has_water = pkg.world.get("water_level_cm") != null
+	if has_water:
+		water_level = float(pkg.world["water_level_cm"]) / 100.0
+	root = Node3D.new()
+	root.name = "World"
+	parent.add_child(root)
+	_build_lighting(String(pkg.world["lighting"]), quality)
+	_build_terrain(String(pkg.world["biome"]))
+	if has_water:
+		_build_water()
+	_build_bounds()
+	_build_structures(pkg.world["structures"])
+	_build_props(pkg.instances)
+	for e: Dictionary in pkg.game["entities"]:
+		_build_entity(e, pkg.entity_positions[e["id"]])
+	return root
+
+
+func _build_lighting(preset_name: String, quality: String) -> void:
+	var p: Dictionary = LIGHTING.get(preset_name, LIGHTING["day"])
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.light_color = p["sun"]
+	sun.light_energy = p["energy"]
+	sun.rotation_degrees = Vector3(p["pitch"], p["yaw"], 0.0)
+	sun.shadow_enabled = quality != "low"
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 90.0
+	root.add_child(sun)
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = p["top"]
+	sky_mat.sky_horizon_color = p["horizon"]
+	sky_mat.ground_bottom_color = (p["horizon"] as Color).darkened(0.55)
+	sky_mat.ground_horizon_color = p["horizon"]
+	sky_mat.sun_angle_max = 12.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = p["ambient"]
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.fog_enabled = true
+	environment.fog_light_color = p["fog"]
+	environment.fog_density = p["fog_density"]
+	environment.fog_sky_affect = 0.25
+	var we := WorldEnvironment.new()
+	we.name = "Environment"
+	we.environment = environment
+	root.add_child(we)
+
+
+func _vary(i: int, j: int) -> float:
+	# Cheap deterministic per-vertex variation for a less uniform ground colour.
+	var h := (i * 73856093) ^ (j * 19349663)
+	return float(h & 255) / 255.0
+
+
+func _build_terrain(biome: String) -> void:
+	var pal: Dictionary = PALETTES.get(biome, PALETTES["forest"])
+	var half := size / 2.0
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	verts.resize(samples * samples)
+	normals.resize(samples * samples)
+	colors.resize(samples * samples)
+	var h_min := INF
+	var h_max := -INF
+	for v in heights:
+		h_min = minf(h_min, v)
+		h_max = maxf(h_max, v)
+	var span := maxf(h_max - maxf(h_min, water_level if has_water else h_min), 0.5)
+	for j in samples:
+		for i in samples:
+			var k := j * samples + i
+			var y := heights[k]
+			verts[k] = Vector3(i * cell - half, y, j * cell - half)
+			var hl := heights[k - 1] if i > 0 else y
+			var hr := heights[k + 1] if i < samples - 1 else y
+			var hd := heights[k - samples] if j > 0 else y
+			var hu := heights[k + samples] if j < samples - 1 else y
+			var n := Vector3(hl - hr, 2.0 * cell, hd - hu).normalized()
+			normals[k] = n
+			var base_y := water_level if has_water else h_min
+			var col: Color = (pal["low"] as Color).lerp(pal["high"], clampf((y - base_y) / span, 0.0, 1.0))
+			if n.y < 0.86:
+				col = col.lerp(pal["steep"], clampf((0.86 - n.y) * 6.0, 0.0, 1.0))
+			if has_water and y < water_level + 1.3:
+				col = col.lerp(pal["shore"], clampf((water_level + 1.3 - y) / 1.0, 0.0, 1.0))
+			colors[k] = col.darkened(_vary(i, j) * 0.1)
+	indices.resize((samples - 1) * (samples - 1) * 6)
+	var w := 0
+	for j in samples - 1:
+		for i in samples - 1:
+			var a := j * samples + i
+			indices[w] = a
+			indices[w + 1] = a + 1
+			indices[w + 2] = a + samples
+			indices[w + 3] = a + 1
+			indices[w + 4] = a + samples + 1
+			indices[w + 5] = a + samples
+			w += 6
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = normals
+	arr[Mesh.ARRAY_COLOR] = colors
+	arr[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 1.0
+	mat.metallic_specular = 0.1
+	mesh.surface_set_material(0, mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "Terrain"
+	mi.mesh = mesh
+	root.add_child(mi)
+	var shape := HeightMapShape3D.new()
+	shape.map_width = samples
+	shape.map_depth = samples
+	shape.map_data = heights
+	var body := StaticBody3D.new()
+	body.name = "TerrainBody"
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.scale = Vector3(cell, 1.0, cell)
+	body.add_child(cs)
+	root.add_child(body)
+
+
+func _build_water() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(size * 4.0, size * 4.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.16, 0.36, 0.46, 0.82)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.12
+	mat.metallic = 0.2
+	var mi := MeshInstance3D.new()
+	mi.name = "Water"
+	mi.mesh = plane
+	mi.material_override = mat
+	mi.position = Vector3(0.0, water_level, 0.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
+func _build_bounds() -> void:
+	# Invisible walls at the world edge keep the player on the generated terrain.
+	var body := StaticBody3D.new()
+	body.name = "Bounds"
+	var half := size / 2.0 - 1.0
+	for side in 4:
+		var box := BoxShape3D.new()
+		box.size = Vector3(size, 400.0, 1.0) if side < 2 else Vector3(1.0, 400.0, size)
+		var cs := CollisionShape3D.new()
+		cs.shape = box
+		cs.position = [Vector3(0, 100, -half), Vector3(0, 100, half), Vector3(-half, 100, 0), Vector3(half, 100, 0)][side]
+		body.add_child(cs)
+	root.add_child(body)
+
+
+func _build_structures(list: Array) -> void:
+	var holder := Node3D.new()
+	holder.name = "Structures"
+	root.add_child(holder)
+	for s: Dictionary in list:
+		var prefab: Dictionary = _prefabs[s["asset_id"]]
+		var body := StaticBody3D.new()
+		body.name = String(s.get("id", "structure"))
+		var p: Array = s["position_cm"]
+		body.position = Vector3(float(p[0]), float(p[1]), float(p[2])) / 100.0
+		body.rotation_degrees = Vector3(0.0, float(s.get("rot_deg", 0)), 0.0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh_for(s["asset_id"])
+		body.add_child(mi)
+		PrefabBuilder.add_colliders(body, prefab, Transform3D.IDENTITY)
+		holder.add_child(body)
+		var fp: Variant = prefab.get("footprint_m", 1.0)
+		var half := Vector2(float(fp[0]), float(fp[1])) / 2.0 if typeof(fp) == TYPE_ARRAY else Vector2(float(fp), float(fp))
+		if int(s.get("rot_deg", 0)) == 90:
+			half = Vector2(half.y, half.x)
+		structure_rects.append({"center": Vector2(body.position.x, body.position.z), "half": half,
+			"enterable": bool(prefab.get("enterable", false))})
+
+
+func _build_props(instances: Dictionary) -> void:
+	var holder := Node3D.new()
+	holder.name = "Props"
+	root.add_child(holder)
+	var colliders := StaticBody3D.new()
+	colliders.name = "PropColliders"
+	holder.add_child(colliders)
+	var assets: Array = instances["assets"]
+	var buckets: Array = []
+	for a in assets.size():
+		buckets.append([])
+	for row: Array in instances["instances"]:
+		buckets[int(row[0])].append(row)
+	for a in assets.size():
+		var rows: Array = buckets[a]
+		if rows.is_empty():
+			continue
+		var prefab: Dictionary = _prefabs[assets[a]]
+		var solid := false
+		for part: Dictionary in prefab["parts"]:
+			solid = solid or bool(part.get("solid", false))
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh_for(assets[a])
+		mm.instance_count = rows.size()
+		for k in rows.size():
+			var row: Array = rows[k]
+			var scale := float(row[5]) / 1000.0
+			var basis := Basis(Vector3.UP, deg_to_rad(float(row[4]))).scaled(Vector3(scale, scale, scale))
+			var xf := Transform3D(basis, Vector3(float(row[1]), float(row[2]), float(row[3])) / 100.0)
+			mm.set_instance_transform(k, xf)
+			if solid:
+				PrefabBuilder.add_colliders(colliders, prefab, xf)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = String(assets[a]).replace(".", "_")
+		mmi.multimesh = mm
+		holder.add_child(mmi)
+
+
+func _build_entity(e: Dictionary, pos: Vector3) -> void:
+	var node := Node3D.new()
+	node.name = String(e["id"])
+	node.position = pos
+	var r: Array = e["rotation_deg"]
+	var s: Array = e["scale"]
+	node.rotation_degrees = Vector3(float(r[0]), float(r[1]), float(r[2]))
+	node.scale = Vector3(float(s[0]), float(s[1]), float(s[2]))
+	node.set_meta("entity_id", e["id"])
+	node.set_meta("kind", e["kind"])
+	var mi := MeshInstance3D.new()
+	mi.name = "Mesh"
+	mi.mesh = mesh_for(e["asset_id"])
+	node.add_child(mi)
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	body.set_meta("entity_id", e["id"])
+	PrefabBuilder.add_colliders(body, _prefabs[e["asset_id"]], Transform3D.IDENTITY)
+	node.add_child(body)
+	if e["kind"] == "marker":
+		var beam := CylinderMesh.new()
+		beam.top_radius = 0.35
+		beam.bottom_radius = 0.35
+		beam.height = 60.0
+		beam.radial_segments = 8
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(0.957, 0.831, 0.318, 0.28)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var bi := MeshInstance3D.new()
+		bi.name = "Beam"
+		bi.mesh = beam
+		bi.material_override = mat
+		bi.position = Vector3(0, 30.0, 0)
+		bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(bi)
+	root.add_child(node)
+	entity_nodes[e["id"]] = node
+
+
+## Hides consumed entities and moves NPCs to their authoritative positions.
+func sync_entities(session: RefCounted) -> void:
+	for id: String in entity_nodes.keys():
+		var node: Node3D = entity_nodes[id]
+		var ent: Dictionary = session.entities[id]
+		var kind: String = ent["def"]["kind"]
+		var visible := bool(ent["alive"]) or kind == "marker" or kind == "prop" or kind == "building"
+		if node.visible != visible:
+			node.visible = visible
+			var body := node.get_node_or_null("Body") as StaticBody3D
+			if body != null:
+				body.process_mode = Node.PROCESS_MODE_INHERIT if visible else Node.PROCESS_MODE_DISABLED
+		if kind == "npc" and visible:
+			node.position = ent["position"]

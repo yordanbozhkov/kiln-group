@@ -1,0 +1,335 @@
+"""Semantic validation beyond JSON Schema: IDs, references, module graph, rules, supply and world checks.
+
+Every diagnostic is {code, message, path, severity} where severity is "error" or "warning".
+A spec is releasable only when no error diagnostics remain.
+"""
+from __future__ import annotations
+
+from . import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION
+from . import catalogue
+from .contracts import schema_errors
+from .worldgen import World, generate
+
+INTERACTABLE_KINDS = ("resource", "loot", "marker", "npc")
+UNSUPPORTED_EVENTS = {"timer.completed": "Timers are not implemented in runtime %s" % RUNTIME_VERSION}
+MAX_Y_OFFSET_M = 50.0
+MIN_INTERACTABLE_SPACING_M = 0.75
+
+
+def _d(code: str, message: str, path: str = "", severity: str = "error") -> dict:
+    return {"code": code, "message": message, "path": path, "severity": severity}
+
+
+def _major(version: str) -> int:
+    return int(version.split(".")[0])
+
+
+def _version_tuple(version: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in version.split("."))
+
+
+def enabled_modules(spec: dict) -> dict[str, dict]:
+    return {m["id"]: m for m in spec.get("modules", [])}
+
+
+def validate_spec(spec: dict) -> list[dict]:
+    """Schema + semantic checks that do not need generated terrain."""
+    out = schema_errors("game", spec)
+    if out:
+        return out  # semantic rules assume the schema shape
+    reg = catalogue.module_registry()
+    assets = catalogue.assets()
+
+    # versions ------------------------------------------------------------------------------------
+    if spec["runtime_version"] != RUNTIME_VERSION:
+        out.append(_d("version.runtime", "runtime_version %s is not supported; this build targets %s"
+                      % (spec["runtime_version"], RUNTIME_VERSION), "/runtime_version"))
+    w = spec["world"]
+    if w["generator_version"] != GENERATOR_VERSION:
+        out.append(_d("version.generator", "generator_version must be %s" % GENERATOR_VERSION, "/world/generator_version"))
+    if w["catalogue_version"] != CATALOGUE_VERSION:
+        out.append(_d("version.catalogue", "catalogue_version must be %s" % CATALOGUE_VERSION, "/world/catalogue_version"))
+
+    # session -------------------------------------------------------------------------------------
+    s = spec["session"]
+    if s["mode"] == "offline" and s["max_players"] != 1:
+        out.append(_d("session.players", "Offline sessions support exactly one player", "/session/max_players"))
+    if s["mode"] == "private_lan":
+        out.append(_d("unsupported.multiplayer", "Private LAN multiplayer isn't supported yet in runtime %s"
+                      % RUNTIME_VERSION, "/session/mode"))
+
+    # modules -------------------------------------------------------------------------------------
+    mods: dict[str, dict] = {}
+    for i, m in enumerate(spec["modules"]):
+        if m["id"] in mods:
+            out.append(_d("module.duplicate", "Module %s is listed more than once" % m["id"], "/modules/%d" % i))
+            continue
+        mods[m["id"]] = m
+        support = reg["support"].get(m["id"])
+        manifest = reg["modules"].get(m["id"])
+        if support is None or manifest is None:
+            out.append(_d("module.unknown", "Unknown module %s" % m["id"], "/modules/%d/id" % i))
+            continue
+        if support == "planned":
+            out.append(_d("unsupported.module", "The %s module isn't supported yet (planned, runtime %s)"
+                          % (m["id"], RUNTIME_VERSION), "/modules/%d" % i))
+        if _major(m["version"]) != _major(manifest["version"]) or _version_tuple(m["version"]) > _version_tuple(manifest["version"]):
+            out.append(_d("module.version", "Module %s version %s is incompatible with available %s"
+                          % (m["id"], m["version"], manifest["version"]), "/modules/%d/version" % i))
+    for i, m in enumerate(spec["modules"]):
+        manifest = reg["modules"].get(m["id"])
+        for dep in (manifest or {}).get("dependencies", []):
+            have = mods.get(dep["id"])
+            if have is None:
+                out.append(_d("module.dependency", "Module %s requires %s, which is not enabled"
+                              % (m["id"], dep["id"]), "/modules/%d" % i))
+            elif _major(have["version"]) != _major(dep["min_version"]) or \
+                    _version_tuple(have["version"]) < _version_tuple(dep["min_version"]):
+                out.append(_d("module.dependency_version", "Module %s requires %s >= %s"
+                              % (m["id"], dep["id"], dep["min_version"]), "/modules/%d" % i))
+    if "movement" in mods:
+        mv = mods["movement"]["config"]
+        if mv["sprint_speed"] < mv["walk_speed"]:
+            out.append(_d("movement.speeds", "sprint_speed must be at least walk_speed", "/modules"))
+    else:
+        out.append(_d("module.required", "The movement module is required for a playable game", "/modules"))
+
+    # unique ids ----------------------------------------------------------------------------------
+    def unique(section: str) -> dict[str, dict]:
+        seen: dict[str, dict] = {}
+        for i, obj in enumerate(spec[section]):
+            if obj["id"] in seen:
+                out.append(_d("id.duplicate", "Duplicate %s id %s" % (section, obj["id"]), "/%s/%d/id" % (section, i)))
+            else:
+                seen[obj["id"]] = obj
+        return seen
+
+    items, recipes = unique("items"), unique("recipes")
+    entities, objectives, rules = unique("entities"), unique("objectives"), unique("rules")
+
+    # recipes -------------------------------------------------------------------------------------
+    if recipes and "crafting" not in mods:
+        out.append(_d("module.missing", "Recipes are defined but the crafting module is not enabled", "/recipes", "warning"))
+    produced_by: dict[str, dict] = {}
+    for i, r in enumerate(spec["recipes"]):
+        inputs = [x["item_id"] for x in r["inputs"]]
+        for item_id in inputs + [r["output"]["item_id"]]:
+            if item_id not in items:
+                out.append(_d("ref.item", "Recipe %s references unknown item %s" % (r["id"], item_id), "/recipes/%d" % i))
+        if len(set(inputs)) != len(inputs):
+            out.append(_d("recipe.duplicate_input", "Recipe %s lists the same input twice" % r["id"], "/recipes/%d/inputs" % i))
+        if r["output"]["item_id"] in inputs:
+            out.append(_d("recipe.cycle", "Recipe %s consumes its own output" % r["id"], "/recipes/%d" % i))
+        produced_by.setdefault(r["output"]["item_id"], r)
+
+    # entities ------------------------------------------------------------------------------------
+    half = w["size_m"] / 2.0
+    for i, e in enumerate(spec["entities"]):
+        path = "/entities/%d" % i
+        asset = assets.get(e["asset_id"])
+        if asset is None:
+            out.append(_d("ref.asset", "Entity %s references unknown asset %s" % (e["id"], e["asset_id"]), path + "/asset_id"))
+        elif e["kind"] not in asset["kinds"]:
+            out.append(_d("entity.kind", "Asset %s cannot be used as a %s" % (e["asset_id"], e["kind"]), path + "/kind"))
+        x, y, z = e["position"]
+        if abs(x) > half - 2 or abs(z) > half - 2:
+            out.append(_d("entity.bounds", "Entity %s is outside the %dm world" % (e["id"], w["size_m"]), path + "/position"))
+        if abs(y) > MAX_Y_OFFSET_M:
+            out.append(_d("entity.offset", "Entity %s height offset exceeds %dm" % (e["id"], MAX_Y_OFFSET_M), path + "/position"))
+        if e["kind"] in ("resource", "loot"):
+            if "item_id" not in e or "quantity" not in e:
+                out.append(_d("entity.fields", "%s entity %s needs item_id and quantity" % (e["kind"], e["id"]), path))
+            elif e["item_id"] not in items:
+                out.append(_d("ref.item", "Entity %s yields unknown item %s" % (e["id"], e["item_id"]), path + "/item_id"))
+            if "inventory" not in mods:
+                out.append(_d("module.missing", "Entity %s needs the inventory module" % e["id"], path))
+            if e["kind"] == "resource" and "gathering" not in mods:
+                out.append(_d("module.missing", "Resource entity %s needs the gathering module" % e["id"], path))
+        elif "item_id" in e or "quantity" in e:
+            out.append(_d("entity.fields", "%s entity %s must not define item_id or quantity" % (e["kind"], e["id"]), path))
+        if e["kind"] == "npc":
+            for needed in ("npc", "attributes"):
+                if needed not in mods:
+                    out.append(_d("module.missing", "NPC entity %s needs the %s module" % (e["id"], needed), path))
+    if abs(w["spawn"][0]) > half - 4 or abs(w["spawn"][2]) > half - 4:
+        out.append(_d("world.spawn_bounds", "Spawn must be at least 4m inside the world edge", "/world/spawn"))
+
+    # supply (authored world yields per item) -------------------------------------------------------
+    supply: dict[str, int] = {}
+    for e in spec["entities"]:
+        if e["kind"] in ("resource", "loot") and "item_id" in e and "quantity" in e:
+            supply[e["item_id"]] = supply.get(e["item_id"], 0) + e["quantity"]
+
+    # objectives ----------------------------------------------------------------------------------
+    if "objectives" not in mods:
+        out.append(_d("module.missing", "The objectives module is required", "/modules"))
+    collect_need: dict[str, int] = {}
+    craft_need: dict[str, int] = {}
+    capacity = mods.get("inventory", {}).get("config", {}).get("capacity_kg")
+    for i, o in enumerate(spec["objectives"]):
+        path = "/objectives/%d" % i
+        t, target = o["type"], o["target_id"]
+        if t == "collect":
+            if target not in items:
+                out.append(_d("ref.item", "Objective %s collects unknown item %s" % (o["id"], target), path + "/target_id"))
+            else:
+                collect_need[target] = max(collect_need.get(target, 0), o["quantity"])
+            if "inventory" not in mods:
+                out.append(_d("module.missing", "Collect objective %s needs the inventory module" % o["id"], path))
+        elif t == "craft":
+            if "crafting" not in mods:
+                out.append(_d("module.missing", "Craft objective %s needs the crafting module" % o["id"], path))
+            recipe = produced_by.get(target)
+            if target not in items:
+                out.append(_d("ref.item", "Objective %s crafts unknown item %s" % (o["id"], target), path + "/target_id"))
+            elif recipe is None:
+                out.append(_d("objective.no_recipe", "No recipe produces %s for objective %s" % (target, o["id"]), path))
+            else:
+                batches = -(-o["quantity"] // recipe["output"]["quantity"])
+                for inp in recipe["inputs"]:
+                    craft_need[inp["item_id"]] = craft_need.get(inp["item_id"], 0) + inp["quantity"] * batches
+        elif t == "reach":
+            ent = entities.get(target)
+            if ent is None or ent["kind"] != "marker":
+                out.append(_d("ref.marker", "Objective %s must target a marker entity" % o["id"], path + "/target_id"))
+            if o["quantity"] != 1:
+                out.append(_d("objective.quantity", "Reach objectives use quantity 1", path + "/quantity"))
+        elif t == "defeat":
+            ent = entities.get(target)
+            if ent is None or ent["kind"] != "npc":
+                out.append(_d("ref.npc", "Objective %s must target an npc entity" % o["id"], path + "/target_id"))
+            if "combat" not in mods:
+                out.append(_d("module.missing", "Defeat objective %s needs the combat module" % o["id"], path))
+            if o["quantity"] != 1:
+                out.append(_d("objective.quantity", "Defeat objectives use quantity 1", path + "/quantity"))
+    for item_id in sorted(set(collect_need) | set(craft_need)):
+        # Crafted intermediates are produced, not found; raw needs must exist in the world.
+        need = max(collect_need.get(item_id, 0), craft_need.get(item_id, 0))
+        if item_id in produced_by and supply.get(item_id, 0) == 0:
+            continue
+        if supply.get(item_id, 0) < need:
+            out.append(_d("supply.insufficient", "The world provides %d %s but objectives need %d"
+                          % (supply.get(item_id, 0), item_id, need), "/entities"))
+        if capacity is not None and item_id in items and items[item_id]["weight_kg"] * need > capacity:
+            out.append(_d("supply.capacity", "Carrying %d %s exceeds the %skg inventory capacity"
+                          % (need, item_id, capacity), "/modules"))
+
+    # rules ---------------------------------------------------------------------------------------
+    if rules and "rules" not in mods:
+        out.append(_d("module.missing", "Rules are defined but the rules module is not enabled", "/rules"))
+    completes: dict[str, set[str]] = {}
+    for i, r in enumerate(spec["rules"]):
+        path = "/rules/%d" % i
+        if r["event"] in UNSUPPORTED_EVENTS:
+            out.append(_d("unsupported.event", UNSUPPORTED_EVENTS[r["event"]], path + "/event"))
+        c, a = r["condition"], r["action"]
+        if c["type"] == "item_quantity_at_least":
+            if c.get("target_id") not in items or "quantity" not in c:
+                out.append(_d("rule.condition", "Rule %s: item_quantity_at_least needs a known item and quantity" % r["id"], path + "/condition"))
+        elif c["type"] == "objective_is":
+            if c.get("target_id") not in objectives or "quantity" in c:
+                out.append(_d("rule.condition", "Rule %s: objective_is needs a known objective id only" % r["id"], path + "/condition"))
+        elif len(c) != 1:
+            out.append(_d("rule.condition", "Rule %s: always takes no parameters" % r["id"], path + "/condition"))
+        if a["type"] in ("grant_item", "remove_item"):
+            if a.get("target_id") not in items or "quantity" not in a or "message" in a:
+                out.append(_d("rule.action", "Rule %s: %s needs a known item and quantity" % (r["id"], a["type"]), path + "/action"))
+            if a["type"] == "grant_item" and r["event"] == "item.collected" and r["frequency"] == "every_occurrence":
+                out.append(_d("rule.self_trigger", "Rule %s grants items on every item.collected and would re-trigger itself" % r["id"], path))
+        elif a["type"] == "complete_objective":
+            if a.get("target_id") not in objectives or "quantity" in a or "message" in a:
+                out.append(_d("rule.action", "Rule %s: complete_objective needs a known objective id" % r["id"], path + "/action"))
+            elif r["event"] == "objective.completed":
+                src = c.get("target_id") if c["type"] == "objective_is" else "*"
+                completes.setdefault(src, set()).add(a["target_id"])
+        elif a["type"] == "notify":
+            if "message" not in a or "target_id" in a or "quantity" in a:
+                out.append(_d("rule.action", "Rule %s: notify needs only a message" % r["id"], path + "/action"))
+        elif len(a) != 1:
+            out.append(_d("rule.action", "Rule %s: end_session takes no parameters" % r["id"], path + "/action"))
+    # objective.completed -> complete_objective chains must not loop back
+    for start in list(completes):
+        seen, stack = set(), list(completes.get(start, ()))
+        while stack:
+            cur = stack.pop()
+            if cur == start or (start == "*" and cur in seen):
+                out.append(_d("rule.cycle", "Rules form an objective completion cycle through %s" % cur, "/rules"))
+                break
+            if cur in seen:
+                continue
+            seen.add(cur)
+            stack.extend(completes.get(cur, ()))
+            stack.extend(completes.get("*", ()) if start != "*" else ())
+    return out
+
+
+def validate_world(spec: dict, world: World) -> list[dict]:
+    """Checks that need generated terrain: spawn safety, placement, spacing and reachability."""
+    out: list[dict] = []
+    water = world.water_m()
+    sx, sy, sz = (v / 100.0 for v in world.spawn_cm)
+    if water is not None and sy < water + 0.3:
+        out.append(_d("world.spawn_water", "Spawn is under water; move it or raise elevation", "/world/spawn"))
+    if world.inside_structure(sx, sz, 0.5):
+        out.append(_d("world.spawn_blocked", "Spawn is inside a generated structure", "/world/spawn"))
+    mods = enabled_modules(spec)
+    reach_range = float(mods.get("interaction", {}).get("config", {}).get("range_m", 2.0))
+    needed = {o["target_id"] for o in spec["objectives"] if o["type"] in ("reach", "defeat")}
+    needed_items = {o["target_id"] for o in spec["objectives"] if o["type"] == "collect"}
+    for r in spec["recipes"]:
+        if any(o["type"] == "craft" and o["target_id"] == r["output"]["item_id"] for o in spec["objectives"]):
+            needed_items.update(i["item_id"] for i in r["inputs"])
+    placed: list[tuple[float, float, str]] = []
+    reachable_supply: dict[str, int] = {}
+    for i, e in enumerate(spec["entities"]):
+        path = "/entities/%d/position" % i
+        x, z = e["position"][0], e["position"][2]
+        if not world.in_bounds(x, z, 2.0):
+            continue  # already reported by validate_spec
+        ground = world.height_m(x, z)
+        if water is not None and ground + e["position"][1] < water - 0.2 and e["kind"] != "prop":
+            out.append(_d("entity.underwater", "Entity %s would be placed under water" % e["id"], path))
+        structure_ok = e["kind"] in ("building",) or not any(
+            (not s["enterable"]) and abs(x - s["x_cm"] / 100.0) <= s["half"][0] and abs(z - s["z_cm"] / 100.0) <= s["half"][1]
+            for s in world.structures)
+        if not structure_ok:
+            out.append(_d("entity.blocked", "Entity %s overlaps a solid generated structure" % e["id"], path))
+        if e["kind"] in INTERACTABLE_KINDS:
+            for px, pz, pid in placed:
+                if (px - x) ** 2 + (pz - z) ** 2 < MIN_INTERACTABLE_SPACING_M ** 2:
+                    out.append(_d("entity.overlap", "Entities %s and %s overlap" % (pid, e["id"]), path))
+            placed.append((x, z, e["id"]))
+            ok = world.is_reachable(x, z, max(reach_range, 2.0))
+            required = e["id"] in needed or e.get("item_id") in needed_items
+            if ok and "item_id" in e:
+                reachable_supply[e["item_id"]] = reachable_supply.get(e["item_id"], 0) + e.get("quantity", 0)
+            if not ok:
+                out.append(_d("entity.unreachable", "Entity %s cannot be reached from spawn" % e["id"], path,
+                              "error" if e["id"] in needed else "warning"))
+    for o in spec["objectives"]:
+        if o["type"] == "collect" and reachable_supply.get(o["target_id"], 0) < o["quantity"]:
+            # only an error when the item is a raw world resource (not crafted)
+            if not any(r["output"]["item_id"] == o["target_id"] for r in spec["recipes"]):
+                out.append(_d("objective.unreachable", "Objective %s needs %d reachable %s but only %d can be reached"
+                              % (o["id"], o["quantity"], o["target_id"], reachable_supply.get(o["target_id"], 0)), "/objectives"))
+    for r in spec["recipes"]:
+        if any(o["type"] == "craft" and o["target_id"] == r["output"]["item_id"] for o in spec["objectives"]):
+            for inp in r["inputs"]:
+                if not any(x["output"]["item_id"] == inp["item_id"] for x in spec["recipes"]) and \
+                        reachable_supply.get(inp["item_id"], 0) < inp["quantity"]:
+                    out.append(_d("objective.unreachable", "Recipe %s needs %d reachable %s"
+                                  % (r["id"], inp["quantity"], inp["item_id"]), "/recipes"))
+    return out
+
+
+def validate_full(spec: dict) -> tuple[list[dict], World | None]:
+    """Run every check. Returns (diagnostics, world or None when the spec is too broken to generate)."""
+    diags = validate_spec(spec)
+    if any(d["code"].startswith("schema.") or d["code"].startswith("version.") for d in diags):
+        return diags, None
+    world = generate(spec["world"])
+    return diags + validate_world(spec, world), world
+
+
+def has_errors(diags: list[dict]) -> bool:
+    return any(d["severity"] == "error" for d in diags)

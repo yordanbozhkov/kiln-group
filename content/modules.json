@@ -1,0 +1,31 @@
+{
+  "runtime_version": "0.1.0",
+  "support": {
+    "movement": "supported",
+    "interaction": "supported",
+    "attributes": "supported",
+    "inventory": "supported",
+    "gathering": "supported",
+    "crafting": "supported",
+    "combat": "supported",
+    "objectives": "supported",
+    "rules": "supported",
+    "npc": "experimental",
+    "survival": "planned",
+    "construction": "planned"
+  },
+  "modules": [
+    { "id": "movement", "version": "1.0.0", "description": "First-person walk, sprint, jump and crouch", "dependencies": [], "authority": "local_or_server", "commands": ["movement.input"], "events": [], "state_schema_version": 1, "priority": "P0" },
+    { "id": "interaction", "version": "1.0.0", "description": "Target query and range-validated interaction", "dependencies": [{ "id": "movement", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": ["interaction.interact"], "events": ["area.entered"], "state_schema_version": 1, "priority": "P0" },
+    { "id": "attributes", "version": "1.0.0", "description": "Health with clamped modifiers and death event", "dependencies": [], "authority": "local_or_server", "commands": ["attributes.damage", "attributes.heal"], "events": ["entity.destroyed"], "state_schema_version": 1, "priority": "P0" },
+    { "id": "inventory", "version": "1.0.0", "description": "Stacked, weight-limited atomic inventory", "dependencies": [{ "id": "interaction", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": ["inventory.add", "inventory.remove"], "events": ["item.collected"], "state_schema_version": 1, "priority": "P0" },
+    { "id": "gathering", "version": "1.0.0", "description": "Harvest resource nodes with bounded yield", "dependencies": [{ "id": "inventory", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": ["gathering.harvest"], "events": ["item.collected", "entity.destroyed"], "state_schema_version": 1, "priority": "P0" },
+    { "id": "crafting", "version": "1.0.0", "description": "Transforms resources into items", "dependencies": [{ "id": "inventory", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": ["crafting.start"], "events": ["crafting.completed"], "state_schema_version": 1, "priority": "P0" },
+    { "id": "combat", "version": "1.0.0", "description": "Melee game damage with cooldown", "dependencies": [{ "id": "attributes", "min_version": "1.0.0" }, { "id": "interaction", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": ["combat.attack"], "events": ["entity.destroyed"], "state_schema_version": 1, "priority": "P0" },
+    { "id": "objectives", "version": "1.0.0", "description": "Sequential collect, craft, reach and defeat objectives", "dependencies": [{ "id": "interaction", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": ["objective.completed"], "state_schema_version": 1, "priority": "P0" },
+    { "id": "rules", "version": "1.0.0", "description": "Allowlisted event-condition-action interpreter", "dependencies": [{ "id": "objectives", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": [], "state_schema_version": 1, "priority": "P0" },
+    { "id": "npc", "version": "1.0.0", "description": "Simple hostile state machine (experimental)", "dependencies": [{ "id": "movement", "min_version": "1.0.0" }, { "id": "attributes", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": ["entity.destroyed"], "state_schema_version": 1, "priority": "P1" },
+    { "id": "survival", "version": "1.0.0", "description": "Hunger and thirst effects (planned)", "dependencies": [{ "id": "attributes", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": [], "state_schema_version": 1, "priority": "P1" },
+    { "id": "construction", "version": "1.0.0", "description": "Snap placement building (planned)", "dependencies": [{ "id": "inventory", "min_version": "1.0.0" }, { "id": "interaction", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": [], "state_schema_version": 1, "priority": "P1" }
+  ]
+}
