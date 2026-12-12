@@ -1,8 +1,8 @@
 {
-  "project": "p-80bf08629ffb",
+  "project": "p-b315318d51f2",
   "first_job": {
-    "id": "j-d185134a632840d9",
-    "project_id": "p-80bf08629ffb",
+    "id": "j-8ce72a5c20404c27",
+    "project_id": "p-b315318d51f2",
     "base_revision": 1,
     "state": "succeeded",
     "stage": null,
@@ -13,59 +13,59 @@
       {
         "name": "blueprint_validation",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:18.538Z",
-        "ended_at": "2026-12-12T21:26:18.554Z",
+        "started_at": "2026-12-12T22:39:43.205Z",
+        "ended_at": "2026-12-12T22:39:43.222Z",
         "detail": "0 warnings",
-        "duration_ms": 14
+        "duration_ms": 16
       },
       {
         "name": "asset_resolution",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:18.555Z",
-        "ended_at": "2026-12-12T21:26:18.557Z",
+        "started_at": "2026-12-12T22:39:43.224Z",
+        "ended_at": "2026-12-12T22:39:43.228Z",
         "detail": "4 catalogue assets with provenance",
-        "duration_ms": 0
+        "duration_ms": 1
       },
       {
         "name": "world_generation",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:18.558Z",
-        "ended_at": "2026-12-12T21:26:18.559Z",
+        "started_at": "2026-12-12T22:39:43.229Z",
+        "ended_at": "2026-12-12T22:39:43.230Z",
         "detail": "256m forest world, 1169 props, 2 structures, hash 0869834a0df9",
         "duration_ms": 0
       },
       {
         "name": "compile",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:18.560Z",
-        "ended_at": "2026-12-12T21:26:18.761Z",
-        "detail": "8 files, 77828 bytes, manifest 43e124f1513f",
-        "duration_ms": 199
+        "started_at": "2026-12-12T22:39:43.231Z",
+        "ended_at": "2026-12-12T22:39:43.414Z",
+        "detail": "8 files, 77828 bytes, manifest 5151e47fa033",
+        "duration_ms": 181
       },
       {
         "name": "runtime_validation",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:18.762Z",
-        "ended_at": "2026-12-12T21:26:22.993Z",
+        "started_at": "2026-12-12T22:39:43.414Z",
+        "ended_at": "2026-12-12T22:39:47.080Z",
         "detail": "Runtime loaded the package; scripted player completed 6 objectives in 41s of game time",
-        "duration_ms": 4231
+        "duration_ms": 3665
       },
       {
         "name": "delivery",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:22.993Z",
-        "ended_at": "2026-12-12T21:26:22.994Z",
-        "detail": "Release r-16d7d6c9f2436676657a7b00 ready",
+        "started_at": "2026-12-12T22:39:47.081Z",
+        "ended_at": "2026-12-12T22:39:47.082Z",
+        "detail": "Release r-328f49380c6bf61de5262d71 ready",
         "duration_ms": 0
       }
     ],
-    "release_id": "r-16d7d6c9f2436676657a7b00",
-    "created_at": "2026-12-12T21:26:18.533Z",
-    "updated_at": "2026-12-12T21:26:22.994Z"
+    "release_id": "r-328f49380c6bf61de5262d71",
+    "created_at": "2026-12-12T22:39:43.200Z",
+    "updated_at": "2026-12-12T22:39:47.082Z"
   },
   "second_job": {
-    "id": "j-2ee97a546a61460b",
-    "project_id": "p-80bf08629ffb",
+    "id": "j-8bdf6107979447a4",
+    "project_id": "p-b315318d51f2",
     "base_revision": 4,
     "state": "succeeded",
     "stage": null,
@@ -76,63 +76,63 @@
       {
         "name": "blueprint_validation",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:24.606Z",
-        "ended_at": "2026-12-12T21:26:24.625Z",
+        "started_at": "2026-12-12T22:39:48.471Z",
+        "ended_at": "2026-12-12T22:39:48.487Z",
         "detail": "0 warnings",
-        "duration_ms": 18
+        "duration_ms": 14
       },
       {
         "name": "asset_resolution",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:24.628Z",
-        "ended_at": "2026-12-12T21:26:24.631Z",
+        "started_at": "2026-12-12T22:39:48.507Z",
+        "ended_at": "2026-12-12T22:39:48.510Z",
         "detail": "4 catalogue assets with provenance",
         "duration_ms": 1
       },
       {
         "name": "world_generation",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:24.632Z",
-        "ended_at": "2026-12-12T21:26:24.634Z",
+        "started_at": "2026-12-12T22:39:48.511Z",
+        "ended_at": "2026-12-12T22:39:48.513Z",
         "detail": "256m forest world, 1169 props, 2 structures, hash 3d44bec3aaac",
         "duration_ms": 0
       },
       {
         "name": "compile",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:24.634Z",
-        "ended_at": "2026-12-12T21:26:24.848Z",
-        "detail": "8 files, 77836 bytes, manifest 7016edd1de6a",
-        "duration_ms": 213
+        "started_at": "2026-12-12T22:39:48.513Z",
+        "ended_at": "2026-12-12T22:39:48.698Z",
+        "detail": "8 files, 77836 bytes, manifest 528c5ae3e10f",
+        "duration_ms": 185
       },
       {
         "name": "runtime_validation",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:24.848Z",
-        "ended_at": "2026-12-12T21:26:28.596Z",
+        "started_at": "2026-12-12T22:39:48.698Z",
+        "ended_at": "2026-12-12T22:39:52.363Z",
         "detail": "Runtime loaded the package; scripted player completed 6 objectives in 41s of game time",
-        "duration_ms": 3747
+        "duration_ms": 3664
       },
       {
         "name": "delivery",
         "state": "succeeded",
-        "started_at": "2026-12-12T21:26:28.596Z",
-        "ended_at": "2026-12-12T21:26:28.597Z",
-        "detail": "Release r-50a259a889737932465dc218 ready",
+        "started_at": "2026-12-12T22:39:52.364Z",
+        "ended_at": "2026-12-12T22:39:52.364Z",
+        "detail": "Release r-4874e1b9f925efbb129e42c3 ready",
         "duration_ms": 0
       }
     ],
-    "release_id": "r-50a259a889737932465dc218",
-    "created_at": "2026-12-12T21:26:24.600Z",
-    "updated_at": "2026-12-12T21:26:28.597Z"
+    "release_id": "r-4874e1b9f925efbb129e42c3",
+    "created_at": "2026-12-12T22:39:48.465Z",
+    "updated_at": "2026-12-12T22:39:52.365Z"
   },
   "releases": [
     {
-      "id": "r-16d7d6c9f2436676657a7b00",
-      "project_id": "p-80bf08629ffb",
+      "id": "r-328f49380c6bf61de5262d71",
+      "project_id": "p-b315318d51f2",
       "revision": 1,
       "runtime_version": "0.1.0",
-      "created_at": "2026-12-12T21:26:22.994Z",
+      "created_at": "2026-12-12T22:39:47.081Z",
       "summary": {
         "title": "Dusk Camp",
         "genre": "survival",
@@ -258,11 +258,11 @@
       "remix_allowed": true
     },
     {
-      "id": "r-50a259a889737932465dc218",
-      "project_id": "p-80bf08629ffb",
+      "id": "r-4874e1b9f925efbb129e42c3",
+      "project_id": "p-b315318d51f2",
       "revision": 4,
       "runtime_version": "0.1.0",
-      "created_at": "2026-12-12T21:26:28.596Z",
+      "created_at": "2026-12-12T22:39:52.364Z",
       "summary": {
         "title": "Dusk Camp",
         "genre": "survival",

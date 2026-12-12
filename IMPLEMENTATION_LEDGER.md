@@ -17,6 +17,7 @@ Commits (branch `build/pre-alpha`):
 | `debc0bd` | E20: exports, benchmark tooling, world-load fix |
 | `a275f70` | Clean-checkout and export evidence, this ledger |
 | `3bc541f` | Input probe mode and its tests |
+| `2c43230` | Benchmark and soak evidence. **This is the commit the final `scripts\test.ps1` run verified** (223 passed and 1 skipped in pytest, 18 of 18 browser tests, typechecks and build) |
 | later commits | Evidence, ledger and build report (see `BUILD_REPORT.md` for the exact final commit) |
 
 Standard commands used throughout:

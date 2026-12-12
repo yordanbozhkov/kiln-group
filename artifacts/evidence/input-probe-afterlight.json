@@ -6,7 +6,7 @@
       "ok": true
     },
     {
-      "detail": "4.58 m in one second",
+      "detail": "4.65 m in one second",
       "name": "W moves the player forward",
       "ok": true
     },
@@ -21,12 +21,12 @@
       "ok": true
     },
     {
-      "detail": "7.80 m sprinting against 4.58 m walking",
+      "detail": "7.55 m sprinting against 4.65 m walking",
       "name": "Shift+W sprints",
       "ok": true
     },
     {
-      "detail": "2.18 m and -2.33 m",
+      "detail": "2.25 m and -2.18 m",
       "name": "D and A strafe right and left",
       "ok": true
     },
