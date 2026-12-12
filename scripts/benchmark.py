@@ -58,6 +58,31 @@ def peak_memory_mb(proc: subprocess.Popen) -> dict:
             "peak_commit_mb": round(counters.PeakPagefileUsage / 1048576, 1)}
 
 
+def other_gpu_load() -> dict:
+    """GPU 3D-engine use by every other process right now (Windows performance counters, 3 one-second samples).
+
+    Frame-rate numbers mean little if another program is rendering at the same time, so this is recorded with
+    every workload and the report is flagged when it is not negligible.
+    """
+    script = ("$s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -SampleInterval 1 -MaxSamples 3 -ErrorAction Stop).CounterSamples;"
+              "$s | Group-Object InstanceName | ForEach-Object { '{0}|{1:N1}' -f $_.Name, (($_.Group | Measure-Object CookedValue -Average).Average) }")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], shell=False, capture_output=True,
+                             text=True, timeout=60, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return {"measured": False}
+    total, busiest = 0.0, 0.0
+    for line in out.splitlines():
+        name, _, value = line.partition("|")
+        try:
+            pct = float(value.replace(",", "."))
+        except ValueError:
+            continue
+        total += pct
+        busiest = max(busiest, pct)
+    return {"measured": True, "total_pct": round(total, 1), "busiest_process_pct": round(busiest, 1)}
+
+
 def run_job(runner: JobRunner, store: Store, spec: dict) -> dict:
     project = store.create_project(DEV_OWNER, spec["id"], spec["title"], spec, {"kind": "benchmark"})
     job, _ = store.create_job(DEV_OWNER, spec["id"], project["current_revision"], "bench-" + secrets.token_hex(6))
@@ -78,7 +103,8 @@ def run_job(runner: JobRunner, store: Store, spec: dict) -> dict:
 def run_runtime(settings: Settings, package: Path, seconds: float, quality: str, tmp: Path, sample_s: float = 0.0) -> dict:
     """Start the windowed runtime, time process start -> 'ready', then render for `seconds`."""
     result_path = tmp / ("bench-%s.json" % secrets.token_hex(4))
-    argv = [str(settings.godot_console_exe), "--resolution", "1280x720", "--position", "40,40", "--disable-vsync",
+    # The windowed executable itself (not the console wrapper), so the memory counters are the runtime's own.
+    argv = [str(settings.godot_exe), "--resolution", "1280x720", "--position", "40,40", "--disable-vsync",
             "--path", str(settings.runtime_project), "--", "--mode=capture", "--package=" + package.as_posix(),
             "--result=" + result_path.as_posix(), "--quality=" + quality, "--bench-seconds=%g" % seconds]
     if sample_s > 0:
@@ -147,7 +173,8 @@ def main() -> int:
         for spec, qualities in workloads:
             print("== %s (%d m %s)" % (spec["id"], spec["world"]["size_m"], spec["world"]["biome"]), flush=True)
             entry: dict = {"id": spec["id"], "world_size_m": spec["world"]["size_m"], "biome": spec["world"]["biome"],
-                           "vegetation_density": spec["world"]["vegetation_density"], "job": run_job(runner, store, spec), "runs": []}
+                           "vegetation_density": spec["world"]["vegetation_density"], "other_gpu_load_before": other_gpu_load(),
+                           "job": run_job(runner, store, spec), "runs": []}
             report["workloads"].append(entry)
             print("   generation %.1fs -> %s" % (entry["job"]["generation_seconds"], entry["job"]["state"]), flush=True)
             if entry["job"]["state"] != "succeeded":
@@ -179,6 +206,14 @@ def main() -> int:
         bridge.shutdown()
         store.close()
         shutil.rmtree(tmp, ignore_errors=True)
+    loads = [w["other_gpu_load_before"].get("total_pct", 0.0) for w in report["workloads"]]
+    report["gpu_contention"] = {
+        "other_processes_gpu_pct_max": max(loads) if loads else None,
+        "contended": bool(loads) and max(loads) > 10.0,
+        "note": "When contended is true another program was using the GPU during the run; frame rates are then a lower "
+                "bound for this machine and must not be compared with uncontended runs."}
+    if report["gpu_contention"]["contended"]:
+        print("WARNING: another program was using the GPU (%.0f%%). Frame rates are a lower bound." % max(loads))
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     (EVIDENCE / "benchmarks.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print("wrote artifacts/evidence/benchmarks.json")

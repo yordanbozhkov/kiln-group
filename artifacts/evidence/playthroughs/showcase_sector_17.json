@@ -44,7 +44,7 @@
     "supplies": 6
   },
   "load_message": "",
-  "load_ms": 2707,
+  "load_ms": 1847,
   "objectives": [
     {
       "completed": true,
@@ -67,9 +67,9 @@
   ],
   "ok": true,
   "player_position": [
-    -19.6829872131348,
-    1.43258237838745,
-    77.0606307983398
+    -19.6829948425293,
+    1.43258249759674,
+    77.0606231689453
   ],
   "release_id": "r-857e162685ec429b027fb497",
   "replans": 1,

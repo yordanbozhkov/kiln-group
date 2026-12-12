@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Exports the Quanta runtime as standalone executables and launch-tests the Windows one.
-    build\windows\Quanta.exe (+ Quanta.console.exe, Quanta.pck)   Windows x64 release
+    build\windows\Quanta.exe (+ Quanta.pck)                       Windows x64 release
     build\linux-server\quanta-server.x86_64 (+ .pck)               Linux x64 dedicated-server export
   Needs the Godot export templates (about 1 GB); they are downloaded and checksum-verified on first use.
   The Windows build is then started headless against a showcase release: its own unit tests, package
@@ -38,19 +38,21 @@ $linux = Invoke-Export 'Linux Server' (Join-Path $linuxDir 'quanta-server.x86_64
 
 # --- launch tests of the exported Windows build against an installed showcase release --------------------
 $launch = @()
-$console = Join-Path $winDir 'Quanta.console.exe'
+$exported = Join-Path $winDir 'Quanta.exe'
 $package = Get-ChildItem (Join-Path $DataDir 'releases') -Directory -ErrorAction SilentlyContinue |
     Where-Object { Test-Path (Join-Path $_.FullName 'manifest.json') } | Select-Object -First 1
-if ($windows.exported -and (Test-Path $console) -and $package) {
+if ($windows.exported -and $package) {
     foreach ($mode in @('unit', 'validate', 'test')) {
         Write-Step "Launch test of the exported build: --mode=$mode"
         $result = Join-Path $DataDir "tmp\export-$mode.json"
         Remove-Item $result -Force -ErrorAction SilentlyContinue
         $pkgPath = $package.FullName -replace '\\', '/'
+        $scratch = Join-Path $DataDir "tmp\export-scratch-$mode"
+        New-Item -ItemType Directory -Force $scratch | Out-Null
         $started = Get-Date
-        $proc = Start-Process -FilePath $console -NoNewWindow -Wait -PassThru -WorkingDirectory $winDir `
+        $proc = Start-Process -FilePath $exported -NoNewWindow -Wait -PassThru -WorkingDirectory $winDir `
             -RedirectStandardOutput (Join-Path $DataDir "tmp\export-$mode.log") `
-            -ArgumentList @('--headless', '--fixed-fps', '60', '--', "--mode=$mode", "--package=`"$pkgPath`"", "--result=`"$($result -replace '\\', '/')`"")
+            -ArgumentList @('--headless', '--fixed-fps', '60', '--', "--mode=$mode", "--package=`"$pkgPath`"", "--result=`"$($result -replace '\\', '/')`"", "--tmp-dir=`"$($scratch -replace '\\', '/')`"")
         $doc = if (Test-Path $result) { Get-Content $result -Raw | ConvertFrom-Json } else { $null }
         $launch += [pscustomobject]@{ mode = $mode; exit_code = $proc.ExitCode; ok = ($proc.ExitCode -eq 0 -and $doc -and $doc.ok)
             seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1); release_id = $(if ($doc) { $doc.release_id } else { $null })

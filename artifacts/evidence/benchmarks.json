@@ -1,0 +1,430 @@
+{
+  "recorded_at": "2026-12-12T20:57:03Z",
+  "environment": {
+    "recorded_at": "2026-12-12T20:42:48.6671294Z",
+    "os": "Microsoft Windows 11 Home 10.0.26300 (build 26300)",
+    "cpu": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+    "logical_processors": 8,
+    "memory_gb": 5.9,
+    "gpus": [
+      {
+        "name": "AMD Radeon(TM) Vega 8 Graphics",
+        "driver": "31.0.21024.2004"
+      }
+    ],
+    "node": "v26.15.0",
+    "npm": "11.21.3",
+    "python": "3.13.18",
+    "uv": "0.13.15 (4beab0863 2026-12-12 x86_64-pc-windows-msvc)",
+    "godot": "4.7.2.stable.official.ed1daf0bf",
+    "git_commit": "54f3ad9add3132aab7525cbaa49165a731e0b516",
+    "git_dirty": true,
+    "windowed_tests": true
+  },
+  "method": {
+    "window": "1280x720 windowed",
+    "vsync": "off",
+    "render_seconds": 20.0,
+    "camera": "stationary at the start position, slow continuous pan",
+    "generation": "full job: validation, asset resolution, world generation, compile, scripted Game Check",
+    "launch": "runtime process start until it reports ready (window open, package verified, world built); first = first start of that package, cached = second start"
+  },
+  "workloads": [
+    {
+      "id": "afterlight",
+      "world_size_m": 256,
+      "biome": "forest",
+      "vegetation_density": 0.6,
+      "job": {
+        "state": "succeeded",
+        "generation_seconds": 8.46,
+        "stages": [
+          {
+            "name": "blueprint_validation",
+            "state": "succeeded",
+            "ms": 126,
+            "detail": "0 warnings"
+          },
+          {
+            "name": "asset_resolution",
+            "state": "succeeded",
+            "ms": 15,
+            "detail": "4 catalogue assets with provenance"
+          },
+          {
+            "name": "world_generation",
+            "state": "succeeded",
+            "ms": 1831,
+            "detail": "256m forest world, 1179 props, 2 structures, hash d7de1d0b69c0"
+          },
+          {
+            "name": "compile",
+            "state": "succeeded",
+            "ms": 223,
+            "detail": "8 files, 78371 bytes, manifest 45aadf3576dd"
+          },
+          {
+            "name": "runtime_validation",
+            "state": "succeeded",
+            "ms": 6262,
+            "detail": "Runtime loaded the package; scripted player completed 6 objectives in 34s of game time"
+          },
+          {
+            "name": "delivery",
+            "state": "succeeded",
+            "ms": 0,
+            "detail": "Release r-e7bf36bd08ed44fd73243c74 ready"
+          }
+        ],
+        "release_id": "r-e7bf36bd08ed44fd73243c74",
+        "manifest_hash": "45aadf3576dde0525d001abe7cb0df0722d0c3e5d1251c51771f5a20229fb2ef"
+      },
+      "runs": [
+        {
+          "exit_code": 0,
+          "quality": "balanced",
+          "process_start_to_ready_seconds": 4.58,
+          "peak_working_set_mb": 7.8,
+          "peak_commit_mb": 1.6,
+          "benchmark": {
+            "adapter": "AMD Radeon(TM) Vega 8 Graphics",
+            "adapter_vendor": "AMD",
+            "avg_fps": 18.2,
+            "cpu": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+            "draw_calls": 27,
+            "frames": 364,
+            "godot": "4.7.2-stable (official)",
+            "one_percent_low_fps": 7.4,
+            "os": "Windows",
+            "primitives": 1167942,
+            "props": 1178,
+            "rendering_method": "forward_plus",
+            "seconds": 20.0,
+            "static_memory_mb": 91.3,
+            "video_memory_mb": 117.4,
+            "vsync": false,
+            "window": [
+              1280,
+              720
+            ],
+            "world_size_m": 256
+          }
+        }
+      ],
+      "launch_first_seconds": 5.08,
+      "launch_cached_seconds": 4.58
+    },
+    {
+      "id": "last_coast",
+      "world_size_m": 512,
+      "biome": "island",
+      "vegetation_density": 0.5,
+      "job": {
+        "state": "succeeded",
+        "generation_seconds": 11.51,
+        "stages": [
+          {
+            "name": "blueprint_validation",
+            "state": "succeeded",
+            "ms": 6,
+            "detail": "0 warnings"
+          },
+          {
+            "name": "asset_resolution",
+            "state": "succeeded",
+            "ms": 0,
+            "detail": "3 catalogue assets with provenance"
+          },
+          {
+            "name": "world_generation",
+            "state": "succeeded",
+            "ms": 4749,
+            "detail": "512m island world, 1386 props, 4 structures, hash a4fa2e6ed355"
+          },
+          {
+            "name": "compile",
+            "state": "succeeded",
+            "ms": 216,
+            "detail": "8 files, 187013 bytes, manifest bd9888dabeaa"
+          },
+          {
+            "name": "runtime_validation",
+            "state": "succeeded",
+            "ms": 6531,
+            "detail": "Runtime loaded the package; scripted player completed 3 objectives in 129s of game time"
+          },
+          {
+            "name": "delivery",
+            "state": "succeeded",
+            "ms": 0,
+            "detail": "Release r-481fe0ea4f2d6c8d1698ea6c ready"
+          }
+        ],
+        "release_id": "r-481fe0ea4f2d6c8d1698ea6c",
+        "manifest_hash": "bd9888dabeaa27cfad094d1015392a76847e125ed499720b31a1f73ac046987d"
+      },
+      "runs": [
+        {
+          "exit_code": 0,
+          "quality": "balanced",
+          "process_start_to_ready_seconds": 3.65,
+          "peak_working_set_mb": 7.8,
+          "peak_commit_mb": 1.6,
+          "benchmark": {
+            "adapter": "AMD Radeon(TM) Vega 8 Graphics",
+            "adapter_vendor": "AMD",
+            "avg_fps": 18.6,
+            "cpu": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+            "draw_calls": 22,
+            "frames": 372,
+            "godot": "4.7.2-stable (official)",
+            "one_percent_low_fps": 9.9,
+            "os": "Windows",
+            "primitives": 1284050,
+            "props": 1386,
+            "rendering_method": "forward_plus",
+            "seconds": 20.0,
+            "static_memory_mb": 91.5,
+            "video_memory_mb": 121.3,
+            "vsync": false,
+            "window": [
+              1280,
+              720
+            ],
+            "world_size_m": 512
+          }
+        }
+      ],
+      "launch_first_seconds": 3.81,
+      "launch_cached_seconds": 3.65
+    },
+    {
+      "id": "sector_17",
+      "world_size_m": 256,
+      "biome": "industrial",
+      "vegetation_density": 0.4,
+      "job": {
+        "state": "succeeded",
+        "generation_seconds": 4.79,
+        "stages": [
+          {
+            "name": "blueprint_validation",
+            "state": "succeeded",
+            "ms": 10,
+            "detail": "0 warnings"
+          },
+          {
+            "name": "asset_resolution",
+            "state": "succeeded",
+            "ms": 1,
+            "detail": "5 catalogue assets with provenance"
+          },
+          {
+            "name": "world_generation",
+            "state": "succeeded",
+            "ms": 981,
+            "detail": "256m industrial world, 441 props, 8 structures, hash 52d21a726678"
+          },
+          {
+            "name": "compile",
+            "state": "succeeded",
+            "ms": 163,
+            "detail": "8 files, 59596 bytes, manifest 750c6a1db5a6"
+          },
+          {
+            "name": "runtime_validation",
+            "state": "succeeded",
+            "ms": 3633,
+            "detail": "Runtime loaded the package; scripted player completed 3 objectives in 49s of game time"
+          },
+          {
+            "name": "delivery",
+            "state": "succeeded",
+            "ms": 0,
+            "detail": "Release r-857e162685ec429b027fb497 ready"
+          }
+        ],
+        "release_id": "r-857e162685ec429b027fb497",
+        "manifest_hash": "750c6a1db5a66f5c2e1d5e4a7db0ca73ca320d7c5e2738dc6ce236ab8ae76f4d"
+      },
+      "runs": [
+        {
+          "exit_code": 0,
+          "quality": "balanced",
+          "process_start_to_ready_seconds": 3.21,
+          "peak_working_set_mb": 7.8,
+          "peak_commit_mb": 1.6,
+          "benchmark": {
+            "adapter": "AMD Radeon(TM) Vega 8 Graphics",
+            "adapter_vendor": "AMD",
+            "avg_fps": 19.3,
+            "cpu": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+            "draw_calls": 39,
+            "frames": 387,
+            "godot": "4.7.2-stable (official)",
+            "one_percent_low_fps": 10.5,
+            "os": "Windows",
+            "primitives": 352604,
+            "props": 440,
+            "rendering_method": "forward_plus",
+            "seconds": 20.0,
+            "static_memory_mb": 88.2,
+            "video_memory_mb": 117.3,
+            "vsync": false,
+            "window": [
+              1280,
+              720
+            ],
+            "world_size_m": 256
+          }
+        }
+      ],
+      "launch_first_seconds": 3.29,
+      "launch_cached_seconds": 3.21
+    },
+    {
+      "id": "bench_forest_512",
+      "world_size_m": 512,
+      "biome": "forest",
+      "vegetation_density": 1.0,
+      "job": {
+        "state": "succeeded",
+        "generation_seconds": 55.53,
+        "stages": [
+          {
+            "name": "blueprint_validation",
+            "state": "succeeded",
+            "ms": 16,
+            "detail": "0 warnings"
+          },
+          {
+            "name": "asset_resolution",
+            "state": "succeeded",
+            "ms": 1,
+            "detail": "4 catalogue assets with provenance"
+          },
+          {
+            "name": "world_generation",
+            "state": "succeeded",
+            "ms": 4951,
+            "detail": "512m forest world, 7869 props, 8 structures, hash 37d8c1444543"
+          },
+          {
+            "name": "compile",
+            "state": "succeeded",
+            "ms": 379,
+            "detail": "8 files, 373219 bytes, manifest 95eee5f33ed4"
+          },
+          {
+            "name": "runtime_validation",
+            "state": "succeeded",
+            "ms": 50176,
+            "detail": "Runtime loaded the package; scripted player completed 6 objectives in 36s of game time"
+          },
+          {
+            "name": "delivery",
+            "state": "succeeded",
+            "ms": 0,
+            "detail": "Release r-7064a8b42a81a5c6d7b3c4cf ready"
+          }
+        ],
+        "release_id": "r-7064a8b42a81a5c6d7b3c4cf",
+        "manifest_hash": "95eee5f33ed42ee64b6a28431f7497d1e0257f8ce74c5aa5b257b05391de4ff3"
+      },
+      "runs": [
+        {
+          "exit_code": 0,
+          "quality": "low",
+          "process_start_to_ready_seconds": 51.33,
+          "peak_working_set_mb": 7.8,
+          "peak_commit_mb": 1.6,
+          "benchmark": {
+            "adapter": "AMD Radeon(TM) Vega 8 Graphics",
+            "adapter_vendor": "AMD",
+            "avg_fps": 24.2,
+            "cpu": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+            "draw_calls": 10,
+            "frames": 484,
+            "godot": "4.7.2-stable (official)",
+            "one_percent_low_fps": 9.1,
+            "os": "Windows",
+            "primitives": 2538080,
+            "props": 7865,
+            "rendering_method": "forward_plus",
+            "seconds": 20.0,
+            "static_memory_mb": 118.1,
+            "video_memory_mb": 87.4,
+            "vsync": false,
+            "window": [
+              1280,
+              720
+            ],
+            "world_size_m": 512
+          }
+        },
+        {
+          "exit_code": 0,
+          "quality": "balanced",
+          "process_start_to_ready_seconds": 49.62,
+          "peak_working_set_mb": 7.8,
+          "peak_commit_mb": 1.6,
+          "benchmark": {
+            "adapter": "AMD Radeon(TM) Vega 8 Graphics",
+            "adapter_vendor": "AMD",
+            "avg_fps": 36.7,
+            "cpu": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+            "draw_calls": 38,
+            "frames": 735,
+            "godot": "4.7.2-stable (official)",
+            "one_percent_low_fps": 16.0,
+            "os": "Windows",
+            "primitives": 7617396,
+            "props": 7865,
+            "rendering_method": "forward_plus",
+            "seconds": 20.0,
+            "static_memory_mb": 118.3,
+            "video_memory_mb": 121.6,
+            "vsync": false,
+            "window": [
+              1280,
+              720
+            ],
+            "world_size_m": 512
+          }
+        },
+        {
+          "exit_code": 0,
+          "quality": "high",
+          "process_start_to_ready_seconds": 49.56,
+          "peak_working_set_mb": 7.8,
+          "peak_commit_mb": 1.6,
+          "benchmark": {
+            "adapter": "AMD Radeon(TM) Vega 8 Graphics",
+            "adapter_vendor": "AMD",
+            "avg_fps": 25.8,
+            "cpu": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+            "draw_calls": 37,
+            "frames": 516,
+            "godot": "4.7.2-stable (official)",
+            "one_percent_low_fps": 8.6,
+            "os": "Windows",
+            "primitives": 12690088,
+            "props": 7865,
+            "rendering_method": "forward_plus",
+            "seconds": 20.0,
+            "static_memory_mb": 118.5,
+            "video_memory_mb": 170.4,
+            "vsync": false,
+            "window": [
+              1280,
+              720
+            ],
+            "world_size_m": 512
+          }
+        }
+      ],
+      "launch_first_seconds": 49.53,
+      "launch_cached_seconds": 51.33
+    }
+  ]
+}

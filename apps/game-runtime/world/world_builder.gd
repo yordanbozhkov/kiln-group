@@ -256,9 +256,9 @@ func _build_props(instances: Dictionary) -> void:
 	var holder := Node3D.new()
 	holder.name = "Props"
 	root.add_child(holder)
-	var colliders := StaticBody3D.new()
-	colliders.name = "PropColliders"
-	holder.add_child(colliders)
+	# Colliders are grouped into one static body per 32 m cell and attached only when complete. A single body
+	# holding every shape makes the physics engine rebuild one huge compound shape again and again.
+	var collider_cells: Dictionary = {}
 	var assets: Array = instances["assets"]
 	var buckets: Array = []
 	for a in assets.size():
@@ -284,11 +284,19 @@ func _build_props(instances: Dictionary) -> void:
 			var xf := Transform3D(basis, Vector3(float(row[1]), float(row[2]), float(row[3])) / 100.0)
 			mm.set_instance_transform(k, xf)
 			if solid:
-				PrefabBuilder.add_colliders(colliders, prefab, xf)
+				var cell_key := Vector2i(int(floorf(xf.origin.x / 32.0)), int(floorf(xf.origin.z / 32.0)))
+				var body: StaticBody3D = collider_cells.get(cell_key)
+				if body == null:
+					body = StaticBody3D.new()
+					body.name = "PropColliders_%d_%d" % [cell_key.x, cell_key.y]
+					collider_cells[cell_key] = body
+				PrefabBuilder.add_colliders(body, prefab, xf)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = String(assets[a]).replace(".", "_")
 		mmi.multimesh = mm
 		holder.add_child(mmi)
+	for body: StaticBody3D in collider_cells.values():
+		holder.add_child(body)
 
 
 func _build_entity(e: Dictionary, pos: Vector3) -> void:

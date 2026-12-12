@@ -83,7 +83,7 @@
     "stone_axe": 1
   },
   "load_message": "",
-  "load_ms": 3756,
+  "load_ms": 1786,
   "objectives": [
     {
       "completed": true,
@@ -124,9 +124,9 @@
   ],
   "ok": true,
   "player_position": [
-    48.9793510437012,
-    6.9671688079834,
-    -14.4704113006592
+    48.9793472290039,
+    6.96716833114624,
+    -14.4704179763794
   ],
   "release_id": "r-e7bf36bd08ed44fd73243c74",
   "replans": 0,

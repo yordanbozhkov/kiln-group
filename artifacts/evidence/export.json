@@ -1,0 +1,72 @@
+﻿{
+    "recorded_at":  "2026-12-12T21:15:57.2518542Z",
+    "godot":  "4.7.2.stable.official.ed1daf0bf",
+    "templates":  ".tools\\godot\\editor_data\\export_templates\\4.7.2.stable",
+    "windows":  {
+                    "preset":  "Windows Desktop",
+                    "exported":  true,
+                    "exit_code":  0,
+                    "files":  [
+                                  {
+                                      "name":  "Quanta.exe",
+                                      "bytes":  109268480,
+                                      "sha256":  "d34d36f3be1a6c49c56525ae86469b92e4f417ddf0b43cf00dd80c385c4b0562"
+                                  },
+                                  {
+                                      "name":  "Quanta.pck",
+                                      "bytes":  193452,
+                                      "sha256":  "6a6cdee5eb677aca9916a756c625d7cb0b4a87946933136fbb537c53e63591df"
+                                  }
+                              ],
+                    "errors":  [
+
+                               ]
+                },
+    "windows_launch_tests":  [
+                                 {
+                                     "mode":  "unit",
+                                     "exit_code":  0,
+                                     "ok":  true,
+                                     "seconds":  3,
+                                     "release_id":  null,
+                                     "detail":  "30 unit checks passed, 0 failed"
+                                 },
+                                 {
+                                     "mode":  "validate",
+                                     "exit_code":  0,
+                                     "ok":  true,
+                                     "seconds":  1.1,
+                                     "release_id":  "r-d523044a8c625ef29490c05b",
+                                     "detail":  null
+                                 },
+                                 {
+                                     "mode":  "test",
+                                     "exit_code":  0,
+                                     "ok":  true,
+                                     "seconds":  2,
+                                     "release_id":  "r-d523044a8c625ef29490c05b",
+                                     "detail":  "completed=True, 6 objectives, game p-4e878e6d9c16"
+                                 }
+                             ],
+    "linux_server":  {
+                         "preset":  "Linux Server",
+                         "exported":  true,
+                         "exit_code":  0,
+                         "files":  [
+                                       {
+                                           "name":  "quanta-server.pck",
+                                           "bytes":  193500,
+                                           "sha256":  "0899e43f0e03a588f40ebf241e0cdc0119df7834bdbe61a3e48b07233e386607"
+                                       },
+                                       {
+                                           "name":  "quanta-server.x86_64",
+                                           "bytes":  73519416,
+                                           "sha256":  "d9f79ab89b5ae369aeed11c6052d402e8218cd503bf85b4a235f9c30c46a7c63"
+                                       }
+                                   ],
+                         "errors":  [
+
+                                    ]
+                     },
+    "linux_launch_test":  "not run: a Linux executable cannot be started on this Windows machine"
+}

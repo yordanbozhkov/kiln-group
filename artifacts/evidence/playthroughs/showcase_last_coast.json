@@ -50,7 +50,7 @@
     "signal_part": 4
   },
   "load_message": "",
-  "load_ms": 5528,
+  "load_ms": 4019,
   "objectives": [
     {
       "completed": true,
@@ -74,8 +74,8 @@
   "ok": true,
   "player_position": [
     94.8382034301758,
-    9.90509414672852,
-    -110.91813659668
+    9.9050931930542,
+    -110.918128967285
   ],
   "release_id": "r-481fe0ea4f2d6c8d1698ea6c",
   "replans": 0,

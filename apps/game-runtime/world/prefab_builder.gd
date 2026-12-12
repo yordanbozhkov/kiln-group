@@ -90,27 +90,39 @@ static func build_mesh(prefab: Dictionary) -> ArrayMesh:
 
 
 ## Adds one collision shape per solid part, transformed by `xform` (instance transform).
+static var _shape_cache: Dictionary = {}
+
+
+## One shared Shape3D per (shape, size): thousands of identical props reuse a handful of resources.
+static func _shape_for(part: Dictionary) -> Shape3D:
+	var s: Array = part["size"]
+	var key := "%s:%s" % [part["shape"], str(s)]
+	if _shape_cache.has(key):
+		return _shape_cache[key]
+	var shape: Shape3D
+	match part["shape"]:
+		"box":
+			var b := BoxShape3D.new()
+			b.size = Vector3(float(s[0]), float(s[1]), float(s[2]))
+			shape = b
+		"cylinder", "cone":
+			var c := CylinderShape3D.new()
+			c.radius = float(s[0])
+			c.height = float(s[1])
+			shape = c
+		_:
+			var sp := SphereShape3D.new()
+			sp.radius = float(s[0])
+			shape = sp
+	_shape_cache[key] = shape
+	return shape
+
+
 static func add_colliders(body: CollisionObject3D, prefab: Dictionary, xform: Transform3D) -> void:
 	for part: Dictionary in prefab["parts"]:
 		if not part.get("solid", false):
 			continue
-		var s: Array = part["size"]
-		var shape: Shape3D
-		match part["shape"]:
-			"box":
-				var b := BoxShape3D.new()
-				b.size = Vector3(float(s[0]), float(s[1]), float(s[2]))
-				shape = b
-			"cylinder", "cone":
-				var c := CylinderShape3D.new()
-				c.radius = float(s[0])
-				c.height = float(s[1])
-				shape = c
-			_:
-				var sp := SphereShape3D.new()
-				sp.radius = float(s[0])
-				shape = sp
 		var node := CollisionShape3D.new()
-		node.shape = shape
+		node.shape = _shape_for(part)
 		node.transform = xform * part_transform(part)
 		body.add_child(node)
