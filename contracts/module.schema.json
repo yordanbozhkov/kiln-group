@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quanta.invalid/contracts/module.schema.json",
+  "title": "module",
+  "type": "object",
+  "properties": {
+    "id": {
+      "enum": [
+        "movement",
+        "interaction",
+        "attributes",
+        "inventory",
+        "gathering",
+        "crafting",
+        "combat",
+        "objectives",
+        "rules",
+        "survival",
+        "construction",
+        "npc"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "enum": [
+              "movement",
+              "interaction",
+              "attributes",
+              "inventory",
+              "gathering",
+              "crafting",
+              "combat",
+              "objectives",
+              "rules",
+              "survival",
+              "construction",
+              "npc"
+            ]
+          },
+          "min_version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          }
+        },
+        "required": [
+          "id",
+          "min_version"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 12
+    },
+    "authority": {
+      "enum": [
+        "local_or_server",
+        "client_presentation"
+      ]
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "state_schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "priority": {
+      "enum": [
+        "P0",
+        "P1"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "description",
+    "dependencies",
+    "authority",
+    "commands",
+    "events",
+    "state_schema_version",
+    "priority"
+  ],
+  "additionalProperties": false
+}

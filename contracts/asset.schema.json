@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quanta.invalid/contracts/asset.schema.json",
+  "title": "asset",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "format": {
+      "enum": [
+        "glb",
+        "builtin",
+        "ogg",
+        "png",
+        "jpg"
+      ]
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 52428800
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "allowed_uses": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "private",
+          "game_integration",
+          "redistribution",
+          "remix",
+          "export"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 5
+    },
+    "triangles": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "sha256",
+    "format",
+    "bytes",
+    "source",
+    "author",
+    "license",
+    "allowed_uses",
+    "triangles"
+  ],
+  "additionalProperties": false
+}

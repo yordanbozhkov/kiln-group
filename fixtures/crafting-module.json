@@ -1,0 +1,20 @@
+{
+  "id": "crafting",
+  "version": "1.0.0",
+  "description": "Transforms resources into items",
+  "dependencies": [
+    {
+      "id": "inventory",
+      "min_version": "1.0.0"
+    }
+  ],
+  "authority": "local_or_server",
+  "commands": [
+    "crafting.start"
+  ],
+  "events": [
+    "crafting.completed"
+  ],
+  "state_schema_version": 1,
+  "priority": "P0"
+}

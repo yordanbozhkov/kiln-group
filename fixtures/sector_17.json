@@ -1,0 +1,173 @@
+{
+  "schema_version": "0.1.0",
+  "id": "sector_17",
+  "revision": 1,
+  "runtime_version": "0.1.0",
+  "title": "Sector 17",
+  "genre": "scavenging",
+  "description": "Sector 17 \u2014 original local showcase fixture",
+  "world": {
+    "seed": 408129,
+    "generator_version": "0.1.0",
+    "catalogue_version": "0.1.0",
+    "size_m": 256,
+    "biome": "industrial",
+    "elevation_m": 2,
+    "vegetation_density": 0.2,
+    "lighting": "day",
+    "spawn": [
+      0,
+      0,
+      0
+    ]
+  },
+  "session": {
+    "max_players": 1,
+    "mode": "offline",
+    "friendly_fire": false
+  },
+  "modules": [
+    {
+      "id": "movement",
+      "version": "1.0.0",
+      "config": {
+        "walk_speed": 4,
+        "sprint_speed": 7,
+        "jump_height": 1
+      }
+    },
+    {
+      "id": "interaction",
+      "version": "1.0.0",
+      "config": {
+        "range_m": 3
+      }
+    },
+    {
+      "id": "inventory",
+      "version": "1.0.0",
+      "config": {
+        "capacity_kg": 30
+      }
+    },
+    {
+      "id": "objectives",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "rules",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "attributes",
+      "version": "1.0.0",
+      "config": {
+        "max_health": 100
+      }
+    },
+    {
+      "id": "combat",
+      "version": "1.0.0",
+      "config": {
+        "damage": 10
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "supplies",
+      "name": "Supplies",
+      "max_stack": 100,
+      "weight_kg": 0.3,
+      "tags": [
+        "resource"
+      ]
+    }
+  ],
+  "recipes": [],
+  "entities": [
+    {
+      "id": "crate_01",
+      "asset_id": "builtin.loot",
+      "kind": "loot",
+      "position": [
+        8,
+        0,
+        4
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 3
+    },
+    {
+      "id": "crate_02",
+      "asset_id": "builtin.loot",
+      "kind": "loot",
+      "position": [
+        16,
+        0,
+        8
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 2
+    },
+    {
+      "id": "exit",
+      "asset_id": "builtin.marker",
+      "kind": "marker",
+      "position": [
+        24,
+        0,
+        12
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "collect_supplies",
+      "type": "collect",
+      "target_id": "supplies",
+      "quantity": 5,
+      "label": "Recover five supplies"
+    },
+    {
+      "id": "reach_exit",
+      "type": "reach",
+      "target_id": "exit",
+      "quantity": 1,
+      "label": "Reach the exit"
+    }
+  ],
+  "rules": []
+}

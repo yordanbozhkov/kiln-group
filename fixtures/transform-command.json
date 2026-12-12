@@ -1,0 +1,25 @@
+{
+  "command": "entity.transform",
+  "command_version": 1,
+  "project_id": "afterlight",
+  "expected_revision": 1,
+  "idempotency_key": "example-0001",
+  "parameters": {
+    "entity_id": "tree_01",
+    "position": [
+      9,
+      0,
+      4
+    ],
+    "rotation_deg": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ]
+  }
+}

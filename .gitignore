@@ -1,0 +1,20 @@
+# Repo-local toolchain, data and build output (never committed)
+.tools/
+.quanta/
+.venv/
+node_modules/
+.next/
+out/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Godot import cache and local export output
+apps/game-runtime/.godot/
+build/
+*.tmp
+# Playwright output
+test-results/
+playwright-report/
+# Local env files (no secrets are required, but never commit any)
+.env
+.env.*

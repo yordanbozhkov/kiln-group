@@ -1,0 +1,24 @@
+[project]
+name = "quanta"
+version = "0.1.0"
+description = "Quanta local-first pre-alpha: contracts, world generation, compiler and platform API"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "jsonschema>=4.23",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx>=0.27",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["engine", "services/platform-api"]
+testpaths = ["tests"]
+addopts = "-q"

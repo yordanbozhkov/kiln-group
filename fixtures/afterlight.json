@@ -1,0 +1,199 @@
+{
+  "schema_version": "0.1.0",
+  "id": "afterlight",
+  "revision": 1,
+  "runtime_version": "0.1.0",
+  "title": "Afterlight",
+  "genre": "survival",
+  "description": "Afterlight \u2014 original local showcase fixture",
+  "world": {
+    "seed": 408127,
+    "generator_version": "0.1.0",
+    "catalogue_version": "0.1.0",
+    "size_m": 256,
+    "biome": "forest",
+    "elevation_m": 12,
+    "vegetation_density": 0.6,
+    "lighting": "day",
+    "spawn": [
+      0,
+      0,
+      0
+    ]
+  },
+  "session": {
+    "max_players": 1,
+    "mode": "offline",
+    "friendly_fire": false
+  },
+  "modules": [
+    {
+      "id": "movement",
+      "version": "1.0.0",
+      "config": {
+        "walk_speed": 4,
+        "sprint_speed": 7,
+        "jump_height": 1
+      }
+    },
+    {
+      "id": "interaction",
+      "version": "1.0.0",
+      "config": {
+        "range_m": 3
+      }
+    },
+    {
+      "id": "inventory",
+      "version": "1.0.0",
+      "config": {
+        "capacity_kg": 30
+      }
+    },
+    {
+      "id": "objectives",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "rules",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "gathering",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "crafting",
+      "version": "1.0.0",
+      "config": {}
+    },
+    {
+      "id": "attributes",
+      "version": "1.0.0",
+      "config": {
+        "max_health": 100
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "wood",
+      "name": "Wood",
+      "max_stack": 100,
+      "weight_kg": 0.3,
+      "tags": [
+        "resource"
+      ]
+    },
+    {
+      "id": "stone",
+      "name": "Stone",
+      "max_stack": 100,
+      "weight_kg": 0.3,
+      "tags": [
+        "resource"
+      ]
+    },
+    {
+      "id": "camp_kit",
+      "name": "Camp kit",
+      "max_stack": 100,
+      "weight_kg": 0.3,
+      "tags": [
+        "resource"
+      ]
+    }
+  ],
+  "recipes": [
+    {
+      "id": "camp_recipe",
+      "inputs": [
+        {
+          "item_id": "wood",
+          "quantity": 5
+        },
+        {
+          "item_id": "stone",
+          "quantity": 3
+        }
+      ],
+      "output": {
+        "item_id": "camp_kit",
+        "quantity": 1
+      }
+    }
+  ],
+  "entities": [
+    {
+      "id": "tree_01",
+      "asset_id": "builtin.resource",
+      "kind": "resource",
+      "position": [
+        8,
+        0,
+        4
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 20
+    },
+    {
+      "id": "stone_01",
+      "asset_id": "builtin.resource",
+      "kind": "resource",
+      "position": [
+        12,
+        0,
+        6
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "stone",
+      "quantity": 10
+    }
+  ],
+  "objectives": [
+    {
+      "id": "collect_wood",
+      "type": "collect",
+      "target_id": "wood",
+      "quantity": 5,
+      "label": "Gather five wood"
+    },
+    {
+      "id": "collect_stone",
+      "type": "collect",
+      "target_id": "stone",
+      "quantity": 3,
+      "label": "Gather three stone"
+    },
+    {
+      "id": "craft_camp",
+      "type": "craft",
+      "target_id": "camp_kit",
+      "quantity": 1,
+      "label": "Craft a camp kit"
+    }
+  ],
+  "rules": []
+}

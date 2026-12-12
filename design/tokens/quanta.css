@@ -1,0 +1,24 @@
+:root {
+  --color-background: #10121A;
+  --color-background-deep: #0B0D11;
+  --color-surface: #171A24;
+  --color-surface-elevated: #222631;
+  --color-border: #2D323E;
+  --color-text-muted: #9198A8;
+  --color-text-secondary: #C9CDD6;
+  --color-text-primary: #F3F4F7;
+  --color-accent: #F4D451;
+  --color-accent-hover: #FFE477;
+  --color-success: #57C78B;
+  --color-warning: #F2A65A;
+  --color-error: #EF626B;
+  --color-information: #80A7FF;
+  --radius-small: 6px;
+  --radius-medium: 10px;
+  --radius-large: 14px;
+  --radius-modal: 16px;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-interface: "Geist", sans-serif;
+  --font-mono: "Geist Mono", monospace;
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

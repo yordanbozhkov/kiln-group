@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quanta.invalid/contracts/world.schema.json",
+  "title": "world",
+  "type": "object",
+  "properties": {
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "generator_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "catalogue_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "size_m": {
+      "enum": [
+        256,
+        512
+      ]
+    },
+    "biome": {
+      "enum": [
+        "forest",
+        "island",
+        "industrial"
+      ]
+    },
+    "elevation_m": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "vegetation_density": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "lighting": {
+      "enum": [
+        "day",
+        "overcast",
+        "dusk"
+      ]
+    },
+    "spawn": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -10000,
+        "maximum": 10000
+      },
+      "minItems": 3,
+      "maxItems": 3
+    }
+  },
+  "required": [
+    "seed",
+    "generator_version",
+    "catalogue_version",
+    "size_m",
+    "biome",
+    "elevation_m",
+    "vegetation_density",
+    "lighting",
+    "spawn"
+  ],
+  "additionalProperties": false
+}
