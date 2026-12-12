@@ -23,7 +23,8 @@ understands the terms listed on the Docs page and tells you which parts of a req
 ## Requirements
 
 - Windows 10 or 11, 64-bit. No administrator rights.
-- About 2.5 GB of free disk space and an internet connection for the one-time setup download.
+- About 1.5 GB of free disk space and an internet connection for the one-time setup download
+  (a clean checkout measured 1.1 GB after setup).
 - A GPU with Vulkan support for the native player (integrated graphics work at reduced frame rates).
 - Google Chrome, only for the browser tests in `scripts\test.ps1`.
 
