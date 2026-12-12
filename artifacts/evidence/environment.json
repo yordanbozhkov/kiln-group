@@ -1,5 +1,5 @@
 ﻿{
-    "recorded_at":  "2026-12-12T20:42:48.6671294Z",
+    "recorded_at":  "2026-12-12T21:25:00.2411296Z",
     "os":  "Microsoft Windows 11 Home 10.0.26300 (build 26300)",
     "cpu":  "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
     "logical_processors":  8,
@@ -15,7 +15,7 @@
     "python":  "3.13.18",
     "uv":  "0.13.15 (4beab0863 2026-12-12 x86_64-pc-windows-msvc)",
     "godot":  "4.7.2.stable.official.ed1daf0bf",
-    "git_commit":  "54f3ad9add3132aab7525cbaa49165a731e0b516",
-    "git_dirty":  true,
+    "git_commit":  "a275f7044dc346264a7e27a7e3e7d5b9e9590080",
+    "git_dirty":  false,
     "windowed_tests":  true
 }

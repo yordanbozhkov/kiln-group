@@ -15,6 +15,8 @@ Commits (branch `build/pre-alpha`):
 | `54f3ad9` | E07 to E11: web app, studios, Discover, Library, dev and stop scripts |
 | `32fc200` | E12, E17: native editor, browser suite, accessibility fixes, test script, documents |
 | `debc0bd` | E20: exports, benchmark tooling, world-load fix |
+| `a275f70` | Clean-checkout and export evidence, this ledger |
+| `3bc541f` | Input probe mode and its tests |
 | later commits | Evidence, ledger and build report (see `BUILD_REPORT.md` for the exact final commit) |
 
 Standard commands used throughout:
@@ -78,8 +80,11 @@ powershell -ExecutionPolicy Bypass -File scripts\export.ps1     standalone expor
   attributes, combat, objectives, rules). Objectives complete from state. Saves are atomic, keep a backup and are
   scoped to a release.
 - **Result.** 30 runtime unit checks pass. The scripted player completes the full objective chain of all three
-  fixtures and all three showcase releases in the real runtime.
-- **Evidence.** `artifacts/evidence/godot-unit-tests.json`, `artifacts/evidence/playthroughs/`.
+  fixtures and all three showcase releases in the real runtime. A separate input probe (`--mode=inputtest`) drives
+  the interactive player with real key and mouse events: walk, sprint, strafe, jump, crouch, mouse look,
+  inventory, pause and gather all behave as a player would see them (11 checks, two games).
+- **Evidence.** `artifacts/evidence/godot-unit-tests.json`, `artifacts/evidence/playthroughs/`,
+  `artifacts/evidence/input-probe-*.json`.
 
 ## E06 Thin web shell, API, project, blueprint, generate, launch: pass
 
@@ -203,5 +208,6 @@ powershell -ExecutionPolicy Bypass -File scripts\export.ps1     standalone expor
   A world-load problem found by the benchmark was fixed (a 512 m full-density world took about 46 s to load; now
   under 1 s).
 - **Why partial.** Measurements are from one low-end laptop and are not a pass against recommended-hardware targets
-  (D-026). See `BUILD_REPORT.md` for the conditions of each measurement.
+  (D-026), and another program was using the GPU while they were taken (D-027). See `BUILD_REPORT.md` section 8.
+- **Next.** Re-run `scripts\benchmark.py` on an idle machine and on the intended recommended hardware.
 - **Evidence.** `artifacts/evidence/benchmarks.json`, `artifacts/evidence/export.json`, `artifacts/evidence/soak.json` if present.
