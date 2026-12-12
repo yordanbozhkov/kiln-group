@@ -1,0 +1,125 @@
+// Shapes returned by the local platform API (services/platform-api). Kept deliberately close to the JSON.
+
+export type Vec3 = [number, number, number];
+
+export interface WorldConfig {
+  seed: number; generator_version: string; catalogue_version: string; size_m: 256 | 512;
+  biome: "forest" | "island" | "industrial"; elevation_m: number; vegetation_density: number;
+  lighting: "day" | "dusk" | "overcast"; spawn: Vec3;
+}
+export interface ModuleRef { id: string; version: string; config: Record<string, number | boolean | string> }
+export interface Item { id: string; name: string; max_stack: number; weight_kg: number; tags: string[] }
+export interface Recipe { id: string; inputs: { item_id: string; quantity: number }[]; output: { item_id: string; quantity: number } }
+export interface Entity {
+  id: string; asset_id: string; kind: "prop" | "resource" | "loot" | "marker" | "npc" | "building";
+  position: Vec3; rotation_deg: Vec3; scale: Vec3; item_id?: string; quantity?: number;
+}
+export interface Objective { id: string; type: "collect" | "craft" | "reach" | "defeat"; target_id: string; quantity: number; label: string }
+export interface Rule {
+  id: string; event: string;
+  condition: { type: string; target_id?: string; quantity?: number };
+  action: { type: string; target_id?: string; quantity?: number; message?: string };
+  frequency: string;
+}
+export interface GameSpec {
+  schema_version: string; id: string; revision: number; runtime_version: string; title: string; genre: string;
+  description: string; world: WorldConfig; session: { max_players: number; mode: string; friendly_fire: boolean };
+  modules: ModuleRef[]; items: Item[]; recipes: Recipe[]; entities: Entity[]; objectives: Objective[]; rules: Rule[];
+}
+export interface Diagnostic { code: string; message: string; path?: string; severity: "error" | "warning" | "info" }
+export interface HistoryState { can_undo: boolean; can_redo: boolean; undo_to: number | null; redo_to: number | null }
+
+export interface Provider { id: string; label: string; ai: boolean; cost_per_job: number; note: string }
+export interface Interpretation {
+  status: "ok" | "choice_required"; provider: Provider;
+  interpreted: { field: string; value: string | number; source: string; matched: string | null }[];
+  unsupported: { term: string; message: string }[];
+  choices: { field: string; options: string[]; reason: string }[];
+  params: Record<string, unknown>;
+}
+export interface ProjectOrigin {
+  kind: string; prompt?: string; template_id?: string; provider?: string; source_project?: string; source_release?: string;
+  interpreted?: Interpretation["interpreted"]; unsupported?: Interpretation["unsupported"];
+}
+export interface ProjectSummary {
+  id: string; name: string; current_revision: number; created_at: string; updated_at: string; origin: ProjectOrigin;
+  title: string; genre: string; biome: string;
+}
+export interface Project extends Omit<ProjectSummary, "title" | "genre" | "biome"> {
+  spec: GameSpec; revision_created_at: string; history: HistoryState; current_build: Release | null; builds: number;
+  interpretation?: Interpretation | null;
+}
+export interface Revision { revision: number; created_at: string; summary: string; kind: string; spec_hash?: string }
+
+export interface GameCheck { ok: boolean; objectives: { id: string; type: string; completed: boolean }[]; sim_seconds: number | null; errors: string[] }
+export interface ReleaseSummary {
+  title: string; genre: string; description: string; biome: string; size_m: number; lighting: string; modules: string[];
+  objectives: { id: string; type: string; label: string }[];
+  counts: { entities: number; items: number; recipes: number; rules: number };
+  world_sha256: string; diagnostics: { errors: number; warnings: number }; game_check: GameCheck | null;
+}
+export interface Release {
+  id: string; project_id: string; revision: number; runtime_version: string; created_at: string; listed: boolean;
+  listed_at: string | null; capture: boolean; runtime_validated: boolean; summary: ReleaseSummary; compatible: boolean;
+  in_library: boolean; last_played: string | null; installed?: boolean; controls?: string[]; files?: number;
+  remix_allowed?: boolean; added_at?: string;
+}
+export interface JobStage { name: string; state: "running" | "succeeded" | "failed" | "skipped"; started_at: string; ended_at: string | null; detail: string; duration_ms?: number }
+export interface Job {
+  id: string; project_id: string; base_revision: number; state: "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled";
+  stage: string | null; stages: JobStage[]; attempt: number; error: { code: string; message: string; details?: { diagnostics?: Diagnostic[] } } | null;
+  release_id: string | null; created_at: string; updated_at: string; provider?: string; estimated?: number; actual?: number;
+}
+export interface Launch {
+  id: string; kind: "play" | "playtest" | "editor"; release_id: string | null; project_id: string | null;
+  state: "starting" | "running" | "exited" | "failed" | "rejected"; message: string | null; exit_code: number | null;
+  started_at: string; ended_at: string | null; output?: string[];
+}
+export interface PrefabPart { shape: "box" | "cylinder" | "cone" | "sphere"; size: number[]; offset: number[]; rot?: number[]; color: string; solid?: boolean; emissive?: number | boolean }
+export interface Asset {
+  id: string; name: string; category: string; kinds: string[]; tags: string[]; sha256: string; bytes: number;
+  source: string; author: string; license: string; allowed_uses: string[]; type?: string;
+  triangles?: number; format?: string;
+  prefab: { footprint_m: number | number[]; parts: PrefabPart[]; enterable?: boolean; npc?: Record<string, number> };
+}
+export interface ModuleInfo {
+  id: string; version: string; description: string; dependencies: { id: string; min_version: string }[];
+  support: "supported" | "experimental" | "planned"; priority: string; events: string[]; commands: string[];
+  config_fields: Record<string, FieldSpec>; default_config: Record<string, number | boolean>;
+}
+export interface FieldSpec { type?: string; minimum?: number; maximum?: number; enum?: (string | number)[] }
+export interface Template { id: string; name: string; genre: string; biome: string; summary: string }
+export interface Capabilities {
+  provider: Provider; runtime_version: string; generator_version: string; catalogue_version: string; runtime_available: boolean;
+  modules: ModuleInfo[]; templates: Template[];
+  intents: { biome: Record<string, string[]>; genre: Record<string, string[]>; lighting: Record<string, string[]>; modifiers: Record<string, string[]> };
+  unsupported: { terms: string[]; message: string }[]; edit_commands: string[]; job_stages: string[];
+  limits: { world_sizes_m: number[]; max_entities: number; max_players: number; request_bytes: number };
+  asset_import: { available: boolean; reason: string };
+  world_fields: Record<string, FieldSpec>;
+  rule_options: { event: string[]; condition: string[]; action: string[]; frequency: string[] };
+  objective_types: string[];
+}
+export interface WorldPreview {
+  size_m: number; step_m: number; heights_cm: number[][]; water_level_cm: number | null; spawn_cm: Vec3;
+  structures: { asset_id: string; x_cm: number; z_cm: number; half_m: [number, number]; rot_deg: number }[];
+  prop_count: number; world_sha256: string; revision?: number;
+  entities?: { id: string; kind: string; asset_id: string; x: number; z: number; reachable: boolean }[];
+}
+export interface ValidationReport {
+  revision: number; releasable: boolean; diagnostics: Diagnostic[]; errors: number; warnings: number;
+  world_sha256: string | null; checks: string[];
+}
+export interface MutationResult { revision: number; summary: string; kind: string; spec: GameSpec; diagnostics: Diagnostic[]; history: HistoryState; relayout?: boolean }
+export interface DirectorProposal {
+  status: "proposal" | "unsupported"; message?: string; provider?: Provider; supported?: string[]; revision: number;
+  commands?: { command: string; parameters: Record<string, unknown> }[];
+  changes?: { label: string; before: unknown; after: unknown }[]; summary?: string; destructive?: boolean; note?: string;
+  blocked?: Diagnostic[];
+}
+export interface DiagnosticsReport {
+  runtime_available: boolean; runtime_version: string; database_schema: number;
+  counts: { projects: number; releases: number; listed_releases: number; jobs: number; library: number };
+  storage: Record<string, { files: number; bytes: number }>; provider: Provider; active_runtime_window: boolean;
+  network: string; telemetry: string; native_build: { windows_player: boolean; linux_server: boolean };
+}

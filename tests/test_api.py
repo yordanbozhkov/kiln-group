@@ -500,3 +500,28 @@ def test_token_configuration_is_required(monkeypatch, tmp_path):
     monkeypatch.setenv("QUANTA_TOKEN", "short")
     with pytest.raises(Exception):
         from_env()
+
+
+def test_world_apply_relayouts_objects_when_terrain_changes(api):
+    created = api.post("/projects", {"prompt": "a large island exploration game"})
+    assert created.status_code == 201, created.text
+    project = created.json()
+    pid, world = project["id"], project["spec"]["world"]
+    assert world["size_m"] == 512
+    same = api.post(f"/projects/{pid}/world", {"expected_revision": 1, "world": dict(world, lighting="dusk")}).json()
+    assert same["revision"] == 2 and same["relayout"] is False and same["spec"]["entities"] == project["spec"]["entities"]
+    # Shrinking the world leaves the far objectives outside it: applying must re-place every object, not fail.
+    shrunk = api.post(f"/projects/{pid}/world", {"expected_revision": 2, "world": dict(world, size_m=256)})
+    assert shrunk.status_code == 200, shrunk.text
+    body = shrunk.json()
+    assert body["relayout"] is True and body["spec"]["world"]["size_m"] == 256 and "re-placed" in body["summary"]
+    assert [e["id"] for e in body["spec"]["entities"]] == [e["id"] for e in project["spec"]["entities"]]
+    assert body["spec"]["entities"] != project["spec"]["entities"] and body["spec"]["objectives"] == project["spec"]["objectives"]
+    assert all(abs(e["position"][0]) < 128 and abs(e["position"][2]) < 128 for e in body["spec"]["entities"])
+    preview = api.get(f"/projects/{pid}/world/preview").json()
+    assert all(e["reachable"] for e in preview["entities"])
+    assert api.post(f"/projects/{pid}/validate", idem=False).json()["releasable"] is True
+    bad = api.post(f"/projects/{pid}/world", {"expected_revision": 3, "world": dict(world, size_m=1024)})
+    assert bad.status_code == 422 and api.get(f"/projects/{pid}").json()["current_revision"] == 3
+    undone = api.post(f"/projects/{pid}/undo", {"expected_revision": 3}).json()
+    assert undone["spec"]["world"]["size_m"] == 512 and undone["spec"]["entities"] == project["spec"]["entities"]

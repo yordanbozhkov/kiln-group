@@ -99,6 +99,8 @@ func _ready() -> void:
 			"files": pkg.manifest["files"].size()})
 		return
 	get_window().title = "Quanta - %s" % pkg.game["title"]
+	if args.get("window", "windowed") == "fullscreen" and (mode == "play" or mode == "playtest"):
+		get_window().mode = Window.MODE_FULLSCREEN
 	hud.set_loading("Building world")
 	await get_tree().process_frame
 	var err := _start_game(mode)

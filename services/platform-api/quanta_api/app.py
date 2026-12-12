@@ -22,7 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from quanta_engine import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
 from quanta_engine import catalogue, commands, compiler, director, semantic
 from quanta_engine.canonical import CanonicalError, canonical_hash, parse_strict
-from quanta_engine.contracts import schema_errors
+from quanta_engine.contracts import schema as contract_schema, schema_errors
 from quanta_engine.worldgen import generate_cached
 
 from .bridge import BridgeError, RuntimeBridge
@@ -255,10 +255,20 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/capabilities")
     async def capabilities():
         reg = catalogue.module_registry()
+        # Config field ranges come straight from the game contract, so editors never hard-code limits.
+        config_fields = {variant["properties"]["id"]["enum"][0]: variant["properties"]["config"]["properties"]
+                         for variant in contract_schema("game")["properties"]["modules"]["items"]["oneOf"]}
+        world_props = contract_schema("world")["properties"]
+        rule_props = contract_schema("game")["properties"]["rules"]["items"]["properties"]
         return {
             "provider": director.PROVIDER, "runtime_version": RUNTIME_VERSION, "generator_version": GENERATOR_VERSION,
             "catalogue_version": CATALOGUE_VERSION, "runtime_available": bridge.available(),
-            "modules": [dict(m, support=reg["support"][m["id"]]) for m in reg["modules"].values()],
+            "modules": [dict(m, support=reg["support"][m["id"]], config_fields=config_fields.get(m["id"], {}),
+                             default_config=director.MODULE_DEFAULTS.get(m["id"], {})) for m in reg["modules"].values()],
+            "world_fields": {k: world_props[k] for k in ("seed", "size_m", "biome", "elevation_m", "vegetation_density", "lighting")},
+            "rule_options": {"event": rule_props["event"]["enum"], "condition": rule_props["condition"]["properties"]["type"]["enum"],
+                             "action": rule_props["action"]["properties"]["type"]["enum"], "frequency": rule_props["frequency"]["enum"]},
+            "objective_types": contract_schema("game")["properties"]["objectives"]["items"]["properties"]["type"]["enum"],
             "templates": director.TEMPLATES,
             "intents": {"biome": director.BIOMES, "genre": director.GENRES, "lighting": director.LIGHTING, "modifiers": director.MODIFIERS},
             "unsupported": [{"terms": terms, "message": message} for terms, message in director.UNSUPPORTED],
@@ -277,7 +287,9 @@ def create_app(settings: Settings) -> FastAPI:
         return {"runtime_available": bridge.available(), "runtime_version": RUNTIME_VERSION, "database_schema": store.schema_version(),
                 "counts": store.counts(owner), "storage": {n: folder(n) for n in ("releases", "drafts", "saves", "captures", "logs")},
                 "provider": director.PROVIDER, "active_runtime_window": bridge.active_launch() is not None,
-                "network": "loopback only", "telemetry": "none"}
+                "network": "loopback only", "telemetry": "none",
+                "native_build": {"windows_player": (settings.runtime_project.parents[1] / "build" / "windows" / "QuantaPlayer.exe").is_file(),
+                                 "linux_server": (settings.runtime_project.parents[1] / "build" / "linux-server" / "quanta-server.x86_64").is_file()}}
 
     # ---- director (deterministic provider) ----------------------------------------------------------------
     @app.post("/director/interpret")
@@ -506,6 +518,39 @@ def create_app(settings: Settings) -> FastAPI:
             raise ApiError(422, "version.generator", "Unsupported generator or catalogue version")
         return generate_cached(cfg).preview()
 
+    @app.post("/projects/{project_id}/world")
+    async def configure_world(project_id: str, request: Request):
+        """World Studio apply. If the new terrain leaves authored objects under water, inside structures or
+        unreachable, they are re-placed (same distance from spawn) and the response says so."""
+        owner = request.state.owner
+        body = await body_of(request)
+        only(body, "expected_revision", "world", "idempotency_key")
+        key = idem_key(request, body)
+        expected = field(body, "expected_revision", int)
+        cfg = field(body, "world", dict)
+        store.get_project(owner, project_id)
+        errs = schema_errors("world", cfg)
+        if errs:
+            raise ApiError(422, "validation.schema", errs[0]["message"], errs[0]["path"], {"diagnostics": errs})
+        info = {"relayout": False}
+
+        def build(current: dict):
+            candidate = dict(copy.deepcopy(current["spec"]), world=copy.deepcopy(cfg))
+            diags, _world = full_diagnostics(candidate)
+            if semantic.has_errors(diags):          # the result is validated again by mutate() either way
+                try:
+                    candidate = director.relayout(current["spec"], cfg)
+                    info["relayout"] = True
+                except ValueError as exc:
+                    raise ApiError(422, "director.placement_failed",
+                                   "This world has no room for the game's objects: %s" % exc, details={"diagnostics": diags})
+            return candidate, "Updated world settings" + (" and re-placed objects" if info["relayout"] else ""), "edit", None
+
+        result = mutate(owner, project_id, "world", key, canonical_hash({"world": cfg, "expected": expected}), expected, build)
+        if isinstance(result, dict):
+            result["relayout"] = info["relayout"]
+        return result
+
     @app.post("/projects/{project_id}/director")
     async def project_director(project_id: str, request: Request):
         owner = request.state.owner
@@ -691,7 +736,8 @@ def create_app(settings: Settings) -> FastAPI:
             raise ApiError(409, exc.code, "The installed package failed verification: %s" % exc)
         prefs = dict(SETTINGS_DEFAULTS, **store.get_settings(owner))
         launch = bridge.launch(owner, "play", path, ["--mode=play", "--save-dir=" + bridge.save_dir(release["manifest_hash"], owner).as_posix(),
-                                                     "--quality=" + prefs["graphics_quality"]], release_id=release_id)
+                                                     "--quality=" + prefs["graphics_quality"],
+                                                     "--window=" + prefs["window_mode"]], release_id=release_id)
         store.idempotent_put(owner, "launch", idem, req_hash, 202, {"id": launch["id"]})
         return _json(202, launch)
 
@@ -711,7 +757,8 @@ def create_app(settings: Settings) -> FastAPI:
         idem_key(request, await body_of(request))
         _rev, path, _hash = draft_package(owner, project_id)
         prefs = dict(SETTINGS_DEFAULTS, **store.get_settings(owner))
-        launch = bridge.launch(owner, "playtest", path, ["--mode=playtest", "--quality=" + prefs["graphics_quality"]], project_id=project_id)
+        launch = bridge.launch(owner, "playtest", path, ["--mode=playtest", "--quality=" + prefs["graphics_quality"],
+                                                         "--window=" + prefs["window_mode"]], project_id=project_id)
         return _json(202, launch)
 
     @app.post("/projects/{project_id}/editor")

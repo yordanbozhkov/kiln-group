@@ -85,8 +85,8 @@ func _build_lighting(preset_name: String, quality: String) -> void:
 	sun.light_energy = p["energy"]
 	sun.rotation_degrees = Vector3(p["pitch"], p["yaw"], 0.0)
 	sun.shadow_enabled = quality != "low"
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 90.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == "high" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 160.0 if quality == "high" else 90.0
 	root.add_child(sun)
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = p["top"]
@@ -102,6 +102,7 @@ func _build_lighting(preset_name: String, quality: String) -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = p["ambient"]
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.ssao_enabled = quality == "high"
 	environment.fog_enabled = true
 	environment.fog_light_color = p["fog"]
 	environment.fog_density = p["fog_density"]

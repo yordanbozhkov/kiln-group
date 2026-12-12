@@ -29,6 +29,8 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 	pkg = p_pkg
 	hud = p_hud
 	interactive = p_interactive
+	# Graphics quality: low = no shadows or MSAA; balanced = shadows + 2x MSAA; high = longer shadows, 4x MSAA, SSAO.
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if quality == "low" else (Viewport.MSAA_4X if quality == "high" else Viewport.MSAA_2X)
 	world = WorldBuilder.new()
 	world.build(self, pkg, quality)
 	session = Session.new()

@@ -58,6 +58,8 @@ UNSUPPORTED = [
     (["desert", "arctic", "city", "space", "underwater", "cave", "dungeon", "swamp", "jungle"], "That biome isn't supported yet. Choose forest, island or industrial."),
     (["swim", "swimming", "fly", "flying", "climb", "climbing"], "Swimming, flying and climbing aren't supported yet."),
 ]
+MODULE_DEFAULTS = {"movement": {"walk_speed": 4.5, "sprint_speed": 7.5, "jump_height": 1.1}, "interaction": {"range_m": 3},
+                   "attributes": {"max_health": 100}, "inventory": {"capacity_kg": 30}, "combat": {"damage": 12}}
 DEFAULT_BIOME_FOR_GENRE = {"survival": "forest", "exploration": "island", "scavenging": "industrial"}
 DEFAULT_GENRE_FOR_BIOME = {v: k for k, v in DEFAULT_BIOME_FOR_GENRE.items()}
 
@@ -332,6 +334,26 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
     return spec
 
 
+def relayout(spec: dict, world_cfg: dict) -> dict:
+    """Re-place every authored entity on a different generated world, keeping each one's distance band from
+    spawn. Items, recipes, objectives, rules and module settings are untouched. Deterministic for identical input."""
+    import copy
+    import math
+    world = generate_cached(world_cfg)
+    placer = _Placer(world, int(world_cfg["seed"]))
+    scale = world_cfg["size_m"] / spec["world"]["size_m"]
+    ox, oz = spec["world"]["spawn"][0], spec["world"]["spawn"][2]
+    limit = 0.46 * world_cfg["size_m"]
+    out = copy.deepcopy(spec)
+    out["world"] = copy.deepcopy(world_cfg)
+    for e in out["entities"]:
+        d = math.hypot(e["position"][0] - ox, e["position"][2] - oz) * scale
+        lo = min(max(6.0, d - 8.0), limit - 20.0)
+        hi = min(max(lo + 10.0, d + 12.0), limit)
+        e["position"] = placer.place(lo, hi, 10.0 if e["kind"] == "marker" else 5.0)
+    return out
+
+
 def default_title(params: dict) -> str:
     return "%s %s" % (params["biome"].capitalize(), params["genre"])
 
@@ -460,8 +482,7 @@ def propose_edit(spec: dict, text: str) -> dict:
                     return {"status": "unsupported", "message": "This mechanic isn't supported yet: the %s module is planned." % mid}
                 if _module_cfg(spec, mid):
                     return {"status": "unsupported", "message": "The %s module is already enabled." % mid}
-                defaults = {"movement": {"walk_speed": 4.5, "sprint_speed": 7.5, "jump_height": 1.1}, "interaction": {"range_m": 3},
-                            "attributes": {"max_health": 100}, "inventory": {"capacity_kg": 30}, "combat": {"damage": 12}}
+                defaults = MODULE_DEFAULTS
                 changes.append({"label": "Module %s" % mid, "before": "disabled", "after": "enabled"})
                 commands.append({"command": "module.enable", "parameters": {"id": mid, "version": "1.0.0", "config": defaults.get(mid, {})}})
             else:
