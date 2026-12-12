@@ -287,7 +287,7 @@ export default function GameplayStudioPage() {
         <section className="panel stack" aria-labelledby="items-title">
           <h2 id="items-title">Items</h2>
           {spec.items.length === 0 ? <p className="muted">This game has no items.</p> : (
-            <div className="table-wrap"><table className="table">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Items table"><table className="table">
               <thead><tr><th scope="col">Item</th><th scope="col">Stack</th><th scope="col">Weight</th><th scope="col">Tags</th></tr></thead>
               <tbody>{spec.items.map((i) => <tr key={i.id}><td>{i.name}<div className="small muted mono">{i.id}</div></td><td>{i.max_stack}</td><td>{i.weight_kg} kg</td><td className="small">{i.tags.join(", ") || "none"}</td></tr>)}</tbody>
             </table></div>
@@ -296,7 +296,7 @@ export default function GameplayStudioPage() {
         <section className="panel stack" aria-labelledby="recipes-title">
           <h2 id="recipes-title">Recipes</h2>
           {spec.recipes.length === 0 ? <p className="muted">This game has no crafting recipes.</p> : (
-            <div className="table-wrap"><table className="table">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Recipes table"><table className="table">
               <thead><tr><th scope="col">Makes</th><th scope="col">Needs</th></tr></thead>
               <tbody>{spec.recipes.map((r) => (
                 <tr key={r.id}><td>{r.output.quantity} × {spec.items.find((i) => i.id === r.output.item_id)?.name ?? r.output.item_id}</td>

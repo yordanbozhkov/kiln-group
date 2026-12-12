@@ -525,3 +525,19 @@ def test_world_apply_relayouts_objects_when_terrain_changes(api):
     assert bad.status_code == 422 and api.get(f"/projects/{pid}").json()["current_revision"] == 3
     undone = api.post(f"/projects/{pid}/undo", {"expected_revision": 3}).json()
     assert undone["spec"]["world"]["size_m"] == 512 and undone["spec"]["entities"] == project["spec"]["entities"]
+
+
+def test_publishing_a_newer_revision_replaces_the_listed_one(api):
+    project = new_project(api, "forest-survival", name="Versions")
+    first = build(api, project)
+    api.post(f"/projects/{project['id']}/releases", {"confirm": True})
+    edited = api.command(project["id"], "game.describe", {"title": "Versions two"}, 1)
+    assert edited.status_code == 200
+    second = build(api, api.get(f"/projects/{project['id']}").json())
+    assert second["release_id"] != first["release_id"]
+    published = api.post(f"/projects/{project['id']}/releases", {"confirm": True}).json()
+    assert published["id"] == second["release_id"] and published["replaced"] == [first["release_id"]]
+    assert [r["id"] for r in api.get("/releases").json()["releases"]] == [second["release_id"]]
+    builds = api.get(f"/projects/{project['id']}/builds").json()["builds"]
+    assert len(builds) == 2                                         # the older build still exists and is still installed
+    assert api.get(f"/releases/{first['release_id']}").json()["installed"] is True

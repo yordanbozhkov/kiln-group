@@ -64,3 +64,24 @@ function Test-PortFree([int]$Port) {
         $listener.Start(); return $true
     } catch { return $false } finally { if ($listener) { $listener.Stop() } }
 }
+
+function Install-ExportTemplates {
+    # Downloads the pinned Godot export templates (about 1 GB) and extracts only the release templates Quanta uses.
+    $tplRoot = Join-Path $GodotDir "editor_data\export_templates\$($Toolchain.godot_export_templates.version)"
+    if (Test-Path (Join-Path $tplRoot 'windows_release_x86_64.exe')) { return $tplRoot }
+    $downloads = Join-Path $ToolsDir 'downloads'
+    New-Item -ItemType Directory -Force $downloads, $tplRoot | Out-Null
+    $tpz = Join-Path $downloads 'export_templates.tpz'
+    Get-VerifiedDownload $Toolchain.godot_export_templates.url $tpz 'SHA512' $Toolchain.godot_export_templates.sha512
+    Write-Step 'Extracting required export templates (Windows x64 release, Linux x64 release)'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($tpz)
+    try {
+        foreach ($entry in $archive.Entries) {
+            if ($entry.Name -in @('windows_release_x86_64.exe', 'windows_release_x86_64_console.exe', 'linux_release.x86_64', 'version.txt')) {
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $tplRoot $entry.Name), $true)
+            }
+        }
+    } finally { $archive.Dispose() }
+    return $tplRoot
+}

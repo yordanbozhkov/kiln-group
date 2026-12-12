@@ -33,7 +33,7 @@ export default function DocsPage() {
 
         <h2>Gameplay modules</h2>
         {c ? (
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Gameplay modules table">
             <table className="table">
               <thead><tr><th scope="col">Module</th><th scope="col">Status</th><th scope="col">What it does</th><th scope="col">Requires</th></tr></thead>
               <tbody>{c.modules.map((m) => (

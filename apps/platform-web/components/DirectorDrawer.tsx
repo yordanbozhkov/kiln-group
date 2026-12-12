@@ -77,6 +77,7 @@ export function DirectorDrawer({ open, onClose }: { open: boolean; onClose: () =
       {proposal?.status === "proposal" ? (
         <div className="panel stack" style={{ padding: 16 }}>
           <div className="spread"><h4>Proposed change</h4>{proposal.destructive ? <Badge kind="warning">Regenerates content</Badge> : <Badge>Scoped edit</Badge>}</div>
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Proposed changes table">
           <table className="table">
             <thead><tr><th scope="col">Setting</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
             <tbody>
@@ -85,6 +86,7 @@ export function DirectorDrawer({ open, onClose }: { open: boolean; onClose: () =
               ))}
             </tbody>
           </table>
+          </div>
           {proposal.note ? <p className="small muted">{proposal.note}</p> : null}
           {(proposal.blocked ?? []).length > 0 ? (
             <Notice kind="error" title="This change would make the game invalid"><Diagnostics items={proposal.blocked ?? []} /></Notice>

@@ -71,7 +71,12 @@ func _ready() -> void:
 		_finish(EXIT_OK if report["failed"] == 0 else EXIT_TEST_FAILED, report)
 		return
 	if mode == "edit":
-		var studio: Node = load("res://studio/studio.gd").new()
+		var studio_script := load("res://studio/studio.gd") as GDScript
+		if studio_script == null or not studio_script.can_instantiate():
+			_emit_status({"state": "error", "code": "runtime.studio"})
+			_finish(EXIT_BAD_ARGS, {"ok": false, "error_code": "runtime.studio"})
+			return
+		var studio: Node = studio_script.new()
 		studio.args = args
 		add_child(studio)
 		return
@@ -189,12 +194,28 @@ func _capture() -> void:
 	if seconds > 0.0:
 		_bench_frames.clear()
 		_benching = true
-		var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+		var began := Time.get_ticks_msec()
+		var until := began + int(seconds * 1000.0)
+		# Optional periodic samples (long soak runs): frame rate over each interval and memory at its end.
+		var sample_ms := int(float(args.get("bench-sample-seconds", "0")) * 1000.0)
+		var samples: Array = []
+		var next_sample := began + sample_ms
+		var frames_at_sample := 0
 		while Time.get_ticks_msec() < until:
 			p.rotation.y += 0.01    # slow pan so the whole surroundings are rendered during the run
 			await get_tree().process_frame
+			if sample_ms > 0 and Time.get_ticks_msec() >= next_sample:
+				samples.append({"minute": snappedf((Time.get_ticks_msec() - began) / 60000.0, 0.01),
+					"fps": snappedf((_bench_frames.size() - frames_at_sample) * 1000.0 / sample_ms, 0.1),
+					"static_memory_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1),
+					"video_memory_mb": snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1),
+					"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))})
+				frames_at_sample = _bench_frames.size()
+				next_sample += sample_ms
 		_benching = false
 		report["benchmark"] = _bench_report(seconds)
+		if sample_ms > 0:
+			report["benchmark"]["samples"] = samples
 	_finish(EXIT_OK if report["ok"] else EXIT_TEST_FAILED, report)
 
 

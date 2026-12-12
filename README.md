@@ -1,14 +1,160 @@
-# Quanta — implementation handoff v1.0
+# Quanta: local pre-alpha
 
-12 December 2026 | Local-first Windows PC pre-alpha | Selected working brand: Quanta
+Quanta turns a short description or a template into an editable game blueprint, compiles it into a validated,
+data-only game package, and runs it in a native 3D player. This repository is a **local-first pre-alpha for
+Windows**. Everything runs on your computer; there are no accounts, no cloud services, no billing and no public
+publishing.
 
-## Start here
-1. Extract this folder into a new or existing Git repository dedicated to Quanta (do not overwrite existing work). Open that repository in Codex.
-2. Give Codex the contents of `MASTER_BUILD_PROMPT.md`, or instruct it to read and execute that file. Keep the entire folder accessible to Codex.
-3. Run in an environment that can install approved development dependencies, execute tests and write within the repository. Do not grant blanket access to personal files, production credentials or payments.
-4. Review the resulting `BUILD_REPORT.md`, `IMPLEMENTATION_LEDGER.md`, launch instructions and actual screenshots before using the software.
+Read [BUILD_REPORT.md](BUILD_REPORT.md) first: it says what works, what does not, and where the evidence is.
+The original specification package is described in [HANDOFF.md](HANDOFF.md).
 
-## Authority and scope
-This package supersedes earlier conversational plans where they conflict. `PRODUCT_SPECIFICATION.md` defines scope; `ACCEPTANCE_CRITERIA.md` defines release gates; `IMPLEMENTATION_PLAN.md` defines sequence; schemas and fixtures are starter machine-readable contracts. `DESIGN_SYSTEM.md` and `UX_SPECIFICATION.md` take precedence over illustrative screenshots. If a contract must evolve, update schema, fixtures, tests and decision log together. Never silently weaken a gate.
+## What you can do
 
-P0 is the mandatory local-first vertical slice; P1 is best effort after P0 works; P2 is deferred. Do not treat the full long-term vision as an overnight completion promise. No real API credentials, cloud accounts, charges, public deployment or commercial release are required. The brand is creatively selected but not legally cleared. Vector artwork is a reconstruction candidate; imagery is AI-generated concept art, not runtime evidence. No engine implementation or benchmark has been performed in preparing this package.
+- Describe a game ("a forest survival game at dusk where I gather wood") or pick one of three templates.
+- Review and edit the blueprint: title, objectives, rules, modules, world settings, placed objects.
+- Generate a real game package, watch the actual pipeline stages, and play it in the Quanta window.
+- Change the project (web studios, native editor or the Game Director), undo, regenerate and play the new version.
+- Publish locally to Discover, add games to your Library, and launch the three showcase games
+  (Afterlight, The Last Coast, Sector 17), which use the same runtime with different data.
+
+The "Game Director" and prompt interpretation use a **deterministic keyword provider, not an AI model**. It
+understands the terms listed on the Docs page and tells you which parts of a request it cannot do.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit. No administrator rights.
+- About 2.5 GB of free disk space and an internet connection for the one-time setup download.
+- A GPU with Vulkan support for the native player (integrated graphics work at reduced frame rates).
+- Google Chrome, only for the browser tests in `scripts\test.ps1`.
+
+Nothing is installed system-wide. The pinned toolchain (Godot 4.7.2, Node.js, uv, Python 3.13) is downloaded into
+`.tools\` and verified against the checksums in `toolchain.json`.
+
+## Install
+
+From the repository root, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+```
+
+This downloads the toolchain, installs locked Python and npm dependencies, builds the web app, imports the Godot
+project, and seeds the three showcase games (which generates their packages and runtime screenshots). Expect
+5 to 15 minutes depending on the connection. It is safe to run again.
+
+Add `-ExportTemplates` to also download the Godot export templates (about 1 GB), which are only needed for
+building standalone executables.
+
+## Start
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
+```
+
+This starts the local API on `127.0.0.1:8765` and the web app on `127.0.0.1:3000`, waits until both are healthy,
+and opens the browser. A new random access token is created for each start and exists only in the two server
+processes; it is never written to disk and never sent to the browser.
+
+If a port is in use the script stops and says so. Choose others with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -ApiPort 8781 -WebPort 3011
+```
+
+Other options: `-NoBrowser`, `-DataDir <folder>`, `-Dev` (Next.js development server instead of the built app).
+
+## Stop
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
+```
+
+Stops only the two processes that `dev.ps1` started (checked by process id and start time).
+
+## Test
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\test.ps1
+```
+
+Runs the Python suites (contracts, validation, world generation, compiler, commands, API, Godot runtime, native
+editor, integration), the web typecheck and build, and the browser tests against a throwaway real stack. Outputs
+are written to `artifacts\evidence\`. The run takes roughly 10 to 15 minutes and briefly opens game windows.
+Use `-SkipWindowed` to avoid windows, or `-SkipE2E` to skip the browser tests. Quanta does not need to be running,
+and the tests use their own ports (8791, 3111) and data folders.
+
+## First run walkthrough
+
+1. **Create.** Open Create, type a description or choose a template, and press "Create blueprint".
+2. **Game Studio.** Edit the title and description, check the objectives, then press "Generate game". The stage
+   list shows what actually happens: validation, asset resolution, world generation, package compile, a scripted
+   Game Check in the real runtime, and delivery.
+3. **Play.** Press "Play in Quanta". The game opens in its own window.
+4. **Change something.** Use World Studio, Gameplay Studio, Asset Studio, the Game Director button, or
+   Playtest > "Open native editor". Every change is a new revision; Undo and Redo are in the project header.
+5. **Regenerate and publish.** Generate again, then Publish > "Publish locally" to list it in Discover.
+
+### Controls in the player
+
+| Action | Input |
+|---|---|
+| Move, look | W A S D or arrow keys, mouse |
+| Sprint, jump, crouch | Shift, Space, Ctrl or C |
+| Interact (gather, open) | E |
+| Inventory and crafting | Tab |
+| Attack (games with combat) | Left mouse button |
+| Quick save | F5 |
+| Pause, resume, quit | Esc |
+
+### Controls in the native editor
+
+| Action | Input |
+|---|---|
+| Fly | Hold right mouse button, then W A S D, Q and E; mouse wheel changes speed |
+| Select, move, rotate, scale tool | Q, W, E, R |
+| Use a tool | Left click an object, or drag it with Move, Rotate or Scale |
+| Focus the selection | F |
+| Save pending inspector changes | Ctrl+S |
+| Undo, redo | Ctrl+Z, Ctrl+Shift+Z |
+| Delete the selection | Delete |
+| Cancel a drag or unsaved change | Esc |
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `apps/platform-web/` | Web app (Next.js, React, TypeScript). `tests/e2e/` holds the browser tests. |
+| `apps/game-runtime/` | Godot project: player, scripted Game Check, capture, and the native editor (`studio/`). |
+| `services/platform-api/` | Local API (FastAPI, SQLite): projects, revisions, jobs, releases, launch bridge. |
+| `engine/quanta_engine/` | Contracts, semantic validation, world generation, compiler, typed commands, director. |
+| `contracts/`, `fixtures/` | JSON Schema contracts and the three showcase fixtures from the handoff. |
+| `content/` | Asset catalogue, module registry and showcase specifications (data only). |
+| `scripts/` | `setup.ps1`, `dev.ps1`, `stop.ps1`, `test.ps1`, and helper scripts. |
+| `tests/` | Python test suites. |
+| `artifacts/evidence/` | Real test outputs, benchmark data and actual screenshots. |
+| `.tools/`, `.venv/`, `.quanta/` | Toolchain, Python environment, and local data. Not committed. |
+
+Local data (database, packages, saves, logs) lives in `.quanta\`. Deleting that folder resets Quanta; run
+`scripts\setup.ps1` again to re-seed the showcases.
+
+## Documents
+
+| Document | Purpose |
+|---|---|
+| [BUILD_REPORT.md](BUILD_REPORT.md) | Status of every phase and acceptance criterion, with evidence and known limitations |
+| [IMPLEMENTATION_LEDGER.md](IMPLEMENTATION_LEDGER.md) | Phase-by-phase record: commands, results, evidence, deviations |
+| [DECISIONS.md](DECISIONS.md) | Engineering decisions and assumptions made during the build |
+| [DEPENDENCIES.md](DEPENDENCIES.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dependency inventory and licences |
+| [HANDOFF.md](HANDOFF.md) and the specification files beside it | The original product, design and engineering baseline |
+
+## Security boundaries in this build
+
+- Both servers bind to `127.0.0.1` only and check the `Host` header; the API also checks `Origin` and a per-start
+  bearer token on every request. The browser talks to a same-origin relay and never holds the token.
+- Game packages are data only (JSON and one height array). They are hash-verified and schema-validated by the
+  compiler and again by the runtime before anything is loaded. The runtime never loads scripts, scenes, native
+  libraries or resource packs from a package.
+- The API starts only the pinned Godot executable, with an argument list, a timeout and an output limit. No shell.
+- External asset import is disabled. There is no telemetry and the app makes no network requests to other hosts.
+
+This is a pre-alpha for local evaluation. It is not production software and has not had a security review.

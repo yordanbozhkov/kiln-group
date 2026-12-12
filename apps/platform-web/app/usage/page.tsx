@@ -28,7 +28,7 @@ export default function UsagePage() {
       {jobs.length > 0 ? (
         <section className="panel stack">
           <div className="row"><h2>Job history</h2><Badge>{jobs.length} most recent</Badge><Badge kind="success">Total provider cost: {loaded.data?.total_cost ?? 0}</Badge></div>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Job history table">
             <table className="table">
               <thead><tr><th scope="col">Started</th><th scope="col">Project</th><th scope="col">Revision</th><th scope="col">Result</th><th scope="col">Stages run</th><th scope="col">Time in stages</th><th scope="col">Provider</th><th scope="col">Cost</th></tr></thead>
               <tbody>

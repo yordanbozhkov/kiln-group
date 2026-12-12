@@ -662,7 +662,12 @@ def create_app(settings: Settings) -> FastAPI:
         if build is None:
             raise Conflict("release.build_required", "Revision %d has not been generated yet. Generate it first." % revision,
                            {"revision": revision})
-        return release_view(owner, store.set_release_flags(owner, build["id"], listed=True))
+        # One listed version per game: publishing a revision replaces whichever revision was listed before.
+        # Older builds are immutable and stay installed; they are only removed from Discover.
+        replaced = [b["id"] for b in store.list_releases(owner, listed_only=True, project_id=project_id) if b["id"] != build["id"]]
+        for other in replaced:
+            store.set_release_flags(owner, other, listed=False)
+        return dict(release_view(owner, store.set_release_flags(owner, build["id"], listed=True)), replaced=replaced)
 
     @app.get("/releases/{release_id}")
     async def get_release(release_id: str, request: Request):

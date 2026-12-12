@@ -75,7 +75,7 @@ export default function PublishPage() {
         {builds.data === null && builds.error ? <ErrorState error={builds.error} onRetry={builds.reload} /> : null}
         {builds.data && list.length === 0 ? <p className="muted">No builds yet.</p> : null}
         {list.length > 0 ? (
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Builds of this project table">
             <table className="table">
               <thead><tr><th scope="col">Revision</th><th scope="col">Built</th><th scope="col">Game Check</th><th scope="col">Discover</th><th scope="col">Release</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
@@ -93,11 +93,11 @@ export default function PublishPage() {
             </table>
           </div>
         ) : null}
-        <p className="small muted">Builds are immutable. Publishing a newer revision does not change or remove older releases.</p>
+        <p className="small muted">Builds are immutable. One revision of a game is listed at a time: publishing another replaces it in Discover, and older builds stay installed.</p>
       </section>
       <ConfirmDialog open={publishing !== null} title={`Publish revision ${publishing?.revision ?? ""} locally?`} confirmLabel="Publish locally" busy={busy}
         onClose={() => setPublishing(null)} onConfirm={publish}
-        body={<>“{publishing?.summary.title}” will be listed in Discover on this computer. It stays private to this machine. You can remove it from Discover at any time.</>} />
+        body={<>“{publishing?.summary.title}” will be listed in Discover on this computer. It stays private to this machine{list.some((b) => b.listed && b.id !== publishing?.id) ? ", and replaces the revision of this game that is listed now" : ""}. You can remove it from Discover at any time.</>} />
       <ConfirmDialog open={unlisting !== null} title="Remove from Discover?" confirmLabel="Remove from Discover" busy={busy}
         onClose={() => setUnlisting(null)} onConfirm={unlist}
         body={<>“{unlisting?.summary.title}” (revision {unlisting?.revision}) will no longer be listed. The build, its saves and any library entry are kept, and you can publish it again.</>} />

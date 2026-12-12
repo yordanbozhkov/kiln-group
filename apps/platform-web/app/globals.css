@@ -139,7 +139,8 @@ input[type="range"] { flex: 1 1 120px; accent-color: var(--color-accent); height
 .table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--color-text-muted); padding: 10px 12px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
 .table td { padding: 10px 12px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
 .table tr:last-child td { border-bottom: 0; }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; position: relative; }   /* relative: keeps visually hidden (absolute) header text inside the scroller */
+.table-wrap:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: var(--radius-small); }
 
 /* ---- app shell ---------------------------------------------------------------------------------- */
 .shell { display: grid; grid-template-columns: var(--sidebar-width) 1fr; min-height: 100vh; }

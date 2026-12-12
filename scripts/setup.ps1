@@ -39,24 +39,7 @@ if (-not (Test-Path $GodotExe)) {
 $sc = Join-Path $GodotDir '._sc_'
 if (-not (Test-Path $sc)) { New-Item -ItemType File $sc | Out-Null }
 
-if ($ExportTemplates) {
-    $tplRoot = Join-Path $GodotDir "editor_data\export_templates\$($Toolchain.godot_export_templates.version)"
-    if (-not (Test-Path (Join-Path $tplRoot 'windows_release_x86_64.exe'))) {
-        $tpz = Join-Path $downloads 'export_templates.tpz'
-        Get-VerifiedDownload $Toolchain.godot_export_templates.url $tpz 'SHA512' $Toolchain.godot_export_templates.sha512
-        Write-Step 'Extracting required export templates (Windows x64 release, Linux x64 release)'
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        New-Item -ItemType Directory -Force $tplRoot | Out-Null
-        $archive = [System.IO.Compression.ZipFile]::OpenRead($tpz)
-        try {
-            foreach ($entry in $archive.Entries) {
-                if ($entry.Name -in @('windows_release_x86_64.exe', 'windows_release_x86_64_console.exe', 'linux_release.x86_64', 'version.txt')) {
-                    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $tplRoot $entry.Name), $true)
-                }
-            }
-        } finally { $archive.Dispose() }
-    }
-}
+if ($ExportTemplates) { Install-ExportTemplates }
 
 Use-QuantaPath
 

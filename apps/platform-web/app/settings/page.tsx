@@ -85,7 +85,7 @@ export default function SettingsPage() {
               <dt>Generation jobs</dt><dd>{d.counts.jobs}</dd>
               <dt>Library entries</dt><dd>{d.counts.library}</dd>
             </dl>
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Local storage table">
               <table className="table">
                 <caption className="sr-only">Local storage by folder</caption>
                 <thead><tr><th scope="col">Folder (.quanta/)</th><th scope="col">Files</th><th scope="col">Size</th></tr></thead>
