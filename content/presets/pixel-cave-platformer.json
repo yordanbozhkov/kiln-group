@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "preset_id": "pixel-cave-platformer",
+  "preset_version": "1.0.0",
+  "origin": "kiln_gallery",
+  "title": "Pixel caves",
+  "pitch": "Jump, climb and collect through hand-built pixel caves.",
+  "cover": "covers/pixel-cave-platformer.png",
+  "showcase_id": null,
+  "camera": "side_view",
+  "genre": "platformer",
+  "loops": [
+    "quests"
+  ],
+  "art_style": "pixel_2d",
+  "mood": {
+    "time_of_day": "dynamic",
+    "weather": "clear"
+  },
+  "world": {
+    "biome": "dungeon",
+    "size": "small",
+    "structure": "levels"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "coming"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "preset_id": "harbour-settlement",
+  "preset_version": "1.0.0",
+  "origin": "kiln_gallery",
+  "title": "Harbour town",
+  "pitch": "Bake for a harbour town, ship goods and light the towers.",
+  "cover": "covers/harbour-settlement.png",
+  "showcase_id": null,
+  "camera": "first_person",
+  "genre": "settlement",
+  "loops": [
+    "gathering",
+    "crafting",
+    "quests"
+  ],
+  "art_style": "low_poly",
+  "mood": {
+    "time_of_day": "day",
+    "weather": "clear"
+  },
+  "world": {
+    "biome": "island",
+    "size": "medium",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "coming"
+  ]
+}

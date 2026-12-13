@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quanta.invalid/contracts/capability-registry.schema.json",
+  "title": "capability registry",
+  "description": "Single source of truth for what each engine adapter can generate. Read by the New Game screen, the Director, Kiln Check and marketing pages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "registry_version",
+    "engines",
+    "capabilities"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "registry_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "engines": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "godot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "adapter_status",
+            "runtime_version"
+          ],
+          "properties": {
+            "adapter_status": {
+              "enum": [
+                "active",
+                "preview",
+                "planned"
+              ]
+            },
+            "runtime_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "unity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "adapter_status",
+            "runtime_version"
+          ],
+          "properties": {
+            "adapter_status": {
+              "enum": [
+                "active",
+                "preview",
+                "planned"
+              ]
+            },
+            "runtime_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "unreal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "adapter_status",
+            "runtime_version"
+          ],
+          "properties": {
+            "adapter_status": {
+              "enum": [
+                "active",
+                "preview",
+                "planned"
+              ]
+            },
+            "runtime_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dimension",
+          "value",
+          "label",
+          "support"
+        ],
+        "properties": {
+          "dimension": {
+            "enum": [
+              "camera",
+              "genre",
+              "loop",
+              "art_style",
+              "biome",
+              "world_size",
+              "structure",
+              "time_of_day",
+              "weather",
+              "player_mode",
+              "platform"
+            ]
+          },
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "support": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "godot": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "ready",
+                      "preview",
+                      "coming",
+                      "unavailable"
+                    ]
+                  },
+                  "requires_modules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "maps_to": {
+                    "type": "object",
+                    "description": "Engine-specific mapping into game.schema or world.schema fields"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 140
+                  }
+                }
+              },
+              "unity": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "ready",
+                      "preview",
+                      "coming",
+                      "unavailable"
+                    ]
+                  },
+                  "requires_modules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "maps_to": {
+                    "type": "object",
+                    "description": "Engine-specific mapping into game.schema or world.schema fields"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 140
+                  }
+                }
+              },
+              "unreal": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "ready",
+                      "preview",
+                      "coming",
+                      "unavailable"
+                    ]
+                  },
+                  "requires_modules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "maps_to": {
+                    "type": "object",
+                    "description": "Engine-specific mapping into game.schema or world.schema fields"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 140
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

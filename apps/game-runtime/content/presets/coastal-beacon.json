@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "preset_id": "coastal-beacon",
+  "preset_version": "1.1.0",
+  "origin": "kiln_gallery",
+  "title": "Coastal beacon",
+  "pitch": "Recover signal parts on a small island, build the signal array and reach rescue.",
+  "cover": "covers/coastal-beacon.png",
+  "showcase_id": null,
+  "camera": "first_person",
+  "genre": "exploration",
+  "loops": [
+    "gathering",
+    "crafting",
+    "quests"
+  ],
+  "art_style": "low_poly",
+  "mood": {
+    "time_of_day": "day",
+    "weather": "clear"
+  },
+  "world": {
+    "biome": "island",
+    "size": "small",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "launch"
+  ]
+}

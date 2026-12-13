@@ -1,0 +1,541 @@
+{
+ "recorded_at": "2026-12-13T09:41:09Z",
+ "registry_version": "0.2.0",
+ "runtime_version": "0.1.0",
+ "scope": "launch presets",
+ "runs": 7,
+ "passed": 7,
+ "ok": true,
+ "options": [
+  {
+   "option": "camera.first_person",
+   "label": "First person",
+   "status": "ready",
+   "runs": 7,
+   "passed": 7,
+   "failed": []
+  },
+  {
+   "option": "genre.survival",
+   "label": "Survival",
+   "status": "ready",
+   "runs": 2,
+   "passed": 2,
+   "failed": []
+  },
+  {
+   "option": "genre.exploration",
+   "label": "Exploration",
+   "status": "ready",
+   "runs": 2,
+   "passed": 2,
+   "failed": []
+  },
+  {
+   "option": "genre.scavenging",
+   "label": "Scavenging",
+   "status": "ready",
+   "runs": 3,
+   "passed": 3,
+   "failed": []
+  },
+  {
+   "option": "loop.gathering",
+   "label": "Gathering",
+   "status": "ready",
+   "runs": 7,
+   "passed": 7,
+   "failed": []
+  },
+  {
+   "option": "loop.crafting",
+   "label": "Crafting",
+   "status": "ready",
+   "runs": 6,
+   "passed": 6,
+   "failed": []
+  },
+  {
+   "option": "loop.combat",
+   "label": "Combat",
+   "status": "ready",
+   "runs": 3,
+   "passed": 3,
+   "failed": []
+  },
+  {
+   "option": "loop.quests",
+   "label": "Quests",
+   "status": "ready",
+   "runs": 7,
+   "passed": 7,
+   "failed": []
+  },
+  {
+   "option": "art_style.low_poly",
+   "label": "Low-poly",
+   "status": "ready",
+   "runs": 7,
+   "passed": 7,
+   "failed": []
+  },
+  {
+   "option": "biome.forest",
+   "label": "Forest",
+   "status": "ready",
+   "runs": 2,
+   "passed": 2,
+   "failed": []
+  },
+  {
+   "option": "biome.island",
+   "label": "Island",
+   "status": "ready",
+   "runs": 3,
+   "passed": 3,
+   "failed": []
+  },
+  {
+   "option": "biome.industrial",
+   "label": "Industrial",
+   "status": "ready",
+   "runs": 2,
+   "passed": 2,
+   "failed": []
+  },
+  {
+   "option": "world_size.small",
+   "label": "Small",
+   "status": "ready",
+   "runs": 4,
+   "passed": 4,
+   "failed": []
+  },
+  {
+   "option": "world_size.medium",
+   "label": "Medium",
+   "status": "ready",
+   "runs": 3,
+   "passed": 3,
+   "failed": []
+  },
+  {
+   "option": "structure.open",
+   "label": "Open world",
+   "status": "ready",
+   "runs": 7,
+   "passed": 7,
+   "failed": []
+  },
+  {
+   "option": "time_of_day.day",
+   "label": "Day",
+   "status": "ready",
+   "runs": 2,
+   "passed": 2,
+   "failed": []
+  },
+  {
+   "option": "time_of_day.overcast",
+   "label": "Overcast",
+   "status": "ready",
+   "runs": 2,
+   "passed": 2,
+   "failed": []
+  },
+  {
+   "option": "time_of_day.dusk",
+   "label": "Dusk",
+   "status": "ready",
+   "runs": 3,
+   "passed": 3,
+   "failed": []
+  },
+  {
+   "option": "weather.clear",
+   "label": "Clear",
+   "status": "ready",
+   "runs": 7,
+   "passed": 7,
+   "failed": []
+  },
+  {
+   "option": "player_mode.single",
+   "label": "Single player",
+   "status": "ready",
+   "runs": 7,
+   "passed": 7,
+   "failed": []
+  },
+  {
+   "option": "platform.windows",
+   "label": "Windows",
+   "status": "ready",
+   "runs": 7,
+   "passed": 7,
+   "failed": []
+  },
+  {
+   "option": "platform.linux",
+   "label": "Linux",
+   "status": "preview",
+   "runs": 0,
+   "passed": 0,
+   "failed": []
+  }
+ ],
+ "results": [
+  {
+   "name": "launch preset: coastal-beacon",
+   "preset_id": "coastal-beacon",
+   "choices": [
+    "camera.first_person",
+    "genre.exploration",
+    "loop.gathering",
+    "loop.crafting",
+    "loop.quests",
+    "art_style.low_poly",
+    "time_of_day.day",
+    "weather.clear",
+    "biome.island",
+    "world_size.small",
+    "structure.open",
+    "player_mode.single",
+    "platform.windows"
+   ],
+   "passed": true,
+   "project_id": "p-d2e8219bc654",
+   "seed": 50093802,
+   "seed_attempts": 1,
+   "modules": [
+    "movement",
+    "interaction",
+    "inventory",
+    "objectives",
+    "rules",
+    "gathering",
+    "crafting"
+   ],
+   "objectives": [
+    "collect_parts",
+    "gather_wood",
+    "craft_array",
+    "reach_tower",
+    "reach_rescue"
+   ],
+   "job_state": "succeeded",
+   "runtime_validation": "succeeded",
+   "detail": "Runtime loaded the package; scripted player completed 5 objectives in 53s of game time",
+   "seconds": 4.8,
+   "release_id": "r-923067b7ad7cb45d077310fd",
+   "runtime_validated": true,
+   "game_check_ok": true,
+   "objectives_completed": 5,
+   "sim_seconds": 53.32
+  },
+  {
+   "name": "launch preset: deep-woods-hunt",
+   "preset_id": "deep-woods-hunt",
+   "choices": [
+    "camera.first_person",
+    "genre.survival",
+    "loop.gathering",
+    "loop.crafting",
+    "loop.combat",
+    "loop.quests",
+    "art_style.low_poly",
+    "time_of_day.day",
+    "weather.clear",
+    "biome.forest",
+    "world_size.medium",
+    "structure.open",
+    "player_mode.single",
+    "platform.windows"
+   ],
+   "passed": true,
+   "project_id": "p-515502c51e94",
+   "seed": 244753158,
+   "seed_attempts": 1,
+   "modules": [
+    "movement",
+    "interaction",
+    "inventory",
+    "objectives",
+    "rules",
+    "gathering",
+    "crafting",
+    "attributes",
+    "combat",
+    "npc"
+   ],
+   "objectives": [
+    "gather_wood",
+    "gather_stone",
+    "gather_fiber",
+    "craft_axe",
+    "craft_camp",
+    "defeat_sentry",
+    "reach_campsite"
+   ],
+   "job_state": "succeeded",
+   "runtime_validation": "succeeded",
+   "detail": "Runtime loaded the package; scripted player completed 7 objectives in 47s of game time",
+   "seconds": 14.0,
+   "release_id": "r-771ae434f56390d6bc01a138",
+   "runtime_validated": true,
+   "game_check_ok": true,
+   "objectives_completed": 7,
+   "sim_seconds": 46.53
+  },
+  {
+   "name": "launch preset: forest-camp-survival",
+   "preset_id": "forest-camp-survival",
+   "choices": [
+    "camera.first_person",
+    "genre.survival",
+    "loop.gathering",
+    "loop.crafting",
+    "loop.quests",
+    "art_style.low_poly",
+    "time_of_day.dusk",
+    "weather.clear",
+    "biome.forest",
+    "world_size.small",
+    "structure.open",
+    "player_mode.single",
+    "platform.windows"
+   ],
+   "passed": true,
+   "project_id": "p-45ed9f32713c",
+   "seed": 208673533,
+   "seed_attempts": 1,
+   "modules": [
+    "movement",
+    "interaction",
+    "inventory",
+    "objectives",
+    "rules",
+    "gathering",
+    "crafting",
+    "attributes"
+   ],
+   "objectives": [
+    "gather_wood",
+    "gather_stone",
+    "gather_fiber",
+    "craft_axe",
+    "craft_camp",
+    "reach_campsite"
+   ],
+   "job_state": "succeeded",
+   "runtime_validation": "succeeded",
+   "detail": "Runtime loaded the package; scripted player completed 6 objectives in 45s of game time",
+   "seconds": 5.1,
+   "release_id": "r-5081b39b3b25db5ed2ffc796",
+   "runtime_validated": true,
+   "game_check_ok": true,
+   "objectives_completed": 6,
+   "sim_seconds": 44.53
+  },
+  {
+   "name": "launch preset: foundry-escape",
+   "preset_id": "foundry-escape",
+   "choices": [
+    "camera.first_person",
+    "genre.scavenging",
+    "loop.gathering",
+    "loop.combat",
+    "loop.quests",
+    "art_style.low_poly",
+    "time_of_day.dusk",
+    "weather.clear",
+    "biome.industrial",
+    "world_size.small",
+    "structure.open",
+    "player_mode.single",
+    "platform.windows"
+   ],
+   "passed": true,
+   "project_id": "p-274e9753966a",
+   "seed": 138079294,
+   "seed_attempts": 1,
+   "modules": [
+    "movement",
+    "interaction",
+    "inventory",
+    "objectives",
+    "rules",
+    "attributes",
+    "gathering",
+    "combat",
+    "npc"
+   ],
+   "objectives": [
+    "recover_supplies",
+    "gather_scrap",
+    "find_card",
+    "defeat_sentry",
+    "reach_exit"
+   ],
+   "job_state": "succeeded",
+   "runtime_validation": "succeeded",
+   "detail": "Runtime loaded the package; scripted player completed 5 objectives in 45s of game time",
+   "seconds": 5.8,
+   "release_id": "r-310ad63bfb8f4a93a5353d36",
+   "runtime_validated": true,
+   "game_check_ok": true,
+   "objectives_completed": 5,
+   "sim_seconds": 44.9
+  },
+  {
+   "name": "launch preset: island-rescue",
+   "preset_id": "island-rescue",
+   "choices": [
+    "camera.first_person",
+    "genre.exploration",
+    "loop.gathering",
+    "loop.crafting",
+    "loop.quests",
+    "art_style.low_poly",
+    "time_of_day.overcast",
+    "weather.clear",
+    "biome.island",
+    "world_size.medium",
+    "structure.open",
+    "player_mode.single",
+    "platform.windows"
+   ],
+   "passed": true,
+   "project_id": "p-824ab5b851e3",
+   "seed": 43205285,
+   "seed_attempts": 1,
+   "modules": [
+    "movement",
+    "interaction",
+    "inventory",
+    "objectives",
+    "rules",
+    "gathering",
+    "crafting"
+   ],
+   "objectives": [
+    "collect_parts",
+    "gather_wood",
+    "craft_array",
+    "reach_tower",
+    "reach_rescue"
+   ],
+   "job_state": "succeeded",
+   "runtime_validation": "succeeded",
+   "detail": "Runtime loaded the package; scripted player completed 5 objectives in 139s of game time",
+   "seconds": 10.7,
+   "release_id": "r-956599b76c12036483bbc14b",
+   "runtime_validated": true,
+   "game_check_ok": true,
+   "objectives_completed": 5,
+   "sim_seconds": 139.43
+  },
+  {
+   "name": "launch preset: salvage-island",
+   "preset_id": "salvage-island",
+   "choices": [
+    "camera.first_person",
+    "genre.scavenging",
+    "loop.gathering",
+    "loop.crafting",
+    "loop.quests",
+    "art_style.low_poly",
+    "time_of_day.dusk",
+    "weather.clear",
+    "biome.island",
+    "world_size.medium",
+    "structure.open",
+    "player_mode.single",
+    "platform.windows"
+   ],
+   "passed": true,
+   "project_id": "p-f3d84e4f0740",
+   "seed": 45431849,
+   "seed_attempts": 1,
+   "modules": [
+    "movement",
+    "interaction",
+    "inventory",
+    "objectives",
+    "rules",
+    "attributes",
+    "gathering",
+    "crafting"
+   ],
+   "objectives": [
+    "recover_supplies",
+    "gather_scrap",
+    "craft_pry_bar",
+    "find_card",
+    "reach_exit"
+   ],
+   "job_state": "succeeded",
+   "runtime_validation": "succeeded",
+   "detail": "Runtime loaded the package; scripted player completed 5 objectives in 88s of game time",
+   "seconds": 8.6,
+   "release_id": "r-5647413dd0487f0be258e26b",
+   "runtime_validated": true,
+   "game_check_ok": true,
+   "objectives_completed": 5,
+   "sim_seconds": 87.97
+  },
+  {
+   "name": "launch preset: scrapyard-scavenge",
+   "preset_id": "scrapyard-scavenge",
+   "choices": [
+    "camera.first_person",
+    "genre.scavenging",
+    "loop.gathering",
+    "loop.crafting",
+    "loop.combat",
+    "loop.quests",
+    "art_style.low_poly",
+    "time_of_day.overcast",
+    "weather.clear",
+    "biome.industrial",
+    "world_size.small",
+    "structure.open",
+    "player_mode.single",
+    "platform.windows"
+   ],
+   "passed": true,
+   "project_id": "p-724a456df477",
+   "seed": 96570979,
+   "seed_attempts": 1,
+   "modules": [
+    "movement",
+    "interaction",
+    "inventory",
+    "objectives",
+    "rules",
+    "attributes",
+    "gathering",
+    "crafting",
+    "combat",
+    "npc"
+   ],
+   "objectives": [
+    "recover_supplies",
+    "gather_scrap",
+    "craft_pry_bar",
+    "find_card",
+    "defeat_sentry",
+    "reach_exit"
+   ],
+   "job_state": "succeeded",
+   "runtime_validation": "succeeded",
+   "detail": "Runtime loaded the package; scripted player completed 6 objectives in 39s of game time",
+   "seconds": 5.4,
+   "release_id": "r-a3adf966a5b08f3488c36e43",
+   "runtime_validated": true,
+   "game_check_ok": true,
+   "objectives_completed": 6,
+   "sim_seconds": 38.75
+  }
+ ]
+}

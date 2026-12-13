@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "preset_id": "scrapyard-scavenge",
+  "preset_version": "1.1.0",
+  "origin": "kiln_gallery",
+  "title": "Scrapyard run",
+  "pitch": "Search an abandoned works for supplies, craft a pry bar and get past the sentry.",
+  "cover": "covers/scrapyard-scavenge.png",
+  "showcase_id": null,
+  "camera": "first_person",
+  "genre": "scavenging",
+  "loops": [
+    "gathering",
+    "crafting",
+    "combat",
+    "quests"
+  ],
+  "art_style": "low_poly",
+  "mood": {
+    "time_of_day": "overcast",
+    "weather": "clear"
+  },
+  "world": {
+    "biome": "industrial",
+    "size": "small",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "launch"
+  ]
+}

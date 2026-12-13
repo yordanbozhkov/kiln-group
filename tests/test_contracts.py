@@ -88,6 +88,14 @@ def test_runtime_contract_copies_are_identical():
             f"{name} drifted; run scripts/sync_contracts.py"
 
 
+def test_new_game_data_in_the_runtime_project_matches_the_source():
+    """Contracts, the capability registry and the gallery presets: one source, byte-identical copies for Godot."""
+    import subprocess
+    import sys
+    proc = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "sync_contracts.py"), "--check"], capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stdout
+
+
 def test_canonical_json_rules():
     assert canonical_bytes({"b": 1, "a": [1.0, 2.5, True, None, "é"]}) == '{"a":[1,2.5,true,null,"é"],"b":1}'.encode()
     assert canonical_hash({"x": 4}) == canonical_hash({"x": 4.0})

@@ -47,19 +47,23 @@ async function relay(request: NextRequest, ctx: { params: Promise<{ path: string
   const idem = request.headers.get("idempotency-key");
   if (idem) headers["Idempotency-Key"] = idem;
   if (body && body.byteLength > 0) headers["Content-Type"] = "application/json";
+  // Conditional GETs pass through, so the capability registry can be revalidated instead of downloaded again.
+  const ifNoneMatch = request.method === "GET" ? request.headers.get("if-none-match") : null;
+  if (ifNoneMatch && ifNoneMatch.length <= 200) headers["If-None-Match"] = ifNoneMatch;
   try {
     const upstream = await fetch(`${API}/${path.join("/")}${request.nextUrl.search}`, {
       method: request.method, headers, body: body && body.byteLength > 0 ? body : undefined,
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(120_000),
     });
-    return new Response(upstream.body, {
-      status: upstream.status,
-      headers: {
-        "Content-Type": upstream.headers.get("content-type") ?? "application/json",
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    const out: Record<string, string> = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+    const etag = upstream.headers.get("etag");
+    if (etag) {
+      out["ETag"] = etag;
+      out["Cache-Control"] = "private, no-cache";
+    }
+    if (upstream.status === 304) return new Response(null, { status: 304, headers: out });
+    out["Content-Type"] = upstream.headers.get("content-type") ?? "application/json";
+    return new Response(upstream.body, { status: upstream.status, headers: out });
   } catch {
     return refuse(502, "api.unreachable", "The local Kiln API is not running. Start it with scripts/dev.ps1, then retry.");
   }

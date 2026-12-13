@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "preset_id": "forest-camp-survival",
+  "preset_version": "1.1.0",
+  "origin": "kiln_gallery",
+  "title": "Forest camp",
+  "pitch": "Gather wood, stone and fibre, craft a camp kit and carry it to the clearing.",
+  "cover": "covers/forest-camp-survival.png",
+  "showcase_id": "afterlight",
+  "camera": "first_person",
+  "genre": "survival",
+  "loops": [
+    "gathering",
+    "crafting",
+    "quests"
+  ],
+  "art_style": "low_poly",
+  "mood": {
+    "time_of_day": "dusk",
+    "weather": "clear"
+  },
+  "world": {
+    "biome": "forest",
+    "size": "small",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "launch"
+  ]
+}

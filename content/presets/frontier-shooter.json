@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "preset_id": "frontier-shooter",
+  "preset_version": "1.0.0",
+  "origin": "kiln_gallery",
+  "title": "Frontier shooter",
+  "pitch": "A realistic frontier town under siege. Built for Unreal in v2.",
+  "cover": "covers/frontier-shooter.png",
+  "showcase_id": null,
+  "camera": "first_person",
+  "genre": "shooter",
+  "loops": [
+    "combat",
+    "quests"
+  ],
+  "art_style": "realistic",
+  "mood": {
+    "time_of_day": "dusk",
+    "weather": "storm"
+  },
+  "world": {
+    "biome": "desert",
+    "size": "large",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": null,
+  "tags": [
+    "v2"
+  ]
+}

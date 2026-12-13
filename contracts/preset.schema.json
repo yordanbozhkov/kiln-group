@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quanta.invalid/contracts/preset.schema.json",
+  "title": "preset",
+  "description": "Engine-neutral New Game choices. The seed of a game blueprint. Values are engine-neutral; the engine adapter maps them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "preset_id",
+    "preset_version",
+    "origin",
+    "camera",
+    "genre",
+    "loops",
+    "art_style",
+    "mood",
+    "world",
+    "players",
+    "platforms",
+    "engine"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "preset_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "preset_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "origin": {
+      "enum": [
+        "kiln_gallery",
+        "builder_saved",
+        "blank"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "pitch": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "cover": {
+      "type": "string",
+      "pattern": "^[a-z0-9/_.-]+\\.(png|webp|svg)$",
+      "description": "Path to cover art inside the asset store"
+    },
+    "showcase_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Playable showcase game built from this preset, if any"
+    },
+    "camera": {
+      "enum": [
+        "first_person",
+        "third_person",
+        "top_down",
+        "isometric",
+        "side_view"
+      ]
+    },
+    "genre": {
+      "enum": [
+        "survival",
+        "exploration",
+        "scavenging",
+        "settlement",
+        "rpg",
+        "shooter",
+        "platformer",
+        "puzzle",
+        "racing"
+      ]
+    },
+    "loops": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "gathering",
+          "crafting",
+          "construction",
+          "combat",
+          "trading",
+          "dialogue",
+          "farming",
+          "quests",
+          "stealth",
+          "driving"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 6
+    },
+    "art_style": {
+      "enum": [
+        "low_poly",
+        "voxel",
+        "stylised_toon",
+        "hand_painted",
+        "pixel_2d",
+        "realistic"
+      ]
+    },
+    "mood": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "time_of_day",
+        "weather"
+      ],
+      "properties": {
+        "time_of_day": {
+          "enum": [
+            "day",
+            "overcast",
+            "dusk",
+            "night",
+            "dynamic"
+          ]
+        },
+        "weather": {
+          "enum": [
+            "clear",
+            "light_rain",
+            "storm",
+            "snow",
+            "fog",
+            "dynamic"
+          ]
+        }
+      }
+    },
+    "world": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "biome",
+        "size",
+        "structure"
+      ],
+      "properties": {
+        "biome": {
+          "enum": [
+            "forest",
+            "island",
+            "industrial",
+            "desert",
+            "snow",
+            "swamp",
+            "city",
+            "dungeon",
+            "space"
+          ]
+        },
+        "size": {
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ]
+        },
+        "structure": {
+          "enum": [
+            "open",
+            "levels",
+            "hub_and_rooms"
+          ]
+        }
+      }
+    },
+    "players": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "single",
+            "local_coop",
+            "online_coop",
+            "mmo"
+          ]
+        },
+        "max_players": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        }
+      }
+    },
+    "platforms": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "windows",
+          "linux",
+          "macos",
+          "web",
+          "android",
+          "ios",
+          "console"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "engine": {
+      "oneOf": [
+        {
+          "enum": [
+            "godot",
+            "unity",
+            "unreal"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Always 'godot' in v1. Null in v2 until the recommender or the builder picks one."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 24
+      },
+      "maxItems": 8
+    }
+  }
+}

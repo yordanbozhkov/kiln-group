@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from quanta_engine import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
-from quanta_engine import catalogue, commands, compiler, director, semantic
+from quanta_engine import catalogue, commands, compiler, director, presets, semantic
 from quanta_engine.canonical import CanonicalError, canonical_hash, parse_strict
 from quanta_engine.contracts import schema as contract_schema, schema_errors
 from quanta_engine.worldgen import generate_cached
@@ -96,12 +96,14 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         cors = {}
         if origin in settings.allowed_origins:
             cors = {"Access-Control-Allow-Origin": origin, "Vary": "Origin",
-                    "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key",
+                    "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key, If-None-Match",
+                    "Access-Control-Expose-Headers": "ETag",
                     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Max-Age": "600"}
 
         def finish(response: Response, owner: str | None = None) -> Response:
             response.headers["X-Request-Id"] = request_id
-            response.headers["Cache-Control"] = "no-store"
+            if "cache-control" not in response.headers:      # the capability registry sets its own (ETag revalidation)
+                response.headers["Cache-Control"] = "no-store"
             response.headers["X-Content-Type-Options"] = "nosniff"
             for k, v in cors.items():
                 response.headers[k] = v
@@ -222,13 +224,59 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             raise ApiError(422, "validation.failed", first["message"], first.get("path"), {"diagnostics": diags})
         return diags
 
+    def new_game_of(origin: dict, spec: dict | None = None) -> dict:
+        """The New game choices a project was made from. A project from before presets existed, or one made from a
+        template or a bare description, has none and counts as origin "blank"."""
+        preset = origin.get("preset")
+        if not isinstance(preset, dict) or presets.preset_errors(preset):
+            return {"origin": "blank", "preset": None, "registry_version": None, "wishes": [], "check": None, "drift": []}
+        out = {"origin": preset["origin"], "preset": preset, "registry_version": origin.get("registry_version"),
+               "wishes": origin.get("wishes", []), "check": presets.check(preset), "drift": []}
+        if spec is not None:
+            out["drift"] = presets.drift(spec, preset)
+        return out
+
+    def carried(origin: dict) -> dict:
+        """What a copy of a project keeps about the choices it started from."""
+        return {k: origin[k] for k in ("preset", "registry_version", "wishes") if k in origin}
+
     def project_view(owner: str, project_id: str) -> dict:
         project = store.get_project(owner, project_id)
         rev = store.get_revision(owner, project_id)
         builds = store.list_releases(owner, listed_only=False, project_id=project_id)
         current_build = next((b for b in builds if b["revision"] == rev["revision"]), None)
         return dict(project, spec=rev["spec"], revision_created_at=rev["created_at"], history=store.history_state(owner, project_id),
-                    current_build=current_build, builds=len(builds))
+                    current_build=current_build, builds=len(builds), new_game=new_game_of(project["origin"], rev["spec"]))
+
+    def preset_from(value: object, path: str = "/preset") -> dict:
+        if not isinstance(value, dict):
+            raise ApiError(400, "request.invalid_field", "A preset must be a JSON object", path)
+        errors = presets.preset_errors(value)
+        if errors:
+            raise ApiError(422, "preset.invalid", "These choices are not a valid preset: %s" % errors[0]["message"],
+                           path + errors[0]["path"].rstrip("/"), {"diagnostics": errors})
+        return value
+
+    def settled_origin(owner: str, preset: dict) -> dict:
+        """A preset keeps its gallery or saved origin only while its choices are exactly that preset's. Change one
+        and it is the builder's own selection."""
+        def same(a: dict, b: dict) -> bool:
+            return presets.preset_choices(a) == presets.preset_choices(b) and a.get("players") == b.get("players")
+        source = None
+        if preset["origin"] == "kiln_gallery":
+            source = presets.gallery_preset(preset["preset_id"])
+        elif preset["origin"] == "builder_saved":
+            source = next((e["preset"] for e in store.list_presets(owner) if e["preset"]["preset_id"] == preset["preset_id"]), None)
+        if source is not None and same(source, preset):
+            return copy.deepcopy(source)
+        out = {k: copy.deepcopy(v) for k, v in preset.items() if k not in ("cover", "showcase_id", "tags", "pitch", "title")}
+        out.update(preset_id="custom", preset_version="1.0.0", origin="blank")
+        return out
+
+    async def read_with_preset(prompt_text: str, compiled: dict) -> dict:
+        fixed = {k: compiled["params"][k] for k in ("biome", "genre", "lighting") if k in compiled["params"]}
+        raw = await run_in_threadpool(interpreter.interpret, prompt_text, fixed)
+        return director.with_preset(prompt_text, compiled["params"], raw)
 
     def release_view(owner: str, release: dict, library: dict | None = None) -> dict:
         lib = library if library is not None else {e["release_id"]: e for e in store.library(owner)}
@@ -238,6 +286,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         out["compatible"] = release["runtime_version"] == RUNTIME_VERSION
         out["in_library"] = bool(entry and entry["saved"])
         out["last_played"] = entry["last_played"] if entry else None
+        made_from = new_game_of(store.project_origin(owner, release["project_id"]))
+        out["new_game"] = {"origin": made_from["origin"], "preset": made_from["preset"]}
         return out
 
     def draft_package(owner: str, project_id: str) -> tuple[dict, object, str]:
@@ -280,6 +330,70 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             "asset_import": {"available": False, "reason": "External asset import is disabled in this pre-alpha: isolated validation of untrusted files is not implemented."},
         }
 
+    # ---- capability registry and presets (New game) -------------------------------------------------------------
+    @app.get("/capabilities/registry")
+    async def capability_registry(request: Request, engine: str = presets.DEFAULT_ENGINE):
+        """What one engine can generate today, per choice. Cached by clients and revalidated with the ETag."""
+        try:
+            view = presets.registry_view(engine)
+        except presets.PresetError as exc:
+            raise ApiError(404, exc.code, exc.message)
+        etag = '"%s"' % view["etag"]
+        headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+        offered = [t.strip().removeprefix("W/") for t in request.headers.get("if-none-match", "").split(",")]
+        if etag in offered:
+            return Response(status_code=304, headers=headers)
+        return JSONResponse(view, headers=headers)
+
+    @app.get("/presets")
+    async def list_presets(request: Request):
+        owner = request.state.owner
+
+        def entry(preset: dict, **extra) -> dict:
+            return dict(preset=preset, check=presets.check(preset), summary=presets.summary(preset), **extra)
+        return {"registry_version": presets.registry_version(), "engine": presets.DEFAULT_ENGINE,
+                "gallery": [entry(p) for p in presets.gallery()],
+                "saved": [entry(e["preset"], saved_at=e["saved_at"]) for e in store.list_presets(owner)]}
+
+    @app.post("/presets/check")
+    async def check_preset(request: Request):
+        """Body: a preset. Always answers 200 with the check; creating a project is what refuses a blocked one."""
+        preset = preset_from(await body_of(request), "")
+        return presets.check(preset)
+
+    @app.post("/presets")
+    async def save_preset(request: Request):
+        """Body: a preset with a title. Stored as the builder's own (origin builder_saved) under a fresh id."""
+        owner = request.state.owner
+        preset = preset_from(await body_of(request), "")
+        title = " ".join(str(preset.get("title", "")).split())
+        if not (1 <= len(title) <= 48):
+            raise ApiError(400, "request.invalid_field", "Give the preset a name of 1 to 48 characters", "/title")
+        preset_id = store.free_preset_id(owner, presets.slug(title) or "preset", {p["preset_id"] for p in presets.gallery()} | {"blank", "custom"})
+        saved = store.save_preset(owner, preset_from(presets.as_saved(preset, title, preset_id), ""))
+        store.record_event(owner, "newgame.preset_saved", subject=preset_id)
+        return _json(201, dict(saved, check=presets.check(saved["preset"]), summary=presets.summary(saved["preset"])))
+
+    @app.post("/presets/match")
+    async def match_preset(request: Request):
+        """Where New game starts when the builder typed a description first: the closest buildable gallery preset, or
+        the blank preset adjusted to what the description fixed. Nothing is created."""
+        body = await body_of(request)
+        only(body, "prompt")
+        prompt = field(body, "prompt", str)
+        if not (1 <= len(prompt.strip()) <= 2000):
+            raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
+        read = await run_in_threadpool(interpreter.interpret, prompt, {})
+        found = presets.match(read.get("params", {}))
+        return dict(found, check=presets.check(found["preset"]), summary=presets.summary(found["preset"]),
+                    interpretation={"provider": read["provider"], "interpreted": read.get("interpreted", []),
+                                    "unsupported": read.get("unsupported", [])})
+
+    @app.delete("/presets/{preset_id}")
+    async def delete_preset(preset_id: str, request: Request):
+        store.delete_preset(request.state.owner, preset_id)
+        return {"deleted": preset_id}
+
     @app.get("/diagnostics")
     async def diagnostics(request: Request):
         owner = request.state.owner
@@ -298,10 +412,17 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
     @app.post("/director/interpret")
     async def director_interpret(request: Request):
         body = await body_of(request)
-        only(body, "prompt", "choices")
+        only(body, "prompt", "choices", "preset")
         prompt = field(body, "prompt", str)
         if not (1 <= len(prompt.strip()) <= 2000):
             raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
+        if body.get("preset") is not None:
+            # With New game choices the description is read next to them: what it adds, and what disagrees.
+            try:
+                compiled = presets.compile_params(preset_from(body["preset"]))
+            except presets.PresetError as exc:
+                raise ApiError(422, exc.code, exc.message, details=exc.details)
+            return await read_with_preset(prompt.strip(), compiled)
         choices = field(body, "choices", dict, required=False, default={})
         return await run_in_threadpool(interpreter.interpret, prompt, choices)
 
@@ -316,14 +437,18 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         out = []
         for p in store.list_projects(owner):
             spec = store.get_revision(owner, p["id"])["spec"]
-            out.append(dict(p, title=spec["title"], genre=spec["genre"], biome=spec["world"]["biome"]))
+            made_from = new_game_of(p["origin"])
+            out.append(dict(p, title=spec["title"], genre=spec["genre"], biome=spec["world"]["biome"],
+                            lighting=spec["world"]["lighting"], size_m=spec["world"]["size_m"],
+                            new_game={"origin": made_from["origin"], "preset_id": (made_from["preset"] or {}).get("preset_id"),
+                                      "title": (made_from["preset"] or {}).get("title"), "cover": (made_from["preset"] or {}).get("cover")}))
         return {"projects": out}
 
     @app.post("/projects")
     async def create_project(request: Request):
         owner = request.state.owner
         body = await body_of(request)
-        only(body, "name", "template_id", "prompt", "choices", "idempotency_key")
+        only(body, "name", "template_id", "prompt", "choices", "preset", "wishes", "idempotency_key")
         key = idem_key(request, body)
         req_hash = canonical_hash({k: v for k, v in body.items() if k != "idempotency_key"})
         replay = store.idempotent_get(owner, "project.create", key, req_hash)
@@ -331,8 +456,12 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             return _json(replay[0], replay[1])
         template_id = field(body, "template_id", str, required=False)
         prompt = field(body, "prompt", str, required=False)
+        if body.get("preset") is not None:
+            return await create_from_preset(owner, body, key, req_hash)
+        if "wishes" in body:
+            raise ApiError(400, "request.invalid_field", "Wishes belong to a preset", "/wishes")
         if (template_id is None) == (prompt is None):
-            raise ApiError(400, "request.invalid_field", "Provide exactly one of template_id or prompt")
+            raise ApiError(400, "request.invalid_field", "Provide exactly one of template_id, prompt or preset")
         interpretation = None
         if template_id is not None:
             template = next((t for t in director.TEMPLATES if t["id"] == template_id), None)
@@ -361,6 +490,72 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             raise ApiError(422, "director.placement_failed", "A playable layout could not be generated for this world: %s" % exc)
         require_valid(spec)
         store.create_project(owner, project_id, name, spec, origin)
+        response = dict(project_view(owner, project_id), interpretation=interpretation)
+        store.idempotent_put(owner, "project.create", key, req_hash, 201, response)
+        return _json(201, response)
+
+    async def create_from_preset(owner: str, body: dict, key: str, req_hash: str) -> JSONResponse:
+        """New game: validate the choices, run the capability check, compile them into blueprint parameters, read
+        the first description next to them, and build the game. A blocked check is refused with its blocking
+        choices; nothing is created."""
+        if body.get("template_id") is not None or body.get("choices") is not None:
+            raise ApiError(400, "request.invalid_field", "Provide a preset on its own: no template and no choices")
+        preset = preset_from(body["preset"])
+        prompt_text = (field(body, "prompt", str, required=False, default="") or "").strip()
+        if len(prompt_text) > 2000:
+            raise ApiError(400, "request.invalid_field", "Describe your game in up to 2000 characters", "/prompt")
+        try:
+            compiled = presets.compile_params(preset)
+            wishes = presets.clean_wishes(body.get("wishes", []), compiled["engine"])
+        except presets.PresetError as exc:
+            if exc.code == "preset.blocked":
+                store.record_event(owner, "newgame.blocked", subject=preset["preset_id"],
+                                   data={"overall": exc.details["check"]["overall"],
+                                         "blocking": ["%s.%s" % (c["dimension"], c["value"]) for c in exc.details["blocking"]]})
+            raise ApiError(422 if exc.code != "wishes.invalid" else 400, exc.code, exc.message, details=exc.details)
+        stored = settled_origin(owner, preset)
+        params = dict(compiled["params"])
+        interpretation = None
+        if prompt_text:
+            interpretation = await read_with_preset(prompt_text, compiled)
+            params.update(interpretation["params"])
+        default_name = stored.get("title") if stored["origin"] == "kiln_gallery" else None
+        name = clean_name(field(body, "name", str, required=False, default=default_name or director.default_title(params)))
+        description = prompt_text or stored.get("pitch") or presets.summary(stored)
+        project_id = store.new_project_id()
+        base_seed = int(canonical_hash({"preset": stored, "prompt": prompt_text, "k": key})[:7], 16)
+        spec, last_error, attempts = None, "no layout was tried", 0
+        for attempt in range(6):                  # a seed can put the goal under water or out of reach: try the next
+            attempts = attempt + 1
+            try:
+                candidate = await run_in_threadpool(director.build_blueprint, project_id, name,
+                                                    dict(params, seed=(base_seed + attempt * 7919) % 2147483647), description)
+            except ValueError as exc:
+                last_error = str(exc)
+                continue
+            diags, _world = await run_in_threadpool(full_diagnostics, candidate)
+            if not semantic.has_errors(diags):
+                spec = candidate
+                break
+            last_error = next(d["message"] for d in diags if d["severity"] == "error")
+        if spec is None:
+            raise ApiError(422, "director.placement_failed", "A playable layout could not be generated for these choices: %s" % last_error)
+        problems = presets.unmet(spec, compiled)
+        if problems:                              # the registry promised something the builder did not deliver
+            raise ApiError(500, "preset.unmet", "The game that was built does not match these choices: %s" % problems[0],
+                           details={"problems": problems})
+        origin = {"kind": "preset", "preset": stored, "registry_version": compiled["check"]["registry_version"],
+                  "engine": compiled["engine"], "wishes": wishes, "prompt": prompt_text or None,
+                  "provider": interpretation["provider"]["id"] if interpretation else director.PROVIDER["id"],
+                  "interpreted": interpretation["interpreted"] if interpretation else [],
+                  "unsupported": interpretation["unsupported"] if interpretation else [],
+                  "conflicts": interpretation["conflicts"] if interpretation else [], "seed_attempts": attempts}
+        store.create_project(owner, project_id, name, spec, origin)
+        store.record_event(owner, "newgame.created", project_id, stored["preset_id"],
+                           {"origin": stored["origin"], "overall": compiled["check"]["overall"], "registry_version": origin["registry_version"],
+                            "wishes": len(wishes), "with_prompt": bool(prompt_text)})
+        for wish in wishes:
+            store.record_event(owner, "newgame.wish", project_id, "%s.%s" % (wish["dimension"], wish["value"]))
         response = dict(project_view(owner, project_id), interpretation=interpretation)
         store.idempotent_put(owner, "project.create", key, req_hash, 201, response)
         return _json(201, response)
@@ -395,7 +590,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         name = clean_name(field(body, "name", str, required=False, default=(source["name"] + " copy")[:100]))
         new_id = store.new_project_id()
         store.create_project(owner, new_id, name, dict(copy.deepcopy(spec), title=name),
-                             {"kind": "duplicate", "source_project": project_id, "source_revision": spec["revision"]})
+                             dict(carried(source["origin"]), kind="duplicate", source_project=project_id, source_revision=spec["revision"]))
         response = project_view(owner, new_id)
         store.idempotent_put(owner, "project.duplicate", key, req_hash, 201, response)
         return _json(201, response)
@@ -573,6 +768,12 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                     spec = commands.apply(spec, cmd)
                 diags, _ = full_diagnostics(spec)
                 proposal["blocked"] = [d for d in diags if d["severity"] == "error"]
+                # The New game choices are constraints: a change that departs from one is named, with the status of
+                # what it changes to, so it is never a silent change.
+                made_from = new_game_of(store.get_project(owner, project_id)["origin"])
+                if made_from["preset"] is not None:
+                    before = presets.drift(rev["spec"], made_from["preset"])
+                    proposal["preset_changes"] = [d for d in presets.drift(spec, made_from["preset"]) if d not in before]
             except commands.CommandError as exc:
                 proposal["blocked"] = [{"code": exc.code, "message": exc.message, "path": exc.path, "severity": "error"}]
         return proposal
@@ -720,7 +921,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         spec = compiler.read_package_json(path, "game.json")
         name = clean_name(field(body, "name", str, required=False, default=(spec["title"] + " remix")[:100]))
         new_id = store.new_project_id()
-        store.create_project(owner, new_id, name, dict(spec, title=name), {"kind": "remix", "source_release": release_id})
+        store.create_project(owner, new_id, name, dict(spec, title=name),
+                             dict(carried(store.project_origin(owner, release["project_id"])), kind="remix", source_release=release_id))
         response = project_view(owner, new_id)
         store.idempotent_put(owner, "release.remix", key, req_hash, 201, response)
         return _json(201, response)

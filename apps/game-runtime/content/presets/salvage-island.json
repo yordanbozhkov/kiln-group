@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "preset_id": "salvage-island",
+  "preset_version": "1.1.0",
+  "origin": "kiln_gallery",
+  "title": "Salvage island",
+  "pitch": "Scavenge supplies along an island coast, craft a pry bar and reach the exit gate.",
+  "cover": "covers/salvage-island.png",
+  "showcase_id": null,
+  "camera": "first_person",
+  "genre": "scavenging",
+  "loops": [
+    "gathering",
+    "crafting",
+    "quests"
+  ],
+  "art_style": "low_poly",
+  "mood": {
+    "time_of_day": "dusk",
+    "weather": "clear"
+  },
+  "world": {
+    "biome": "island",
+    "size": "medium",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "launch"
+  ]
+}

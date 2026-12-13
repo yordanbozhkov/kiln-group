@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "preset_id": "haunted-forest-rpg",
+  "preset_version": "1.0.0",
+  "origin": "kiln_gallery",
+  "title": "Haunted forest RPG",
+  "pitch": "Talk, trade and fight your way through a cursed wood.",
+  "cover": "covers/haunted-forest-rpg.png",
+  "showcase_id": null,
+  "camera": "third_person",
+  "genre": "rpg",
+  "loops": [
+    "combat",
+    "dialogue",
+    "quests"
+  ],
+  "art_style": "stylised_toon",
+  "mood": {
+    "time_of_day": "night",
+    "weather": "fog"
+  },
+  "world": {
+    "biome": "forest",
+    "size": "medium",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "coming"
+  ]
+}

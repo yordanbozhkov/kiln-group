@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "preset_id": "island-rescue",
+  "preset_version": "1.1.0",
+  "origin": "kiln_gallery",
+  "title": "Island rescue",
+  "pitch": "Explore an overcast island, rebuild the signal array and reach the rescue point.",
+  "cover": "covers/island-rescue.png",
+  "showcase_id": null,
+  "camera": "first_person",
+  "genre": "exploration",
+  "loops": [
+    "gathering",
+    "crafting",
+    "quests"
+  ],
+  "art_style": "low_poly",
+  "mood": {
+    "time_of_day": "overcast",
+    "weather": "clear"
+  },
+  "world": {
+    "biome": "island",
+    "size": "medium",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "launch"
+  ]
+}

@@ -54,13 +54,17 @@ func _build_blocked() -> void:
 			var closed := false
 			if w.has_water and w.heights[k] < w.water_level - 0.6:
 				closed = true
+			# A building the player can enter still has solid walls. The preferred plan walks around it; the
+			# fallback plan (used when the goal or the player is inside one) may cross it through the doorway.
+			var walled := false
 			for rect: Dictionary in w.structure_rects:
-				if rect["enterable"]:
-					continue
 				if absf(x - rect["center"].x) <= rect["half"].x + 0.8 and absf(z - rect["center"].y) <= rect["half"].y + 0.8:
-					closed = true
+					if rect["enterable"]:
+						walled = true
+					else:
+						closed = true
 			_blocked[k] = 1 if closed else 0
-			_blocked_props[k] = 1 if closed else 0
+			_blocked_props[k] = 1 if closed or walled else 0
 	# Solid props (trunks, boulders, crates) block the nearest vertex in the preferred plan.
 	var instances: Dictionary = game.pkg.instances
 	for row: Array in instances["instances"]:

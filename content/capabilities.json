@@ -1,0 +1,1254 @@
+{
+  "schema_version": 1,
+  "registry_version": "0.2.0",
+  "engines": {
+    "godot": {
+      "adapter_status": "active",
+      "runtime_version": "0.1.0"
+    },
+    "unity": {
+      "adapter_status": "planned",
+      "runtime_version": null
+    },
+    "unreal": {
+      "adapter_status": "planned",
+      "runtime_version": null
+    }
+  },
+  "capabilities": [
+    {
+      "dimension": "camera",
+      "value": "first_person",
+      "label": "First person",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "module": "movement"
+          },
+          "note": "Walk, sprint, jump and crouch"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "See the world through the player's eyes"
+    },
+    {
+      "dimension": "camera",
+      "value": "third_person",
+      "label": "Third person",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Camera follows behind the character"
+    },
+    {
+      "dimension": "camera",
+      "value": "top_down",
+      "label": "Top-down",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Camera looks straight down on the world"
+    },
+    {
+      "dimension": "camera",
+      "value": "isometric",
+      "label": "Isometric",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Angled overhead view, like a diorama"
+    },
+    {
+      "dimension": "camera",
+      "value": "side_view",
+      "label": "Side view",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Needs the 2D pipeline"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Classic sideways view for platformers"
+    },
+    {
+      "dimension": "genre",
+      "value": "survival",
+      "label": "Survival",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "game.genre": "survival"
+          },
+          "requires_modules": [
+            "gathering",
+            "crafting",
+            "attributes"
+          ]
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Gather, craft and make camp. Gathering and crafting are part of it."
+    },
+    {
+      "dimension": "genre",
+      "value": "exploration",
+      "label": "Exploration",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "game.genre": "exploration"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Find what's scattered across the world, then reach the way out."
+    },
+    {
+      "dimension": "genre",
+      "value": "scavenging",
+      "label": "Scavenging",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "game.genre": "scavenging"
+          },
+          "requires_modules": [
+            "attributes"
+          ]
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Search for supplies and a way through, then get out."
+    },
+    {
+      "dimension": "genre",
+      "value": "settlement",
+      "label": "Settlement",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Runs in the other Kiln runtime only. This build's game contract has no settlement genre."
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Grow and supply a small town."
+    },
+    {
+      "dimension": "genre",
+      "value": "rpg",
+      "label": "RPG",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Needs stats, dialogue and quest branches"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Characters, stats and branching quests."
+    },
+    {
+      "dimension": "genre",
+      "value": "shooter",
+      "label": "Shooter",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Needs ranged combat and AI enemies"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Ranged combat against AI enemies."
+    },
+    {
+      "dimension": "genre",
+      "value": "platformer",
+      "label": "Platformer",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Needs side view and 2D"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Run, jump and climb through levels."
+    },
+    {
+      "dimension": "genre",
+      "value": "puzzle",
+      "label": "Puzzle",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Solve rooms and contraptions."
+    },
+    {
+      "dimension": "genre",
+      "value": "racing",
+      "label": "Racing",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Vehicle physics; high-fidelity racing suits Unreal"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Vehicles, tracks and lap times."
+    },
+    {
+      "dimension": "loop",
+      "value": "gathering",
+      "label": "Gathering",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "module": "gathering"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Harvest resources from nodes in the world."
+    },
+    {
+      "dimension": "loop",
+      "value": "crafting",
+      "label": "Crafting",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "module": "crafting"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Turn what you collect into tools and kits."
+    },
+    {
+      "dimension": "loop",
+      "value": "construction",
+      "label": "Building",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "maps_to": {
+            "module": "construction"
+          },
+          "note": "Module status: planned"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Place walls, floors and shelters."
+    },
+    {
+      "dimension": "loop",
+      "value": "combat",
+      "label": "Combat",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "module": "combat"
+          },
+          "requires_modules": [
+            "attributes",
+            "npc"
+          ],
+          "note": "Melee only. One hostile type today: a sentry drone."
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Melee fights against a hostile that guards the way."
+    },
+    {
+      "dimension": "loop",
+      "value": "trading",
+      "label": "Trading",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Barter exists in the other Kiln runtime only"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Buy, sell and barter with characters."
+    },
+    {
+      "dimension": "loop",
+      "value": "dialogue",
+      "label": "Dialogue",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Talk to characters and make choices."
+    },
+    {
+      "dimension": "loop",
+      "value": "farming",
+      "label": "Farming",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Plant, tend and harvest crops."
+    },
+    {
+      "dimension": "loop",
+      "value": "quests",
+      "label": "Quests",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "module": "objectives"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "A step-by-step quest list. Without it, the game has one goal."
+    },
+    {
+      "dimension": "loop",
+      "value": "stealth",
+      "label": "Stealth",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Sneak past guards without being seen."
+    },
+    {
+      "dimension": "loop",
+      "value": "driving",
+      "label": "Driving",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Drive vehicles around the world."
+    },
+    {
+      "dimension": "art_style",
+      "value": "low_poly",
+      "label": "Low-poly",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.catalogue_version": "0.1.0"
+          },
+          "note": "The built-in catalogue: props made from simple flat-shaded shapes"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Simple flat-shaded shapes. The look of every Kiln game today."
+    },
+    {
+      "dimension": "art_style",
+      "value": "voxel",
+      "label": "Voxel",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Worlds made of chunky cubes."
+    },
+    {
+      "dimension": "art_style",
+      "value": "stylised_toon",
+      "label": "Stylised toon",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Bold outlines and bright cartoon colour."
+    },
+    {
+      "dimension": "art_style",
+      "value": "hand_painted",
+      "label": "Hand-painted",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Soft, brushed textures."
+    },
+    {
+      "dimension": "art_style",
+      "value": "pixel_2d",
+      "label": "Pixel 2D",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Needs the 2D pipeline"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Flat pixel art."
+    },
+    {
+      "dimension": "art_style",
+      "value": "realistic",
+      "label": "Realistic",
+      "support": {
+        "godot": {
+          "status": "unavailable",
+          "note": "Not a good fit for Godot; Unreal in v2"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming",
+          "note": "Unreal is the recommended engine for realistic visuals"
+        }
+      },
+      "description": "Lifelike materials and lighting."
+    },
+    {
+      "dimension": "biome",
+      "value": "forest",
+      "label": "Forest",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.biome": "forest"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Pines, broadleaf trees, rocks and clearings."
+    },
+    {
+      "dimension": "biome",
+      "value": "island",
+      "label": "Island",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.biome": "island"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Beaches and palms, with sea all around."
+    },
+    {
+      "dimension": "biome",
+      "value": "industrial",
+      "label": "Industrial",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.biome": "industrial"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Yards, sheds, containers and tanks."
+    },
+    {
+      "dimension": "biome",
+      "value": "desert",
+      "label": "Desert",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Dunes, mesas and dry heat."
+    },
+    {
+      "dimension": "biome",
+      "value": "snow",
+      "label": "Snow",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Snowfields and frozen ground."
+    },
+    {
+      "dimension": "biome",
+      "value": "swamp",
+      "label": "Swamp",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Shallow water, reeds and mist."
+    },
+    {
+      "dimension": "biome",
+      "value": "city",
+      "label": "City",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Streets and buildings."
+    },
+    {
+      "dimension": "biome",
+      "value": "dungeon",
+      "label": "Dungeon",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Underground rooms and corridors."
+    },
+    {
+      "dimension": "biome",
+      "value": "space",
+      "label": "Space",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Stations and low gravity."
+    },
+    {
+      "dimension": "world_size",
+      "value": "small",
+      "label": "Small",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.size_m": 256
+          },
+          "note": "256 m square"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "256 m across. A few minutes to cross on foot."
+    },
+    {
+      "dimension": "world_size",
+      "value": "medium",
+      "label": "Medium",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.size_m": 512
+          },
+          "note": "512 m square"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "512 m across. Room to roam."
+    },
+    {
+      "dimension": "world_size",
+      "value": "large",
+      "label": "Large",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "A kilometre or more across."
+    },
+    {
+      "dimension": "structure",
+      "value": "open",
+      "label": "Open world",
+      "support": {
+        "godot": {
+          "status": "ready"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "One continuous world to roam."
+    },
+    {
+      "dimension": "structure",
+      "value": "levels",
+      "label": "Levels",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Separate stages, played in order."
+    },
+    {
+      "dimension": "structure",
+      "value": "hub_and_rooms",
+      "label": "Hub and rooms",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "A central hub with rooms leading off it."
+    },
+    {
+      "dimension": "time_of_day",
+      "value": "day",
+      "label": "Day",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.lighting": "day"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Bright, clear daylight."
+    },
+    {
+      "dimension": "time_of_day",
+      "value": "overcast",
+      "label": "Overcast",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.lighting": "overcast"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Flat grey light under cloud."
+    },
+    {
+      "dimension": "time_of_day",
+      "value": "dusk",
+      "label": "Dusk",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "world.lighting": "dusk"
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Low warm sun and long shadows."
+    },
+    {
+      "dimension": "time_of_day",
+      "value": "night",
+      "label": "Night",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Dark skies and lamplight."
+    },
+    {
+      "dimension": "time_of_day",
+      "value": "dynamic",
+      "label": "Changing",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "Day-night cycle"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "A full day and night cycle."
+    },
+    {
+      "dimension": "weather",
+      "value": "clear",
+      "label": "Clear",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "note": "The only weather today. The world contract has no weather field yet."
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Dry and still."
+    },
+    {
+      "dimension": "weather",
+      "value": "light_rain",
+      "label": "Light rain",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "A steady light rain."
+    },
+    {
+      "dimension": "weather",
+      "value": "storm",
+      "label": "Storm",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Heavy rain, wind and thunder."
+    },
+    {
+      "dimension": "weather",
+      "value": "snow",
+      "label": "Snow",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Falling snow."
+    },
+    {
+      "dimension": "weather",
+      "value": "fog",
+      "label": "Fog",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Thick mist that hides the distance."
+    },
+    {
+      "dimension": "weather",
+      "value": "dynamic",
+      "label": "Changing",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Weather that changes as you play."
+    },
+    {
+      "dimension": "player_mode",
+      "value": "single",
+      "label": "Single player",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "maps_to": {
+            "game.session.mode": "offline",
+            "game.session.max_players": 1
+          }
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "One player, offline."
+    },
+    {
+      "dimension": "player_mode",
+      "value": "local_coop",
+      "label": "Local co-op",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Two or more players on one screen."
+    },
+    {
+      "dimension": "player_mode",
+      "value": "online_coop",
+      "label": "Online co-op",
+      "support": {
+        "godot": {
+          "status": "coming",
+          "note": "After the ENet lab passes security review"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Play together over the internet."
+    },
+    {
+      "dimension": "player_mode",
+      "value": "mmo",
+      "label": "MMO",
+      "support": {
+        "godot": {
+          "status": "unavailable",
+          "note": "Needs dedicated server infrastructure; not planned for v1"
+        },
+        "unity": {
+          "status": "unavailable"
+        },
+        "unreal": {
+          "status": "unavailable"
+        }
+      },
+      "description": "Many players in one persistent world."
+    },
+    {
+      "dimension": "platform",
+      "value": "windows",
+      "label": "Windows",
+      "support": {
+        "godot": {
+          "status": "ready",
+          "note": "Exported and run on Windows 11"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "A Windows 10 or 11 PC."
+    },
+    {
+      "dimension": "platform",
+      "value": "linux",
+      "label": "Linux",
+      "support": {
+        "godot": {
+          "status": "preview",
+          "note": "A Linux server build is exported, but it has not been run or verified."
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Desktop Linux."
+    },
+    {
+      "dimension": "platform",
+      "value": "macos",
+      "label": "macOS",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Mac computers."
+    },
+    {
+      "dimension": "platform",
+      "value": "web",
+      "label": "Web",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Plays in a browser tab."
+    },
+    {
+      "dimension": "platform",
+      "value": "android",
+      "label": "Android",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "Android phones and tablets."
+    },
+    {
+      "dimension": "platform",
+      "value": "ios",
+      "label": "iOS",
+      "support": {
+        "godot": {
+          "status": "coming"
+        },
+        "unity": {
+          "status": "coming"
+        },
+        "unreal": {
+          "status": "coming"
+        }
+      },
+      "description": "iPhone and iPad."
+    },
+    {
+      "dimension": "platform",
+      "value": "console",
+      "label": "Consoles",
+      "support": {
+        "godot": {
+          "status": "unavailable",
+          "note": "Through third-party porting partners only"
+        },
+        "unity": {
+          "status": "coming",
+          "note": "Through Unity console programmes"
+        },
+        "unreal": {
+          "status": "coming",
+          "note": "Through Epic console programmes"
+        }
+      },
+      "description": "PlayStation, Xbox and Switch."
+    }
+  ]
+}

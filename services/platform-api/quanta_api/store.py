@@ -1,4 +1,4 @@
-"""SQLite persistence: projects, immutable revisions, jobs, releases, library, idempotency, settings.
+"""SQLite persistence: projects, immutable revisions, jobs, releases, library, idempotency, settings, saved presets, local events.
 
 WAL mode, foreign keys and explicit transactions. Every query that touches user data takes an owner and
 filters on it. Revisions are append-only: undo, redo and restore create new revisions from prior content.
@@ -54,7 +54,21 @@ MIGRATIONS: list[tuple[int, str]] = [
         state TEXT NOT NULL, exit_code INTEGER, message TEXT, started_at TEXT NOT NULL, ended_at TEXT);
     CREATE TABLE settings (owner TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (owner, key));
     """),
+    # 2: New game. Builders' saved presets, and a local event log (what was chosen, what was fired). Additive only:
+    #    projects made before this keep working and count as origin "blank". The log never leaves this machine.
+    (2, """
+    CREATE TABLE presets (
+        owner TEXT NOT NULL, preset_id TEXT NOT NULL, preset TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        PRIMARY KEY (owner, preset_id));
+    CREATE TABLE events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, kind TEXT NOT NULL, project_id TEXT, subject TEXT,
+        data TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
+    CREATE INDEX events_owner ON events(owner, kind, created_at);
+    """),
 ]
+MAX_SAVED_PRESETS = 50
+MAX_EVENTS_PER_OWNER = 20000
+USAGE_PREFIX = "newgame."          # New game usage counts; everything else in the log is builder progress
 
 
 def now() -> str:
@@ -154,6 +168,11 @@ class Store:
             db.execute("INSERT INTO revisions VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        (project_id, 1, text, sha256_hex(text.encode()), None, ts, "Created project", "create", 1, None, "[]"))
         return self.get_project(owner, project_id)
+
+    def project_origin(self, owner: str, project_id: str) -> dict:
+        """How a project was made, including a project that has since been deleted (its releases are kept)."""
+        row = self._one("SELECT origin FROM projects WHERE id = ? AND owner = ?", (project_id, owner))
+        return json.loads(row["origin"]) if row else {}
 
     def list_projects(self, owner: str) -> list[dict]:
         rows = self._all("SELECT * FROM projects WHERE owner = ? AND deleted_at IS NULL ORDER BY updated_at DESC", (owner,))
@@ -455,6 +474,73 @@ class Store:
                            "provenance = excluded.provenance, bytes = excluded.bytes",
                            (r["id"], r["sha256"], "builtin:" + r["id"],
                             json.dumps({k: r[k] for k in ("source", "author", "license", "allowed_uses")}), r["bytes"]))
+
+    # ---- saved presets -----------------------------------------------------------------------------------
+    def list_presets(self, owner: str) -> list[dict]:
+        rows = self._all("SELECT * FROM presets WHERE owner = ? ORDER BY updated_at DESC", (owner,))
+        return [{"preset": json.loads(r["preset"]), "saved_at": r["updated_at"]} for r in rows]
+
+    def get_preset(self, owner: str, preset_id: str) -> dict:
+        row = self._one("SELECT * FROM presets WHERE owner = ? AND preset_id = ?", (owner, preset_id))
+        if row is None:
+            raise NotFound("preset")
+        return {"preset": json.loads(row["preset"]), "saved_at": row["updated_at"]}
+
+    def free_preset_id(self, owner: str, base: str, taken: set[str]) -> str:
+        """`base`, or `base-2`, `base-3`... : the first id this builder and the gallery are not using."""
+        used = taken | {r[0] for r in self._all("SELECT preset_id FROM presets WHERE owner = ?", (owner,))}
+        candidate, n = base, 1
+        while candidate in used:
+            n += 1
+            candidate = "%s-%d" % (base[:60], n)
+        return candidate
+
+    def save_preset(self, owner: str, preset: dict) -> dict:
+        ts = now()
+        with self.tx() as db:
+            count = db.execute("SELECT COUNT(*) FROM presets WHERE owner = ?", (owner,)).fetchone()[0]
+            if count >= MAX_SAVED_PRESETS:
+                raise Conflict("preset.limit", "You can keep up to %d saved presets. Delete one to save another." % MAX_SAVED_PRESETS)
+            db.execute("INSERT INTO presets (owner, preset_id, preset, created_at, updated_at) VALUES (?,?,?,?,?)",
+                       (owner, preset["preset_id"], json.dumps(preset), ts, ts))
+        return {"preset": preset, "saved_at": ts}
+
+    def delete_preset(self, owner: str, preset_id: str) -> None:
+        with self.tx() as db:
+            if db.execute("DELETE FROM presets WHERE owner = ? AND preset_id = ?", (owner, preset_id)).rowcount == 0:
+                raise NotFound("preset")
+
+    # ---- local event log -----------------------------------------------------------------------------------
+    def record_event(self, owner: str, kind: str, project_id: str | None = None, subject: str | None = None,
+                     data: dict | None = None) -> None:
+        with self.tx() as db:
+            db.execute("INSERT INTO events (owner, kind, project_id, subject, data, created_at) VALUES (?,?,?,?,?,?)",
+                       (owner, kind, project_id, subject, json.dumps(data or {}), now()))
+            # Bounded: once an owner passes the cap, the oldest New game usage rows go first. Rows that builder
+            # progress is counted from (worlds fired, checks, releases) are few and are never pruned.
+            if kind.startswith(USAGE_PREFIX):
+                db.execute("DELETE FROM events WHERE owner = ? AND kind LIKE ? AND id <= "
+                           "(SELECT MAX(id) FROM events WHERE owner = ?) - ?",
+                           (owner, USAGE_PREFIX + "%", owner, MAX_EVENTS_PER_OWNER))
+
+    def has_event(self, owner: str, kind: str, project_id: str | None = None) -> bool:
+        if project_id is None:
+            return self._one("SELECT 1 FROM events WHERE owner = ? AND kind = ? LIMIT 1", (owner, kind)) is not None
+        return self._one("SELECT 1 FROM events WHERE owner = ? AND kind = ? AND project_id = ? LIMIT 1",
+                         (owner, kind, project_id)) is not None
+
+    def events(self, owner: str, kinds: tuple[str, ...] | None = None, limit: int = MAX_EVENTS_PER_OWNER) -> list[dict]:
+        sql, args = "SELECT * FROM events WHERE owner = ?", [owner]
+        if kinds:
+            sql += " AND kind IN (%s)" % ",".join("?" * len(kinds))
+            args += list(kinds)
+        rows = self._all(sql + " ORDER BY id ASC LIMIT ?", tuple(args + [limit]))
+        return [{"id": r["id"], "kind": r["kind"], "project_id": r["project_id"], "subject": r["subject"],
+                 "data": json.loads(r["data"]), "created_at": r["created_at"]} for r in rows]
+
+    def clear_events(self, owner: str, prefix: str) -> int:
+        with self.tx() as db:
+            return db.execute("DELETE FROM events WHERE owner = ? AND kind LIKE ?", (owner, prefix + "%")).rowcount
 
     def counts(self, owner: str) -> dict:
         def n(sql: str) -> int:

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "preset_id": "co-op-island-survival",
+  "preset_version": "1.0.0",
+  "origin": "kiln_gallery",
+  "title": "Co-op island",
+  "pitch": "Survive an island together with up to four friends.",
+  "cover": "covers/co-op-island-survival.png",
+  "showcase_id": null,
+  "camera": "third_person",
+  "genre": "survival",
+  "loops": [
+    "gathering",
+    "crafting",
+    "construction"
+  ],
+  "art_style": "low_poly",
+  "mood": {
+    "time_of_day": "dynamic",
+    "weather": "dynamic"
+  },
+  "world": {
+    "biome": "island",
+    "size": "medium",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "online_coop",
+    "max_players": 4
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "coming"
+  ]
+}

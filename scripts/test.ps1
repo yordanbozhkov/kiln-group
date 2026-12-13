@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
   Runs every automated check and writes the real outputs to artifacts\evidence\.
+    0. New game data: capability registry and gallery presets (scripts\validate_presets.py).
     1. Python suites (pytest): contracts, semantics, world generation, compiler, commands, director, API,
        Godot runtime (headless), native editor, API + runtime integration.
     2. Web typecheck and production build.
@@ -61,6 +62,7 @@ $environment | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $evidence 
 
 # --- checks -------------------------------------------------------------------------------------------
 $results = @()
+$results += Invoke-Logged 'new-game-data' $VenvPython @((Join-Path $RepoRoot 'scripts\validate_presets.py')) $RepoRoot
 $results += Invoke-Logged 'pytest' $VenvPython @('-m', 'pytest', 'tests', '-v', '-W', 'ignore::DeprecationWarning',
     "--junitxml=$(Join-Path $evidence 'pytest-junit.xml')") $RepoRoot
 $nodeModules = Join-Path $WebDir 'node_modules'

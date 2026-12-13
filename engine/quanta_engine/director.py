@@ -160,6 +160,42 @@ def interpret(prompt: str, choices: dict | None = None) -> dict:
             "choices": [], "params": params}
 
 
+def with_preset(prompt: str, params: dict, interpretation: dict) -> dict:
+    """Read a first description next to New game choices. The choices are fixed: the description may only add what
+    they leave open (terrain and vegetation), and anything in it that disagrees with a choice is listed as a
+    conflict, never applied silently. `params` are the blueprint parameters compiled from the preset."""
+    text = _words(prompt[:2000])
+    conflicts = []
+
+    def conflict(field: str, mentioned: str, matched: str, kept: object) -> None:
+        conflicts.append({"field": field, "mentioned": mentioned, "matched": matched, "kept": kept,
+                          "message": "The description mentions %s, but your choices say %s. The game uses your choices."
+                                     % (matched, str(kept).replace("_", " "))})
+    for field, table in (("biome", BIOMES), ("lighting", LIGHTING)):
+        for value, terms in table.items():
+            term = _find(text, terms)
+            if term and value != params.get(field):
+                conflict(field, value, term, params.get(field))
+    for value, terms in GENRES.items():
+        term = _find(text, terms[:2])                      # only the genre's own name, not its everyday verbs
+        if term and value != params["genre"]:
+            conflict("genre", value, term, params["genre"])
+    size = int(params.get("size_m", 256))
+    big, small = _find(text, MODIFIERS["size_512"]), _find(text, MODIFIERS["size_256"])
+    if big and not small and size != 512:
+        conflict("size_m", "512", big, "%d m" % size)
+    elif small and not big and size != 256:
+        conflict("size_m", "256", small, "%d m" % size)
+    hostile = _find(text, MODIFIERS["hostile"])
+    if hostile and "combat" not in (params.get("loops") or []):
+        conflict("loops", "combat", hostile, "no combat")
+    added = {k: v for k, v in interpretation.get("params", {}).items() if k in ("vegetation_density", "elevation_m")}
+    return {"status": "ok", "provider": interpretation["provider"],
+            "interpreted": [i for i in interpretation.get("interpreted", []) if i["field"] in added],
+            "unsupported": interpretation.get("unsupported", []), "conflicts": conflicts, "choices": [],
+            "params": added, **({"fallback": interpretation["fallback"]} if "fallback" in interpretation else {})}
+
+
 # ---- blueprint construction ---------------------------------------------------------------------------
 
 _WOOD_ASSET = {"forest": "builtin.tree_pine", "island": "builtin.palm", "industrial": "builtin.log_pile"}
@@ -229,9 +265,19 @@ def _entity(eid: str, asset: str, kind: str, pos: list[float], item: str | None 
     return e
 
 
+# The one goal a game keeps when the builder leaves the quests loop out.
+_GOAL = {"survival": "craft_camp", "exploration": "reach_rescue", "scavenging": "reach_exit"}
+
+
 def build_blueprint(project_id: str, title: str, params: dict, description: str = "") -> dict:
-    """Build a complete, valid game spec for the given parameters (deterministic for identical input)."""
+    """Build a complete, valid game spec for the given parameters (deterministic for identical input).
+
+    `params["loops"]` is set only by the New game choices (a preset). It lists the game loops the builder picked:
+    gathering and crafting add their module, world content, a recipe and quest steps; combat adds the sentry;
+    without quests the game keeps a single goal. Without `loops` each genre gets its standard set, exactly as before.
+    """
     biome, genre = params["biome"], params["genre"]
+    loops = None if params.get("loops") is None else set(params["loops"])
     size = int(params.get("size_m", 256))
     seed = int(params.get("seed", 1)) % 2147483647
     world_cfg = {
@@ -248,7 +294,12 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
                _module("interaction", {"range_m": 3}), _module("inventory", {"capacity_kg": 30}),
                _module("objectives"), _module("rules")]
     items, recipes, entities, objectives, rules = [], [], [], [], []
-    hostile = bool(params.get("hostile"))
+    hostile = bool(params.get("hostile")) if loops is None else "combat" in loops
+    extra_gathering = loops is not None and "gathering" in loops and genre != "survival"   # survival always gathers
+    extra_crafting = loops is not None and "crafting" in loops and genre != "survival"
+
+    def before(objective_id: str, new: dict) -> None:
+        objectives.insert(next(i for i, o in enumerate(objectives) if o["id"] == objective_id), new)
 
     if genre == "survival":
         modules += [_module("gathering"), _module("crafting"), _module("attributes", {"max_health": 100})]
@@ -298,6 +349,19 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
             {"id": "signal_sent", "event": "objective.completed", "condition": {"type": "objective_is", "target_id": "reach_tower"},
              "action": {"type": "notify", "message": "Signal sent. Rescue is inbound at the marked point."}, "frequency": "once_per_session"},
         ]
+        if extra_gathering:
+            modules.append(_module("gathering"))
+            items.append(_item("wood", "Wood", 0.5, ["resource"]))
+            for n in range(3):
+                entities.append(_entity("wood_%02d" % (n + 1), _WOOD_ASSET[biome], "resource", placer.place(10 + n * 7, 24 + n * 9), "wood", 2))
+            before("reach_tower", {"id": "gather_wood", "type": "collect", "target_id": "wood", "quantity": 4, "label": "Gather wood for the signal mast"})
+        if extra_crafting:
+            modules.append(_module("crafting"))
+            items.append(_item("signal_array", "Signal array", 5.0, ["crafted"], 1))
+            inputs = [{"item_id": "signal_part", "quantity": 4}] + ([{"item_id": "wood", "quantity": 2}] if extra_gathering else [])
+            recipes.append({"id": "signal_array_recipe", "inputs": inputs, "output": {"item_id": "signal_array", "quantity": 1}})
+            before("reach_tower", {"id": "craft_array", "type": "craft", "target_id": "signal_array", "quantity": 1, "label": "Assemble the signal array"})
+            next(o for o in objectives if o["id"] == "reach_tower")["label"] = "Carry the array to the signal tower"
     else:  # scavenging
         modules += [_module("attributes", {"max_health": 100})]
         items = [_item("supplies", "Supplies", 1.0, ["resource"]), _item("access_card", "Access card", 0.1, ["key"], 1)]
@@ -316,6 +380,18 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
             {"id": "card_found", "event": "item.collected", "condition": {"type": "item_quantity_at_least", "target_id": "access_card", "quantity": 1},
              "action": {"type": "notify", "message": "Access card acquired. The exit gate is marked."}, "frequency": "once_per_session"},
         ]
+        if extra_gathering:
+            modules.append(_module("gathering"))
+            items.append(_item("scrap", "Scrap metal", 0.6, ["resource"]))
+            for n in range(3):
+                entities.append(_entity("scrap_%02d" % (n + 1), "builtin.resource", "resource", placer.place(10 + n * 7, 24 + n * 9), "scrap", 2))
+            before("find_card", {"id": "gather_scrap", "type": "collect", "target_id": "scrap", "quantity": 4, "label": "Salvage scrap metal"})
+        if extra_crafting:
+            modules.append(_module("crafting"))
+            items.append(_item("pry_bar", "Pry bar", 1.5, ["tool"], 1))
+            inputs = [{"item_id": "supplies", "quantity": 2}] + ([{"item_id": "scrap", "quantity": 2}] if extra_gathering else [])
+            recipes.append({"id": "pry_bar_recipe", "inputs": inputs, "output": {"item_id": "pry_bar", "quantity": 1}})
+            before("find_card", {"id": "craft_pry_bar", "type": "craft", "target_id": "pry_bar", "quantity": 1, "label": "Craft a pry bar for the locker"})
     if hostile:
         if not any(m["id"] == "attributes" for m in modules):
             modules.append(_module("attributes", {"max_health": 100}))
@@ -329,6 +405,13 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
                 placer.taken.append((gx + dx, gz + dz))
                 break
         entities.append(_entity("sentry_01", "builtin.sentry", "npc", spot or placer.place(far * 0.4, far * 0.6, 6)))
+        if loops is not None:
+            objectives.insert(len(objectives) - 1, {"id": "defeat_sentry", "type": "defeat", "target_id": "sentry_01", "quantity": 1,
+                                                    "label": "Disable the sentry drone"})
+    if loops is not None and "quests" not in loops:
+        # No quest list: the game keeps its one goal. Rules that announce other steps go with them.
+        objectives = [o for o in objectives if o["id"] == _GOAL[genre]]
+        rules = [r for r in rules if r["condition"]["type"] != "objective_is" or r["condition"].get("target_id") == _GOAL[genre]]
     spec = {
         "schema_version": SCHEMA_VERSION, "id": project_id, "revision": 1, "runtime_version": RUNTIME_VERSION,
         "title": title[:100], "genre": genre, "description": description[:2000],

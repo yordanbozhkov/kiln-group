@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "preset_id": "deep-woods-hunt",
+  "preset_version": "1.1.0",
+  "origin": "kiln_gallery",
+  "title": "Deep woods",
+  "pitch": "Gather and craft in a larger forest, then deal with the sentry at the clearing.",
+  "cover": "covers/deep-woods-hunt.png",
+  "showcase_id": null,
+  "camera": "first_person",
+  "genre": "survival",
+  "loops": [
+    "gathering",
+    "crafting",
+    "combat",
+    "quests"
+  ],
+  "art_style": "low_poly",
+  "mood": {
+    "time_of_day": "day",
+    "weather": "clear"
+  },
+  "world": {
+    "biome": "forest",
+    "size": "medium",
+    "structure": "open"
+  },
+  "players": {
+    "mode": "single"
+  },
+  "platforms": [
+    "windows"
+  ],
+  "engine": "godot",
+  "tags": [
+    "launch"
+  ]
+}
