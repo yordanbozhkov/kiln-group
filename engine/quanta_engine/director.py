@@ -50,13 +50,13 @@ UNSUPPORTED = [
     (["magic", "spell", "spells", "wizard"], "Magic systems aren't supported yet."),
     (["zombie", "zombies", "monster", "monsters", "animals", "wildlife", "dragon"], "Only one hostile type (sentry drone, experimental) is available."),
     (["night", "midnight", "dark"], "Night lighting isn't supported yet. Day, overcast and dusk are available."),
-    (["rain", "snow", "storm", "weather"], "Weather isn't supported yet."),
-    (["voxel", "destructible", "destruction", "mining", "dig", "terraform"], "Destructible or voxel terrain isn't supported yet."),
-    (["economy", "trading", "shop", "money", "currency"], "Economy and trading aren't supported yet."),
+    (["rain", "rainy", "snow", "snowy", "snowstorm", "storm", "stormy", "thunderstorm", "blizzard", "weather"], "Weather isn't supported yet."),
+    (["voxel", "destructible", "destruction", "mining", "mine", "dig", "terraform"], "Destructible or voxel terrain isn't supported yet."),
+    (["economy", "trading", "trade", "trader", "shop", "shops", "money", "currency", "merchant"], "Economy and trading aren't supported yet."),
     (["third person", "third-person"], "Third-person view isn't supported yet. Games are first-person."),
     (["rpg", "leveling", "skills", "skill tree", "xp"], "RPG progression isn't supported yet."),
     (["desert", "arctic", "city", "space", "underwater", "cave", "dungeon", "swamp", "jungle"], "That biome isn't supported yet. Choose forest, island or industrial."),
-    (["swim", "swimming", "fly", "flying", "climb", "climbing"], "Swimming, flying and climbing aren't supported yet."),
+    (["swim", "swimming", "fly", "flying", "climb", "climbing", "glide", "gliding"], "Swimming, flying and climbing aren't supported yet."),
 ]
 MODULE_DEFAULTS = {"movement": {"walk_speed": 4.5, "sprint_speed": 7.5, "jump_height": 1.1}, "interaction": {"range_m": 3},
                    "attributes": {"max_health": 100}, "inventory": {"capacity_kg": 30}, "combat": {"damage": 12}}
@@ -78,6 +78,11 @@ TEMPLATES = [
 
 def _words(text: str) -> str:
     return " " + re.sub(r"[^a-z0-9\- ]+", " ", text.lower()) + " "
+
+
+def _edit_words(text: str) -> str:
+    """Like _words, but keeps decimal points inside numbers ("1.5") so edit values are read exactly."""
+    return " " + re.sub(r"[^a-z0-9\-. ]+|\.(?!\d)|(?<!\d)\.", " ", text.lower()) + " "
 
 
 def _find(haystack: str, terms: list[str]) -> str | None:
@@ -360,7 +365,7 @@ def default_title(params: dict) -> str:
 
 # ---- project edit proposals (Kiln Director command tools) ----------------------------------------------
 
-_NUM = r"(-?\d+(?:\.\d+)?)"
+_NUM = r"(-?\d+(?:\.\d+)?)(?![\w.])"           # a whole number token: "1e9" or "1.2.3" is not read as 1
 SUPPORTED_EDITS = [
     "set walk speed to 5", "set sprint speed to 9", "set jump height to 1.5", "set inventory capacity to 40",
     "set health to 150", "set interaction range to 4", "set damage to 20", "make it dusk / day / overcast",
@@ -377,7 +382,7 @@ def _module_cfg(spec: dict, mid: str) -> dict | None:
 def propose_edit(spec: dict, text: str) -> dict:
     """Translate one supported instruction into typed authoring commands. Never applies anything."""
     raw = text.strip()[:500]
-    t = _words(raw)
+    t = _edit_words(raw)
     commands: list[dict] = []
     changes: list[dict] = []
 
