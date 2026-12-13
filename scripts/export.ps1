@@ -24,6 +24,8 @@ function Invoke-Export([string]$Preset, [string]$Target) {
     Remove-Item $Target -Force -ErrorAction SilentlyContinue
     $log = Join-Path $DataDir ("tmp\export-" + ($Preset -replace '\s', '-') + '.log')
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
+    # Keep the previous five runs of each export log.
+    Move-QuantaLog $log 5; Move-QuantaLog "$log.err" 5
     $proc = Start-Process -FilePath $GodotConsoleExe -NoNewWindow -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
         -ArgumentList @('--headless', '--path', "`"$RuntimeProjectDir`"", '--export-release', "`"$Preset`"", "`"$Target`"")
     $ok = ($proc.ExitCode -eq 0) -and (Test-Path $Target)
@@ -52,6 +54,7 @@ if ($windows.exported -and $package) {
         $pkgPath = $package.FullName -replace '\\', '/'
         $scratch = Join-Path $DataDir "tmp\export-scratch-$mode"
         New-Item -ItemType Directory -Force $scratch | Out-Null
+        Move-QuantaLog (Join-Path $DataDir "tmp\export-$mode.log") 5
         $started = Get-Date
         $proc = Start-Process -FilePath $exported -NoNewWindow -Wait -PassThru -WorkingDirectory $winDir `
             -RedirectStandardOutput (Join-Path $DataDir "tmp\export-$mode.log") `
@@ -66,8 +69,10 @@ if ($windows.exported -and $package) {
     Write-Host 'No installed release found under .quanta\releases; run scripts\setup.ps1 first. Launch test not run.'
 }
 
+$git = Get-QuantaGitState
 $report = [pscustomobject]@{
     recorded_at = (Get-Date).ToUniversalTime().ToString('o'); godot = (& $GodotConsoleExe --version)
+    git_commit = $git.commit; git_dirty = $git.dirty
     templates = $templates.Replace($RepoRoot + '\', '')
     windows = $windows; windows_launch_tests = $launch
     linux_server = $linux; linux_launch_test = 'not run: a Linux executable cannot be started on this Windows machine'
