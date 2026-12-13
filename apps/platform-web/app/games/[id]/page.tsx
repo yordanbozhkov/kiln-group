@@ -76,9 +76,12 @@ export default function GamePage() {
             <LaunchStatus state={launch} />
             <div className="row-tight">
               <Button icon="library" loading={busy === "library"} onClick={toggleLibrary}>{release.in_library ? "Remove from library" : "Save to library"}</Button>
-              {release.remix_allowed ? <Button icon="copy" loading={busy === "remix"} onClick={remix}>Remix</Button> : null}
+              {release.remix_allowed && release.new_game?.preset ? <LinkButton href={`/new/review?remix=${release.id}`} icon="refresh">Remix</LinkButton> : null}
+              {release.remix_allowed ? <Button icon="copy" loading={busy === "remix"} onClick={remix}>{release.new_game?.preset ? "Copy blueprint" : "Remix"}</Button> : null}
             </div>
-            <p className="small muted">Remix copies this release&apos;s specification into a new project of yours. All built-in assets allow remixing.</p>
+            <p className="small muted">{release.new_game?.preset
+              ? "Remix opens New game with the choices this game was made from, so you can change them and build your own. Copy blueprint makes an exact copy as a new project."
+              : "Remix copies this release's specification into a new project of yours."} All built-in assets allow remixing.</p>
           </div>
           <div className="panel stack">
             <h3>Version and requirements</h3>

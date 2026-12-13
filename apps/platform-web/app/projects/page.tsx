@@ -52,13 +52,13 @@ export default function ProjectsPage() {
     <div>
       <div className="page-head">
         <div><h1>Projects</h1><p>Every project is a versioned game specification. Changes create new revisions; nothing is overwritten.</p></div>
-        <LinkButton href="/create" variant="primary" icon="create">New project</LinkButton>
+        <LinkButton href="/new" variant="primary" icon="create" shortcut="N">New game</LinkButton>
       </div>
       {loaded.data === null && loaded.loading ? <Loading label="Loading projects" lines={4} /> : null}
       {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
       {loaded.data && total === 0 ? (
-        <Empty title="Your first world starts here" action={<LinkButton href="/create" variant="primary" size="lg" icon="spark">Create a game</LinkButton>}>
-          Describe a game such as “a forest survival game at dusk”, or start from one of three templates.
+        <Empty title="Your first world starts here" action={<LinkButton href="/new" variant="primary" size="lg" icon="create" shortcut="N">New game</LinkButton>}>
+          Start from a gallery preset, or choose the camera, genre, look and world yourself.
         </Empty>
       ) : null}
       {loaded.data && total > 0 ? (

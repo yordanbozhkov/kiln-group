@@ -1,7 +1,9 @@
 "use client";
 
 import { formatDuration, STAGE_ACTIVITY, STAGE_LABELS } from "@/lib/format";
-import { Firing } from "./kiln";
+import type { ReactNode } from "react";
+import { FiringLoader } from "./kiln";
+import type { FiringSize } from "./kiln";
 import type { Job } from "@/lib/types";
 import { Badge, Diagnostics, Icon, Notice } from "./ui";
 
@@ -15,12 +17,12 @@ export function JobStateBadge({ state }: { state: Job["state"] }) {
 }
 
 /** Real stage progress: every row is a stage the worker recorded, with its own timestamps and detail. */
-export function JobProgress({ job, stageNames }: { job: Job; stageNames: string[] }) {
+export function JobProgress({ job, stageNames, size = "medium", tip }: { job: Job; stageNames: string[]; size?: FiringSize; tip?: ReactNode }) {
   const done = new Map(job.stages.map((s) => [s.name, s]));
   const live = job.state === "queued" || job.state === "running" || job.state === "cancel_requested";
   const finished = job.stages.filter((s) => s.state === "succeeded" || s.state === "skipped").length;
   const runningStage = job.stages.find((s) => s.state === "running")?.name ?? job.stage ?? null;
-  const fireStage = job.state === "succeeded" ? "ready" : job.state === "failed" || job.state === "cancelled" ? "failed" : job.state === "queued" ? "describe" : "firing";
+  const fireStage = job.state === "succeeded" ? "ready" : job.state === "failed" ? "failed" : job.state === "cancelled" ? "cancelled" : job.state === "queued" ? "describe" : "firing";
   const title = job.state === "succeeded" ? (job.stages.some((s) => s.name === "runtime_validation" && s.state === "succeeded") ? "Fired and ready to play." : "Compiled. Not checked in the runtime.")
     : job.state === "failed" ? "Firing stopped" : job.state === "cancelled" ? "Cancelled" : job.state === "cancel_requested" ? "Cancelling after the current stage"
     : job.state === "queued" ? "Waiting for the kiln" : "Firing your world.";
@@ -28,7 +30,7 @@ export function JobProgress({ job, stageNames }: { job: Job; stageNames: string[
     : job.state === "failed" ? `Stopped at ${STAGE_LABELS[job.stage ?? ""] ?? "a stage"}. The details are below.` : undefined;
   return (
     <div className="stack">
-      <Firing stage={fireStage} title={title} detail={detail} progress={live ? finished / Math.max(1, stageNames.length) : undefined} />
+      <FiringLoader size={size} tip={live ? tip : undefined} stage={fireStage} title={title} detail={detail} progress={live ? finished / Math.max(1, stageNames.length) : undefined} />
       <div className="spread">
         <div className="row-tight"><JobStateBadge state={job.state} />{job.attempt > 1 ? <Badge>Attempt {job.attempt}</Badge> : null}</div>
         <span className="small muted mono">{job.id}</span>

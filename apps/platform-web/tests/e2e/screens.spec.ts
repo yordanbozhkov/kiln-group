@@ -14,7 +14,12 @@ async function targets(page: import("@playwright/test").Page): Promise<Target[]>
   const base = `/projects/${project.id}`;
   return [
     { name: "01-home", path: "/", ready: "Build the game you've always wanted to play." },
-    { name: "02-create", path: "/create", ready: "New project" },
+    { name: "02-new-game-start", path: "/new", ready: "Start from a preset, or build your own" },
+    { name: "02b-new-game-camera", path: "/new/camera", ready: "How will players see the world?" },
+    { name: "02c-new-game-genre", path: "/new/genre", ready: "What kind of game is it?" },
+    { name: "02d-new-game-look", path: "/new/look", ready: "How should it look and feel?" },
+    { name: "02e-new-game-world", path: "/new/world", ready: "Where does it take place?" },
+    { name: "02f-new-game-review", path: "/new/review", ready: "Ready to fire?" },
     { name: "03-projects", path: "/projects", ready: "Projects" },
     { name: "04-studios", path: "/studios", ready: "Studios" },
     { name: "05-discover", path: "/discover", ready: "Discover" },
@@ -57,7 +62,7 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
   }
   await test.step("overlays", async () => {
     const list = await targets(page);
-    await page.goto(list[7].path);
+    await page.goto((list.find((t) => t.name === "08-project-overview") as Target).path);
     await page.getByRole("button", { name: "Kiln Director" }).click();
     const drawer = page.getByRole("dialog", { name: "Kiln Director" });
     await drawer.getByLabel("What should change?").fill("set walk speed to 6");

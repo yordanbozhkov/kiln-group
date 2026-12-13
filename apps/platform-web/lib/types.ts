@@ -39,16 +39,23 @@ export interface Interpretation {
   params: Record<string, unknown>;
 }
 export interface ProjectOrigin {
-  kind: string; prompt?: string; template_id?: string; provider?: string; source_project?: string; source_release?: string;
+  kind: string; prompt?: string | null; template_id?: string; provider?: string; source_project?: string; source_release?: string;
   interpreted?: Interpretation["interpreted"]; unsupported?: Interpretation["unsupported"];
+  conflicts?: import("./newgame").Conflict[]; wishes?: { dimension: string; value: string; label: string }[];
+}
+export interface NewGameInfo {
+  origin: string; preset: import("./newgame").Preset | null; registry_version: string | null;
+  wishes: { dimension: string; value: string; label: string }[]; check: import("./newgame").PresetCheck | null;
+  drift: { dimension: string; label: string; change: string; chosen?: { label: string }; now?: { label: string; status: string; note: string | null } }[];
 }
 export interface ProjectSummary {
   id: string; name: string; current_revision: number; created_at: string; updated_at: string; origin: ProjectOrigin;
-  title: string; genre: string; biome: string;
+  title: string; genre: string; biome: string; lighting?: string; size_m?: number;
+  new_game?: { origin: string; preset_id: string | null; title: string | null; cover: string | null };
 }
-export interface Project extends Omit<ProjectSummary, "title" | "genre" | "biome"> {
+export interface Project extends Omit<ProjectSummary, "title" | "genre" | "biome" | "new_game"> {
   spec: GameSpec; revision_created_at: string; history: HistoryState; current_build: Release | null; builds: number;
-  interpretation?: Interpretation | null;
+  interpretation?: Interpretation | null; new_game?: NewGameInfo;
 }
 export interface Revision { revision: number; created_at: string; summary: string; kind: string; spec_hash?: string }
 
@@ -64,6 +71,8 @@ export interface Release {
   listed_at: string | null; capture: boolean; runtime_validated: boolean; summary: ReleaseSummary; compatible: boolean;
   in_library: boolean; last_played: string | null; installed?: boolean; controls?: string[]; files?: number;
   remix_allowed?: boolean; added_at?: string;
+  /** The New game choices this game was made from, when it has any (Remix starts New game from them). */
+  new_game?: { origin: string; preset: import("./newgame").Preset | null };
 }
 export interface JobStage { name: string; state: "running" | "succeeded" | "failed" | "skipped"; started_at: string; ended_at: string | null; detail: string; duration_ms?: number }
 export interface Job {

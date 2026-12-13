@@ -20,7 +20,7 @@ export default function StudiosPage() {
       {loaded.data === null && loaded.loading ? <Loading label="Loading projects" /> : null}
       {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
       {loaded.data && projects.length === 0 ? (
-        <Empty title="Create a project first" action={<LinkButton href="/create" variant="primary">Create a game</LinkButton>}>Studios open inside a project.</Empty>
+        <Empty title="Create a project first" action={<LinkButton href="/new" variant="primary" icon="create" shortcut="N">New game</LinkButton>}>Studios open inside a project.</Empty>
       ) : null}
       {projects.length > 0 ? (
         <div className="stack-lg">

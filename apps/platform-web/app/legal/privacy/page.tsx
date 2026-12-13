@@ -9,14 +9,15 @@ export default function PrivacyPage() {
       <p className="small muted">Draft, 13 December 2026. Applies to the local pre-alpha of Kiln.</p>
 
       <h2>The short version</h2>
-      <p>Kiln runs entirely on your computer. It has no accounts, no analytics, no advertising and no telemetry. Nothing you create is sent anywhere unless you turn on an optional hosted AI provider yourself.</p>
+      <p>Kiln runs entirely on your computer. It has no accounts, no advertising and no telemetry, and no usage data is sent to anyone. Nothing you create is sent anywhere unless you turn on an optional hosted AI provider yourself.</p>
 
       <h2>What is stored, and where</h2>
       <ul>
         <li><strong>Projects and revisions:</strong> every version of every game specification you create, including the descriptions you type, in a local SQLite database in the <code>.quanta</code> folder of the installation.</li>
         <li><strong>Builds and releases:</strong> compiled game packages, runtime screenshots and the logs of each build job, in the same folder.</li>
         <li><strong>Saves:</strong> your progress in each game, in the runtime&apos;s user data folder on this computer.</li>
-        <li><strong>Browser storage:</strong> the web app keeps a few preferences in your browser&apos;s local storage: an unsent description draft, the reduced-motion setting and the last project you opened. No cookies are set.</li>
+        <li><strong>Browser storage:</strong> the web app keeps a few preferences in your browser&apos;s local storage: the reduced-motion setting, the last project you opened and a copy of the game options list for when the local service is offline. While you fill in New game, your choices and any description you typed are kept in the tab&apos;s session storage and removed when you start the game, start over or close the tab. No cookies are set.</li>
+        <li><strong>New game notes and builder progress:</strong> the local database records which presets and options were chosen in New game, which options marked Coming were asked for, how long it took to start a game, and each world fired and Kiln Check result. These notes hold no description text. They stay in the local database, are shown on the Usage page, and the New game notes can be cleared there.</li>
         <li><strong>Session token:</strong> each start creates a random token in memory so only the Kiln web app can reach the local API. It is never written to disk or shown to the browser.</li>
       </ul>
 

@@ -411,3 +411,60 @@ def test_a_description_finds_its_starting_preset(api):
     assert vague["matched"] == "blank" and vague["preset"] == presets.blank_preset()
     assert any("hostile" in u["message"] for u in vague["interpretation"]["unsupported"])
     assert api.post("/presets/match", {"prompt": ""}).status_code == 400
+
+
+def test_usage_events_from_a_client_are_allowlisted_and_stay_local(api):
+    assert api.post("/events", {"kind": "newgame.opened"}, idem=False).status_code == 202
+    assert api.post("/events", {"kind": "newgame.step_changed", "subject": "camera"}, idem=False).status_code == 202
+    assert api.post("/events", {"kind": "newgame.fired", "subject": "forest-camp-survival", "data": {"seconds": 41.5, "steps": 2}}, idem=False).status_code == 202
+    assert api.post("/events", {"kind": "newgame.fired", "data": {"seconds": 20}}, idem=False).status_code == 202
+    # Only New game usage kinds; never progress kinds, free text or nested data.
+    for bad in ({"kind": "world.fired"}, {"kind": "newgame.created"}, {"kind": "newgame.opened", "subject": "Has spaces and <tags>"},
+                {"kind": "newgame.opened", "data": {"nested": {"a": 1}}}, {"kind": "newgame.opened", "data": {"text": "x" * 65}},
+                {"kind": "newgame.opened", "extra": 1}):
+        assert api.post("/events", bad, idem=False).status_code == 400, bad
+    api.post("/projects", {"preset": presets.blank_preset(), "wishes": [{"dimension": "biome", "value": "desert"}]})
+    summary = api.get("/events/summary").json()
+    assert summary["counts"]["newgame.opened"] == 1 and summary["counts"]["newgame.created"] == 1
+    assert summary["steps"] == [{"subject": "camera", "count": 1}]
+    assert summary["wishes"] == [{"subject": "biome.desert", "count": 1}]
+    assert summary["fired"] == {"count": 2, "median_seconds": 30.75}
+    assert "Nothing is sent anywhere" in summary["stored"]
+    assert Api(api.client, OTHER_TOKEN).get("/events/summary").json()["events"] == 0     # another owner sees none of it
+    assert api.delete("/events").json()["cleared"] == summary["events"]
+    assert api.get("/events/summary").json()["events"] == 0
+
+
+def test_a_fired_world_is_recorded_for_builder_progress(api):
+    project = api.post("/projects", {"preset": presets.gallery_preset("forest-camp-survival")}).json()
+    from test_api import wait_job
+    done = wait_job(api, api.post(f"/projects/{project['id']}/jobs", {"expected_revision": 1}).json()["id"])
+    assert done["state"] == "succeeded"
+    fired = [e for e in api.client.app.state.store.events("local-dev") if e["kind"] == "world.fired"]
+    assert len(fired) == 1 and fired[0]["project_id"] == project["id"] and fired[0]["subject"] == done["release_id"]
+    assert fired[0]["data"] == {"revision": 1, "biome": "forest", "genre": "survival", "checked": False}
+    # Clearing the usage log leaves progress events alone.
+    api.delete("/events")
+    assert [e["kind"] for e in api.client.app.state.store.events("local-dev")] == ["world.fired"]
+    # Kiln Check did not run in this fixture (no runtime), so no check event may exist.
+    assert api.get("/events/summary").json()["checks"] == {"passed": 0, "failed": 0}
+
+
+def test_a_release_names_the_preset_it_can_be_remixed_from(api):
+    project = api.post("/projects", {"preset": presets.gallery_preset("island-rescue")}).json()
+    from test_api import wait_job
+    done = wait_job(api, api.post(f"/projects/{project['id']}/jobs", {"expected_revision": 1}).json()["id"])
+    release = api.get("/releases/" + done["release_id"]).json()
+    assert release["new_game"]["origin"] == "kiln_gallery" and release["new_game"]["preset"]["preset_id"] == "island-rescue"
+    # A showcase project has no stored choices; a gallery preset that names it (showcase_id) stands in.
+    store = api.client.app.state.store
+    spec = json.loads((ROOT / "content" / "showcases" / "afterlight.json").read_text(encoding="utf-8"))
+    store.create_project("local-dev", spec["id"], spec["title"], spec, {"kind": "showcase", "source": "content/showcases/afterlight.json"})
+    done = wait_job(api, api.post(f"/projects/{spec['id']}/jobs", {"expected_revision": 1}).json()["id"])
+    assert done["state"] == "succeeded", done
+    shown = api.get("/releases/" + done["release_id"]).json()["new_game"]
+    assert shown["origin"] == "kiln_gallery" and shown["preset"]["preset_id"] == "forest-camp-survival"
+    # A template project has no choices and nothing stands in for it.
+    plain = api.post("/projects", {"template_id": "island-exploration"}).json()
+    done = wait_job(api, api.post(f"/projects/{plain['id']}/jobs", {"expected_revision": 1}).json()["id"])
+    assert api.get("/releases/" + done["release_id"]).json()["new_game"] == {"origin": "blank", "preset": None}

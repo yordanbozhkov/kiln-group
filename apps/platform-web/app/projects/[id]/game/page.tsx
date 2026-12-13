@@ -10,6 +10,7 @@ import { JobProgress } from "@/components/JobProgress";
 import { LaunchStatus, useLaunch } from "@/components/launch";
 import { useProject } from "@/components/project";
 import { Badge, Button, Diagnostics, Field, Icon, LinkButton, Loading, Notice, Quest, useLoad, useShortcut, useToast } from "@/components/ui";
+import { NewGameOrigin } from "@/components/newgame";
 
 const STEPS = ["Imagine", "Define", "Configure", "Fire", "Play"] as const;
 type Step = (typeof STEPS)[number];
@@ -140,6 +141,11 @@ export default function GameStudioPage() {
               {(project.origin.unsupported ?? []).map((u) => <Notice key={u.term} kind="warning" title={`“${u.term}” was left out`}>{u.message}</Notice>)}
               <p className="small muted">Interpretation is keyword matching by the deterministic development provider. It is not an AI model, and the description is not re-read after the project is created: edit the blueprint directly instead.</p>
             </>
+          ) : project.origin.kind === "preset" && project.new_game?.preset ? (
+            <>
+              <NewGameOrigin info={project.new_game} prompt={project.origin.prompt} unsupported={project.origin.unsupported} conflicts={project.origin.conflicts} />
+              <p className="small muted">These were the starting choices. Everything in the blueprint can be changed in the next steps; a description is read once, by keyword matching, not by an AI model.</p>
+            </>
           ) : (
             <p className="secondary">This project started from {project.origin.kind === "template" ? `the ${titleCase(project.origin.template_id ?? "")} template` : `a ${project.origin.kind}`}, so there is no description to interpret. Everything in the blueprint is editable in the next steps.</p>
           )}
@@ -231,7 +237,8 @@ export default function GameStudioPage() {
               <Notice kind="warning" title="The native runtime isn't installed">The package will be compiled, but Kiln Check and the screenshot will be skipped and the result is marked as not runtime-checked.</Notice>
             ) : null}
             {jobError ? <Notice kind="error" title="The build didn't start">{jobError}</Notice> : null}
-            {job && (jobLive || jobForCurrent) ? <JobProgress job={job} stageNames={caps.data?.job_stages ?? job.stages.map((s) => s.name)} /> : null}
+            {job && (jobLive || jobForCurrent) ? <JobProgress job={job} stageNames={caps.data?.job_stages ?? job.stages.map((s) => s.name)} size={jobLive ? "large" : "medium"}
+                tip={spec.objectives[0] ? <>First objective when it&apos;s ready: {spec.objectives[0].label}.</> : undefined} /> : null}
             {jobLive && job && job.base_revision !== project.current_revision ? (
               <Notice kind="warning">This job is building revision {job.base_revision}. The project is now at revision {project.current_revision}; fire it again afterwards to build the latest.</Notice>
             ) : null}

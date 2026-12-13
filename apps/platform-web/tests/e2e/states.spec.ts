@@ -39,29 +39,13 @@ test.describe("empty, error and recovery states", () => {
     await expect(page.locator("article.card").first()).toBeVisible();
   });
 
-  test("an unsupported-only description asks for an explicit choice instead of guessing", async ({ page }) => {
+  test("the old Create address goes to New game", async ({ page }) => {
     await page.goto("/create");
-    await page.getByLabel("Describe your game").fill("a multiplayer racing game with cars");
-    await page.getByRole("button", { name: "Interpret description" }).click();
-    await expect(page.getByText(/isn't supported yet/).first()).toBeVisible();
-    await expect(page.getByRole("group", { name: /Choose a/ }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create blueprint" })).toHaveCount(0);   // nothing can be created until a choice is made
-    await page.getByLabel("Describe your game").fill("");
+    await page.waitForURL(/\/new$/);
+    await expect(page.getByRole("heading", { name: "New game", level: 1 })).toBeVisible();
   });
 
-  test("losing the local API shows a retry that recovers without losing typed text", async ({ page }) => {
-    await page.goto("/create");
-    await page.getByLabel("Describe your game").fill("an island exploration game");
-    await page.route("**/api/q/**", (route) => route.abort("connectionrefused"));
-    await page.getByRole("button", { name: "Interpret description" }).click();
-    await expect(page.getByText("That didn't work")).toBeVisible();
-    await expect(page.getByText(/Kiln is not reachable/)).toBeVisible();
-    await expect(page.getByLabel("Describe your game")).toHaveValue("an island exploration game");
-    await page.unroute("**/api/q/**");
-    await page.getByRole("button", { name: "Retry" }).click();
-    await expect(page.getByText("matched “island”")).toBeVisible();
-    await page.getByLabel("Describe your game").fill("");
-
+  test("losing the local API shows a retry that recovers", async ({ page }) => {
     await page.route("**/api/q/projects", (route) => route.abort("connectionrefused"));
     await page.goto("/projects");
     await expect(page.getByText("This could not be loaded")).toBeVisible();
@@ -150,7 +134,7 @@ test.describe("local security boundary", () => {
       const type = response.headers()["content-type"] ?? "";
       if (/javascript|html|json|text/.test(type)) bodies.push(await response.text().catch(() => ""));
     });
-    for (const path of ["/", "/create", "/projects", "/projects/afterlight/game", "/settings"]) {
+    for (const path of ["/", "/new", "/new/review", "/projects", "/projects/afterlight/game", "/settings"]) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
     }

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { watchConsole } from "./helpers";
 
-// The core journey against the real stack: prompt -> blueprint -> fire (real compiler and Godot Kiln Check)
+// The core journey against the real stack: prompt -> New game Review -> fire (real compiler and Godot Kiln Check)
 // -> play in the native runtime -> publish -> discover -> edit -> undo/redo -> world change -> regenerate.
 test.describe.configure({ mode: "serial" });
 
@@ -18,29 +18,42 @@ function steps(page: Page) {
 test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) => {
   const problems = watchConsole(page);
 
-  await test.step("describe a game and see how it was understood", async () => {
-    await page.goto("/create");
-    await expect(page.getByRole("heading", { name: "New project" })).toBeVisible();
-    await page.getByLabel("Describe your game").fill(PROMPT);
-    await page.reload();                                                   // the draft survives a reload
-    await expect(page.getByLabel("Describe your game")).toHaveValue(PROMPT);
-    await page.getByRole("button", { name: "Interpret description" }).click();
-    await expect(page.getByText("matched “forest”")).toBeVisible();
-    await expect(page.getByText("matched “dusk”")).toBeVisible();
+  await test.step("describe a game on the home page and land on Review with a matching preset", async () => {
+    await page.goto("/");
+    await page.getByLabel("What should we fire up?").fill(PROMPT);
+    await page.getByRole("button", { name: "Fire it", exact: true }).click();
+    await page.waitForURL(/\/new\/review$/);                              // the text travels in session storage, never in the address
+    await expect(page.getByRole("heading", { name: "Ready to fire?" })).toBeVisible();
+    await expect(page.getByLabel("What should we fire up?")).toHaveValue(PROMPT);
+    await expect(page.getByLabel("Title")).toHaveValue("Forest camp");     // the gallery preset with the same genre and biome
+    await expect(page.getByText("Everything here is ready to build.")).toBeVisible();
     await expect(page.getByText("“boats” isn't ready for the kiln yet")).toBeVisible();   // unsupported terms are named, not dropped silently
-    await expect(page.getByText("not AI").first()).toBeVisible();
+    await page.reload();                                                   // choices and text survive a reload
+    await expect(page.getByLabel("What should we fire up?")).toHaveValue(PROMPT);
+    await expect(page.getByLabel("Title")).toHaveValue("Forest camp");
   });
 
-  await test.step("create the blueprint", async () => {
-    await page.getByRole("button", { name: "Create blueprint" }).click();
+  await test.step("Fire it creates the project and goes straight to the build", async () => {
+    await page.getByTestId("fire-it").click();
     await page.waitForURL(/\/projects\/p-[0-9a-f]+\/game$/);
     projectPath = new URL(page.url()).pathname.replace(/\/game$/, "");
+    await expect(page.getByText("Blueprint validation")).toBeVisible();     // real job stages, straight away
+    await expect(page.getByRole("heading", { name: "Fired and ready to play." })).toBeVisible({ timeout: 240_000 });
     await revision(page, 1);
-    await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Description")).toHaveValue(PROMPT);
+    await expect(page.getByText("Kiln Check passed").first()).toBeVisible();
+    expect(await page.evaluate(() => window.sessionStorage.getItem("kiln.newgame"))).toBeNull();   // the choices are cleared once the game exists
+  });
+
+  await test.step("the project remembers the choices it started from", async () => {
+    await steps(page).getByRole("button", { name: /Imagine/ }).click();
+    const origin = page.getByTestId("newgame-origin");
+    await expect(origin.getByText("Forest camp")).toBeVisible();
+    await expect(origin.getByText(PROMPT)).toBeVisible();
+    await expect(origin.getByText("“boats” was left out")).toBeVisible();
   });
 
   await test.step("edit the blueprint with validation", async () => {
+    await steps(page).getByRole("button", { name: /Define/ }).click();
     const title = page.getByLabel("Game title");
     await title.fill("");
     await expect(page.getByText("A title is required")).toBeVisible();
@@ -49,6 +62,7 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await page.getByRole("button", { name: "Save changes" }).click();
     await revision(page, 2);
     await expect(page.getByText("Saved in revision 2")).toBeVisible();
+    await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
     await steps(page).getByRole("button", { name: /Configure/ }).click();
     await expect(page.getByText("No blocking problems")).toBeVisible();
   });
@@ -82,7 +96,7 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await expect(page.getByText("Listed in Discover", { exact: true })).toBeVisible();
     await page.goto("/discover");
     await page.getByLabel("Search games").fill("E2E Forest");
-    const card = page.getByRole("link", { name: "E2E Forest" }).first();
+    const card = page.getByRole("link", { name: "E2E Forest", exact: true }).first();
     await expect(card).toBeVisible();
     await card.click();
     await page.waitForURL(/\/games\/r-[0-9a-f]+$/);
@@ -91,7 +105,7 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await page.getByRole("button", { name: "Save to library" }).click();
     await expect(page.getByRole("button", { name: "Remove from library" })).toBeVisible();
     await page.goto("/library");
-    await expect(page.getByRole("link", { name: "E2E Forest" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "E2E Forest", exact: true })).toBeVisible();
     await expect(page.getByText("Installed", { exact: true }).first()).toBeVisible();
   });
 
@@ -149,7 +163,7 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await page.getByRole("button", { name: "Fire it", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Fired and ready to play." })).toBeVisible({ timeout: 240_000 });
     await page.getByRole("link", { name: "Publish", exact: true }).click();
-    await expect(page.getByRole("row")).toHaveCount(3);                      // header + two immutable builds
+    await expect(page.getByRole("row")).toHaveCount(4);                      // header + three immutable builds
     await page.getByRole("button", { name: "Publish locally" }).click();
     const dialog = page.getByRole("dialog", { name: /Publish revision 6 locally/ });
     await expect(dialog.getByText(/replaces the revision of this game that is listed now/)).toBeVisible();
@@ -157,8 +171,8 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await expect(page.getByText("Listed in Discover", { exact: true })).toBeVisible();
     await page.goto("/discover");
     await page.getByLabel("Search games").fill("E2E Forest");
-    await expect(page.getByRole("link", { name: "E2E Forest" })).toHaveCount(1);
-    await page.getByRole("link", { name: "E2E Forest" }).click();
+    await expect(page.getByRole("link", { name: "E2E Forest", exact: true })).toHaveCount(1);
+    await page.getByRole("link", { name: "E2E Forest", exact: true }).click();
     await expect(page.getByText("Forest, 256 m, overcast")).toBeVisible();   // the listed release is the revised game
   });
 
@@ -191,11 +205,11 @@ test("a change made elsewhere is detected instead of overwritten", async ({ page
 
 test("a build can be cancelled, and then offers a retry", async ({ page }) => {
   // Cancel a running job: the pipeline reports the cancellation and creates no release.
-  await page.goto("/create");
-  await page.getByRole("button", { name: "Use this template" }).nth(1).click();
+  await page.goto("/new");
+  await page.getByRole("button", { name: /^Coastal beacon/ }).click();     // a gallery preset goes straight to Review
+  await page.waitForURL(/\/new\/review$/);
+  await page.getByTestId("fire-it").click();
   await page.waitForURL(/\/projects\/p-[0-9a-f]+\/game$/);
-  await steps(page).getByRole("button", { name: /Fire/ }).click();
-  await page.getByRole("button", { name: "Fire it", exact: true }).click();
   await page.getByRole("button", { name: "Cancel build" }).click();
   const cancelled = page.getByText("Build cancelled");
   const finished = page.getByRole("heading", { name: "Fired and ready to play." });

@@ -10,6 +10,7 @@ import copy
 import hmac
 import json
 import logging
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -30,7 +31,7 @@ from .bridge import BridgeError, RuntimeBridge
 from .config import Settings
 from .hosted_ai import HostedInterpreter
 from .jobs import MAX_UNFINISHED_PER_OWNER, STAGES, JobRunner
-from .store import Conflict, NotFound, Store
+from .store import USAGE_PREFIX, Conflict, NotFound, Store
 
 MAX_BODY_BYTES = 1024 * 1024
 RATE_LIMIT_PER_MINUTE = 600
@@ -40,6 +41,8 @@ SETTINGS_SCHEMA = {
     "window_mode": ("windowed", "fullscreen"),
 }
 SETTINGS_DEFAULTS = {"reduced_motion": "system", "graphics_quality": "balanced", "window_mode": "windowed"}
+# Usage events a client may record (the server records the outcomes itself: created, blocked, wishes, checks).
+CLIENT_EVENT_KINDS = ("newgame.opened", "newgame.preset_chosen", "newgame.step_changed", "newgame.fired", "newgame.left")
 
 
 class ApiError(Exception):
@@ -286,8 +289,14 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         out["compatible"] = release["runtime_version"] == RUNTIME_VERSION
         out["in_library"] = bool(entry and entry["saved"])
         out["last_played"] = entry["last_played"] if entry else None
-        made_from = new_game_of(store.project_origin(owner, release["project_id"]))
-        out["new_game"] = {"origin": made_from["origin"], "preset": made_from["preset"]}
+        origin = store.project_origin(owner, release["project_id"])
+        made_from = new_game_of(origin)
+        preset = made_from["preset"]
+        if preset is None and origin.get("kind") == "showcase":
+            # A gallery preset can name the showcase game that was built from its choices (preset.showcase_id).
+            stem = str(origin.get("source", "")).rsplit("/", 1)[-1].removesuffix(".json")
+            preset = next((p for p in presets.gallery() if p.get("showcase_id") and p["showcase_id"] == stem), None)
+        out["new_game"] = {"origin": preset["origin"] if preset else "blank", "preset": preset}
         return out
 
     def draft_package(owner: str, project_id: str) -> tuple[dict, object, str]:
@@ -393,6 +402,55 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
     async def delete_preset(preset_id: str, request: Request):
         store.delete_preset(request.state.owner, preset_id)
         return {"deleted": preset_id}
+
+    # ---- local usage log ------------------------------------------------------------------------------------
+    @app.post("/events")
+    async def record_usage(request: Request):
+        """New game usage from the web app or Kiln Studio. Kept in the local database only; nothing is sent on."""
+        body = await body_of(request)
+        only(body, "kind", "subject", "data")
+        kind = field(body, "kind", str)
+        if kind not in CLIENT_EVENT_KINDS:
+            raise ApiError(400, "events.unknown_kind", "This event kind is not recorded", "/kind")
+        subject = field(body, "subject", str, required=False)
+        if subject is not None and not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}", subject):
+            raise ApiError(400, "request.invalid_field", "The subject must be a short identifier", "/subject")
+        data = field(body, "data", dict, required=False, default={})
+        if len(data) > 8 or any(not isinstance(k, str) or len(k) > 32 or isinstance(v, (dict, list)) or
+                                (isinstance(v, str) and len(v) > 64) for k, v in data.items()):
+            raise ApiError(400, "request.invalid_field", "Event data must be up to 8 short values", "/data")
+        store.record_event(request.state.owner, kind, None, subject, data)
+        return _json(202, {"recorded": kind})
+
+    @app.get("/events/summary")
+    async def usage_summary(request: Request):
+        rows = store.events(request.state.owner)
+        usage = [e for e in rows if e["kind"].startswith(USAGE_PREFIX)]
+        counts: dict[str, int] = {}
+        for e in rows:
+            counts[e["kind"]] = counts.get(e["kind"], 0) + 1
+
+        def tally(kind: str) -> list[dict]:
+            seen: dict[str, int] = {}
+            for e in usage:
+                if e["kind"] == kind and e["subject"]:
+                    seen[e["subject"]] = seen.get(e["subject"], 0) + 1
+            return [{"subject": k, "count": v} for k, v in sorted(seen.items(), key=lambda kv: (-kv[1], kv[0]))]
+        seconds = sorted(float(e["data"]["seconds"]) for e in usage if e["kind"] == "newgame.fired"
+                         and isinstance(e["data"].get("seconds"), (int, float)))
+        median = None
+        if seconds:
+            mid = len(seconds) // 2
+            median = seconds[mid] if len(seconds) % 2 else (seconds[mid - 1] + seconds[mid]) / 2
+        return {"since": usage[0]["created_at"] if usage else None, "events": len(usage), "counts": counts,
+                "presets": tally("newgame.created"), "wishes": tally("newgame.wish"), "steps": tally("newgame.step_changed"),
+                "fired": {"count": len(seconds), "median_seconds": median},
+                "checks": {"passed": counts.get("check.passed", 0), "failed": counts.get("check.failed", 0)},
+                "stored": "In the local Kiln database on this computer. Nothing is sent anywhere."}
+
+    @app.delete("/events")
+    async def clear_usage(request: Request):
+        return {"cleared": store.clear_events(request.state.owner, USAGE_PREFIX)}
 
     @app.get("/diagnostics")
     async def diagnostics(request: Request):

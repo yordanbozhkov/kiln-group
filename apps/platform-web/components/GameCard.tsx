@@ -7,7 +7,7 @@ import { titleCase } from "@/lib/format";
 import type { Release } from "@/lib/types";
 import { biomeOf, VoxelScene } from "./kiln";
 import { useLaunch } from "./launch";
-import { Badge, Button, Icon, useToast } from "./ui";
+import { Badge, Button, Icon, LinkButton, useToast } from "./ui";
 
 /**
  * Shows the release's actual runtime screenshot. Without one, a voxel diorama of its biome is shown and tagged
@@ -69,7 +69,14 @@ export function GameCard({ release, play = true }: { release: Release; play?: bo
         <p>{release.summary.description || "No description."}</p>
         <span className="small muted">{release.summary.objectives.length} objectives · revision {release.revision}</span>
       </div>
-      {play ? <div className="card-actions"><CardPlay release={release} /></div> : null}
+      {play ? (
+        <div className="card-actions">
+          <CardPlay release={release} />
+          {release.new_game?.preset ? (
+            <LinkButton href={`/new/review?remix=${release.id}`} variant="ghost" icon="refresh">Remix<span className="sr-only"> {release.summary.title}</span></LinkButton>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   );
 }

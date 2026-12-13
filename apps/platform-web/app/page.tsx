@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, captureUrl } from "@/lib/api";
+import { PROMPT_HANDOFF_KEY } from "@/lib/newgame";
 import { formatWhen, STUDIOS, titleCase } from "@/lib/format";
 import type { Project, ProjectSummary, Provider, Release } from "@/lib/types";
 import { GameCard } from "@/components/GameCard";
 import { VoxelScene } from "@/components/kiln";
 import { Badge, Empty, ErrorState, Icon, Key, LinkButton, Loading, Quest, useLoad } from "@/components/ui";
 
-const DRAFT_KEY = "quanta.create.draft";
 const IDEAS = [
   "A forest survival game at dusk where I gather wood and craft a camp",
   "Explore a large island and recover the parts of a rescue signal",
@@ -24,8 +24,9 @@ function PromptConsole({ provider }: { provider: Provider | null }) {
   const submit = () => {
     const text = prompt.trim();
     if (!text) return;
-    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ prompt: text, name: "" })); } catch { /* the create page will start empty */ }
-    router.push("/create?interpret=1");
+    // The text travels in session storage, never in the address. New game opens on Review with the closest preset.
+    try { window.sessionStorage.setItem(PROMPT_HANDOFF_KEY, text); } catch { /* New game then starts without the text */ }
+    router.push("/new/review");
   };
   return (
     <form className="console" onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -40,7 +41,7 @@ function PromptConsole({ provider }: { provider: Provider | null }) {
         </button>
       </div>
       <p className="console-note" id="home-prompt-note">
-        You&apos;ll review an editable blueprint before anything is built.{" "}
+        You&apos;ll review every choice before anything is built.{" "}
         {provider?.ai ? `Interpreted by ${provider.label}, limited to supported settings; your description is sent to Anthropic.`
           : "Interpreted on this computer by a keyword-matching provider, not an AI model."}
       </p>
@@ -48,7 +49,7 @@ function PromptConsole({ provider }: { provider: Provider | null }) {
   );
 }
 
-const OWN_ORIGINS = new Set(["prompt", "template", "duplicate", "remix"]);
+const OWN_ORIGINS = new Set(["prompt", "template", "duplicate", "remix", "preset"]);
 
 /** First-run quest. Every step is read from real project, build and library state; nothing is assumed. */
 function FirstWorldQuest({ projects, releases }: { projects: ProjectSummary[]; releases: Release[] }) {
@@ -59,20 +60,20 @@ function FirstWorldQuest({ projects, releases }: { projects: ProjectSummary[]; r
   const build = detail.data?.current_build ?? null;
   const ownListed = releases.filter((r) => ownIds.has(r.project_id));
   const steps = [
-    { key: "describe", label: "Describe a world and review its blueprint", done: own.length > 0 },
+    { key: "describe", label: "Start a new game and review its choices", done: own.length > 0 },
     { key: "fire", label: "Fire it and pass Kiln Check", done: Boolean(build?.runtime_validated) || ownListed.some((r) => r.runtime_validated) },
     { key: "play", label: "Play it in the Kiln window", done: Boolean(build?.last_played) || ownListed.some((r) => r.last_played) },
     { key: "publish", label: "Publish it to Discover on this computer", done: ownListed.length > 0 },
   ];
   if (steps.every((s) => s.done)) return null;
   const next = steps.find((s) => !s.done)!;
-  const href = next.key === "describe" || !latest ? "/create" : next.key === "publish" ? `/projects/${latest.id}/publish` : `/projects/${latest.id}/game`;
+  const href = next.key === "describe" || !latest ? "/new" : next.key === "publish" ? `/projects/${latest.id}/publish` : `/projects/${latest.id}/game`;
   return (
     <section className="section" style={{ paddingBottom: 0 }} aria-label="Getting started">
       <div style={{ maxWidth: 620 }}>
         <Quest title="Your first world" active steps={steps} headingLevel={2}
           description="Four steps from an idea to a game other people on this computer can play."
-          footer={<div className="row" style={{ marginTop: 12 }}><LinkButton href={href} icon={next.key === "describe" ? "create" : "play"}>{next.key === "describe" ? "Start a project" : "Continue"}</LinkButton></div>} />
+          footer={<div className="row" style={{ marginTop: 12 }}><LinkButton href={href} icon={next.key === "describe" ? "create" : "play"}>{next.key === "describe" ? "New game" : "Continue"}</LinkButton></div>} />
       </div>
     </section>
   );
@@ -96,14 +97,14 @@ export default function HomePage() {
             <Badge>Local pre-alpha</Badge>
             <h1 id="hero-title" className="display-xl">Build the game you&apos;ve always wanted to play.</h1>
             <p className="lede">
-              Describe a small 3D world, or start from a template. Kiln turns it into a blueprint you can edit, builds a
+              Describe a small 3D world, or start from a preset. Kiln turns it into a blueprint you can edit, builds a
               validated game package and runs it in a native player on this computer.
             </p>
             <PromptConsole provider={templates.data?.provider ?? null} />
             <div className="chips" aria-label="Ideas to start from">
               {IDEAS.map((idea) => (
-                <Link key={idea} className="chip" href="/create" onClick={() => {
-                  try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ prompt: idea, name: "" })); } catch { /* ignore */ }
+                <Link key={idea} className="chip" href="/new/review" onClick={() => {
+                  try { window.sessionStorage.setItem(PROMPT_HANDOFF_KEY, idea); } catch { /* ignore */ }
                 }}>{idea}</Link>
               ))}
             </div>
@@ -138,7 +139,7 @@ export default function HomePage() {
         {releases.data === null && releases.loading ? <Loading label="Loading local games" /> : null}
         {releases.data === null && releases.error ? <ErrorState error={releases.error} onRetry={releases.reload} /> : null}
         {releases.data && list.length === 0 ? (
-          <Empty title="Your first world is waiting for the fire." action={<LinkButton href="/create" variant="primary" icon="create">New project</LinkButton>}>
+          <Empty title="Your first world is waiting for the fire." action={<LinkButton href="/new" variant="primary" icon="create" shortcut="N">New game</LinkButton>}>
             Build a game and publish it on this computer to see it here. <code>scripts/setup.ps1</code> seeds three showcase worlds.
           </Empty>
         ) : null}
@@ -189,7 +190,7 @@ export default function HomePage() {
       <section className="section" aria-labelledby="how-title" style={{ paddingTop: 0 }}>
         <div className="section-head"><div><h2 id="how-title" className="title">How it works</h2></div></div>
         <ol className="steps">
-          <li><h3>Describe or pick a template</h3><p>Supported ideas are interpreted openly. Anything unsupported is named, never silently dropped.</p></li>
+          <li><h3>Pick a preset or choose your own</h3><p>Camera, genre, look and world. Each choice says whether it is ready, in preview or still coming.</p></li>
           <li><h3>Review the blueprint</h3><p>World, modules, objectives and rules are editable data, validated before anything is built.</p></li>
           <li><h3>Build and check</h3><p>The compiler builds a data-only package. The runtime loads it and a scripted player completes every objective.</p></li>
           <li><h3>Play, change, repeat</h3><p>Play in the native player, then change the world or rules. Every change is a revision you can undo.</p></li>

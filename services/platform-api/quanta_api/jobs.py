@@ -103,6 +103,7 @@ class JobRunner:
             try:
                 release = self._execute(job_id, owner, job, stages)
                 self.store.update_job(job_id, state="succeeded", stage=None, stages=stages, release_id=release["id"])
+                self._record_outcome(owner, job, release)
                 return
             except Cancelled:
                 # Completed stages stay recorded as succeeded; the interrupted stage is never marked complete.
@@ -113,7 +114,20 @@ class JobRunner:
                     continue
                 self.store.update_job(job_id, state="failed", stages=stages,
                                       error={"code": exc.code, "message": exc.message, "details": exc.details})
+                if exc.code == "game_check.failed":
+                    self.store.record_event(owner, "check.failed", job["project_id"], data={"revision": job["base_revision"]})
                 return
+
+    def _record_outcome(self, owner: str, job: dict, release: dict) -> None:
+        """The local event log entries builder progress is counted from. Only things that really happened."""
+        summary = release["summary"]
+        check = summary.get("game_check")
+        self.store.record_event(owner, "world.fired", job["project_id"], release["id"],
+                                {"revision": release["revision"], "biome": summary["biome"], "genre": summary["genre"],
+                                 "checked": bool(release["runtime_validated"])})
+        if check and check.get("ok"):
+            self.store.record_event(owner, "check.passed", job["project_id"], release["id"],
+                                    {"revision": release["revision"], "objectives": len(check.get("objectives", []))})
 
     def _stage(self, job_id: str, stages: list[dict], name: str, fn):
         if self._stopping:

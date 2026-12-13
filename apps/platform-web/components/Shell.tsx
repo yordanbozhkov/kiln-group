@@ -10,7 +10,7 @@ import type { ProjectSummary, Release } from "@/lib/types";
 import { Badge, Dialog, Icon, IconButton, Key, LinkButton, Logo, ToastProvider, shortcutBlocked, useDebounced, useToast } from "./ui";
 
 const NAV = [
-  { href: "/create", label: "Create", icon: "spark" },
+  { href: "/new", label: "Create", icon: "spark" },
   { href: "/projects", label: "Projects", icon: "projects" },
   { href: "/discover", label: "Discover", icon: "discover" },
   { href: "/library", label: "Play", icon: "library" },
@@ -160,13 +160,13 @@ function Hotbar({ pathname, onShortcuts }: { pathname: string; onShortcuts: () =
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (shortcutBlocked(e) || e.repeat || e.shiftKey) return;
+      if (shortcutBlocked(e) || e.repeat || e.shiftKey || pathname === "/new" || pathname.startsWith("/new/")) return;
       const n = Number(e.key);
       if (Number.isInteger(n) && n >= 1 && n <= 6) { e.preventDefault(); activate(n - 1); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activate]);
+  }, [activate, pathname]);
 
   return (
     <div className="hotbar-strip">
@@ -207,8 +207,8 @@ function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void
   return (
     <Dialog open={open} onClose={onClose} title="Keyboard shortcuts">
       <div className="shortcut-list">
-        <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Switch studio (5 and 6 are planned)</span>
-        <span className="keys"><Key>N</Key></span><span>New project</span>
+        <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Switch studio (5 and 6 are planned). In New game, <Key>1</Key>–<Key>9</Key> pick a card</span>
+        <span className="keys"><Key>N</Key></span><span>New game</span>
         <span className="keys"><Key>/</Key></span><span>Search projects and games</span>
         <span className="keys"><Key>P</Key></span><span>Play, on a game page or in a project</span>
         <span className="keys"><Key>Enter</Key></span><span>Fire it, in the prompt console</span>
@@ -250,7 +250,7 @@ function GlobalShortcuts({ onShortcuts }: { onShortcuts: () => void }) {
         e.preventDefault(); onShortcuts(); return;
       }
       if (shortcutBlocked(e) || e.repeat || e.shiftKey) return;
-      if (e.key.toLowerCase() === "n") { e.preventDefault(); router.push("/create"); }
+      if (e.key.toLowerCase() === "n") { e.preventDefault(); router.push("/new"); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -281,7 +281,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <GlobalSearch />
           <span className="grow" />
           <span className="local-badge"><Badge>Local preview</Badge></span>
-          <LinkButton href="/create" icon="create" shortcut="N" className="header-cta">New project</LinkButton>
+          <LinkButton href="/new" icon="create" shortcut="N" className="header-cta">New game</LinkButton>
           <Link href="/settings" className="btn btn-ghost btn-icon" aria-label="Settings" title="Settings"
             aria-current={isCurrent(pathname, "/settings") ? "page" : undefined}><Icon name="settings" /></Link>
           <IconButton className="menu-button" label={menuOpen ? "Close navigation" : "Open navigation"} icon={menuOpen ? "x" : "menu"}

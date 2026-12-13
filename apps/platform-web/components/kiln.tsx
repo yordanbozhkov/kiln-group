@@ -2,21 +2,44 @@
 
 import type { ReactNode } from "react";
 
-// ---- the firing: the kiln mouth fills with light in three stages ------------------------------------------------
-export type FiringStage = "describe" | "firing" | "ready" | "failed";
+// ---- FiringLoader: the kiln mouth, one picture per real job state ------------------------------------------------
+export type FiringStage = "describe" | "firing" | "ready" | "failed" | "cancelled";
+export type FiringSize = "large" | "medium" | "small";
+const FIRING_PX: Record<FiringSize, number> = { large: 160, medium: 64, small: 20 };
+/** What each picture means, for anyone who can't see it. The visible title carries the same information. */
+export const FIRING_STAGE_TEXT: Record<FiringStage, string> = {
+  describe: "Waiting to start", firing: "Firing", ready: "Ready", failed: "Failed", cancelled: "Cancelled",
+};
 
 /**
  * The firing loader. The stage must come from real state (a job's recorded stages, a launch status), never a timer.
  * `progress` is completed real stages over total; leave it undefined when the duration is unknown (indeterminate bar).
+ * It never shows a percentage. Sizes: large (a loading screen, 160 px), medium (panels, 64 px), small (inline, 20 px).
  */
-export function Firing({ stage, title, detail, progress, size = 64, children }:
-  { stage: FiringStage; title: ReactNode; detail?: ReactNode; progress?: number; size?: number; children?: ReactNode }) {
+export function FiringLoader({ stage, title, detail, tip, progress, size = "medium", children }: {
+  stage: FiringStage; title: ReactNode; detail?: ReactNode; tip?: ReactNode; progress?: number; size?: FiringSize; children?: ReactNode;
+}) {
   const pct = progress === undefined ? undefined : Math.round(Math.max(0, Math.min(1, progress)) * 100);
+  const px = FIRING_PX[size];
+  if (size === "small") {
+    return (
+      <span className="firing firing-small" data-stage={stage} data-size="small" role="status">
+        <svg viewBox="0 0 24 24" width={px} height={px} aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path className="mouth-arch" d="M5 21v-9a7 7 0 0 1 14 0v9z" />
+          <path d="M9.5 21v-5a2.5 2.5 0 0 1 5 0v5" />
+        </svg>
+        <span className="firing-title">{title}</span>
+      </span>
+    );
+  }
+  const outline = stage === "failed" || stage === "cancelled";
   return (
     <div className="stack-sm" role="status" aria-live="polite">
-      <div className="firing" data-stage={stage}>
-        <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" focusable="false">
-          <path className="mouth-arch" d="M16 90 V50 A34 34 0 0 1 84 50 V90 Z" fill="#FF8A4C" />
+      <div className="firing" data-stage={stage} data-size={size}>
+        <svg viewBox="0 0 100 100" width={px} height={px} aria-hidden="true" focusable="false">
+          {outline
+            ? <path className="mouth-arch" d="M18 88 V50 A32 32 0 0 1 82 50 V88 Z" fill="none" strokeWidth="4" strokeLinejoin="round" />
+            : <path className="mouth-arch" d="M16 90 V50 A34 34 0 0 1 84 50 V90 Z" fill="#FF8A4C" />}
           <path d="M34 90 V64 A16 16 0 0 1 66 64 V90 Z" fill="#0F1A30" />
           <rect className="ember" x="38" y="84" width="6" height="4" rx="1" />
           <rect className="ember" x="47" y="85" width="6" height="3" rx="1" />
@@ -28,6 +51,7 @@ export function Firing({ stage, title, detail, progress, size = 64, children }:
         <div className="firing-text">
           <span className="firing-title">{title}</span>
           {detail ? <span className="firing-detail">{detail}</span> : null}
+          {tip ? <span className="firing-tip">{tip}</span> : null}
           {children}
         </div>
       </div>
@@ -40,6 +64,8 @@ export function Firing({ stage, title, detail, progress, size = 64, children }:
     </div>
   );
 }
+/** The earlier name, kept so existing screens read the same. */
+export const Firing = FiringLoader;
 
 // ---- voxel concept art --------------------------------------------------------------------------------------------
 const SCENE = { water: "#3A64A8", sand: "#F2D58A", grass: "#8CD47E", rock: "#C3CDDD", trees: "#4E9A55", trunk: "#B8720E", lamp: "#FFC940", metal: "#6383B8", roof: "#FF8A4C" };

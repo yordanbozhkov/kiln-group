@@ -50,7 +50,7 @@ export default function DiscoverPage() {
       {loaded.data === null && loaded.loading ? <Loading label="Loading games" lines={4} /> : null}
       {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
       {loaded.data && loaded.data.total === 0 ? (
-        <Empty title="No games have been published locally" action={<LinkButton href="/create" variant="primary">Create a game</LinkButton>}>
+        <Empty title="No games have been published locally" action={<LinkButton href="/new" variant="primary" icon="create" shortcut="N">New game</LinkButton>}>
           Build a game, then publish it from the project&apos;s Publish tab. The three showcase games are added by <code>scripts/setup.ps1</code>.
         </Empty>
       ) : null}

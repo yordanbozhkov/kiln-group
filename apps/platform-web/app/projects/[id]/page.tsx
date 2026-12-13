@@ -7,6 +7,7 @@ import { formatWhen, STUDIOS, titleCase } from "@/lib/format";
 import type { Revision } from "@/lib/types";
 import { useProject } from "@/components/project";
 import { Badge, Button, ConfirmDialog, ErrorState, Icon, LinkButton, Loading, Notice, useLoad } from "@/components/ui";
+import { NewGameOrigin } from "@/components/newgame";
 
 interface RevisionsResponse { revisions: Revision[]; current_revision: number }
 
@@ -80,6 +81,8 @@ export default function ProjectOverviewPage() {
               {(origin.unsupported ?? []).map((u) => <Notice key={u.term} kind="warning">“{u.term}” was left out: {u.message}</Notice>)}
               <p className="small muted">{origin.provider === "anthropic-claude" ? "Interpreted by Claude (hosted by Anthropic), limited to supported settings. The blueprint was built and checked locally." : "Interpreted by the deterministic development provider (keyword matching, not AI)."}</p>
             </>
+          ) : origin.kind === "preset" && project.new_game?.preset ? (
+            <NewGameOrigin info={project.new_game} prompt={origin.prompt} unsupported={origin.unsupported} conflicts={origin.conflicts} />
           ) : origin.kind === "template" ? <p className="secondary">Created from the {titleCase(origin.template_id ?? "")} template.</p>
             : origin.kind === "duplicate" ? <p className="secondary">Duplicated from another project.</p>
             : origin.kind === "remix" ? <p className="secondary">Remixed from a local release.</p>
