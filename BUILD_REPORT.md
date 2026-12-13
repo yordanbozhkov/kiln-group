@@ -271,3 +271,47 @@ by a person yet.
 | `artifacts/evidence/benchmarks.json`, `soak.json` | Measurements described in section 8 |
 | `artifacts/evidence/export.json` | Export file list, checksums and launch tests |
 | `artifacts/evidence/screenshots/` | Actual application screenshots |
+
+## 12. Kiln rebrand and launch-readiness pass (13 December 2026)
+
+Branch `build/kiln`, from `fffd497`. Sections 1 to 11 above describe the Quanta build and are left as written; this
+section records what changed since. Source: `docs/kiln/KILN_REBRAND_HANDOVER.md`. Tracker with the owner's
+checklist: [LAUNCH_READINESS.md](LAUNCH_READINESS.md). Decisions D-029 to D-035.
+
+### What changed
+
+| Area | Change |
+|---|---|
+| Brand | Quanta became **Kiln (working name, not trademark-cleared)**. Kiln Studio, Kiln Play, Kiln Director, Kiln Check. New mark, lockups, `.ico` and app icon; Quanta art archived. No ® or ™. |
+| Design system | Dusk tokens (`design/tokens/kiln.json`), Unbounded and Rubik self-hosted, 2 px borders, press edges, keycaps, quest cards, firing loader, solid toasts. |
+| Web | Title-screen home (prompt console, first-run quest, world select, labelled voxel concept art), header plus studio hotbar on keys 1 to 6, shortcut sheet, every page restyled, copy from handover section 4, privacy, terms and licences drafts. |
+| Native runtime | Dusk theme with bundled fonts, firing loader while loading, keycap interaction prompts, quest panel, pause and end screens; player settings (look sensitivity, invert look, field of view) saved per computer. |
+| Kiln Studio | Dusk theme, X and Z move handles, click-to-place for catalogue assets. |
+| Kiln Director | 110-case evaluation (`scripts/eval_director.py`), which found and fixed real defects: decimals dropped in edits, `1e9` read as 1, missing unsupported words. Optional hosted interpreter through Claude, off by default (D-033). |
+| Distribution | `Kiln.exe` and `kiln-server.x86_64` with icon, product name and version resources; `Start Kiln.cmd` and `Stop Kiln.cmd`; the web app rebuilds itself when its source changed. |
+| Data | Internal identifiers and the `QuantaPreAlpha` save folder unchanged. A save written by `fffd497` is a fixture and loads in the current runtime. |
+| Bug fixed in passing | The API's native-build check looked for `QuantaPlayer.exe`, a name the export never produced. |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Full `scripts\test.ps1` on `aa0bb73` | Python suites 273 passed, 1 skipped (a symlink test this Windows account cannot run); web typecheck, test typecheck and production build pass; browser tests 18 of 18 against a throwaway real stack, including axe scans at 1920, 1280 and mobile |
+| Runs before that | First run: one browser assertion still expected pre-rebrand copy. Second run: axe reported the hotbar's accessible names did not contain their visible text, the mobile menu label had changed, and a new file tripped the runtime's no-dynamic-load scan. All fixed in the product, not by loosening tests |
+| Runtime unit checks inside Godot | 32 of 32 |
+| Kiln Director evaluation | 110 of 110 (first run 97) |
+| Brand acceptance (`tests/test_brand.py`) | 24 contrast pairs, no old colours or visible names, no trademark symbols, native theme equals tokens, fonts bundled with licences |
+| Save from the pre-rebrand build | loads (`fixtures/saves/pre-kiln-afterlight.json`) |
+| Export on `ce0ef82` | `Kiln.exe` (product name Kiln, version 0.1.0.0, Kiln icon): 32 unit checks, package validation and a complete scripted playthrough pass. The export test found that fonts were not packed and that release engine builds parse settings differently; both fixed. Linux server built, not launched |
+| Clean checkout of `ce0ef82` | fresh clone, `setup.ps1` exit 0 in 200 s, start, health 200, unauthenticated request 401, three validated releases with the same content hashes as the main checkout, stop (`artifacts/evidence/clean-checkout.txt`) |
+| Screenshots | `artifacts/evidence/screenshots/web/{1920,1280,mobile}` (22 to 23 each) and `native/` (editor and runtime, including Settings) |
+
+### Not done, or not verifiable here
+
+- **No real hosted-AI call.** The Claude adapter is tested with a fake client and the real SDK over an offline
+  transport. The owner should try it once (LAUNCH_READINESS E7).
+- **No person has used the Kiln build.** Same as before: probes send real input events, Kiln Check plays the
+  objectives, axe scans the pages, but nobody has played or reviewed it by hand.
+- **Performance not re-measured.** The rebrand changes the interface, not the renderer. The frame-rate baseline in
+  section 8 still stands, with its caveats.
+- **Not signed, not hosted, no accounts.** These need the company (LAUNCH_READINESS part E).

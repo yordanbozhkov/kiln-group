@@ -60,9 +60,9 @@ the build has played it. Part E lists what only the owner can do.
 
 See the "Kiln rebrand" section of [BUILD_REPORT.md](BUILD_REPORT.md) for the commands and results.
 
-- [ ] D1 Full `scripts/test.ps1`, export with launch tests, clean checkout
-- [ ] D2 Screenshots at 1920, 1280, mobile and native
-- [ ] D3 Build report and ledger sections, this file final
+- [x] D1 Full `scripts/test.ps1` (273 Python, 18 browser), export with launch tests (32 unit checks, validate, playthrough), clean checkout
+- [x] D2 Screenshots at 1920, 1280, mobile and native (`artifacts/evidence/screenshots/`)
+- [x] D3 Build report section 12, ledger entry K1, this file
 
 ## E. Owner checklist: only you can do these
 
