@@ -10,15 +10,18 @@ import copy
 import hmac
 import json
 import logging
+import math
 import re
+import shutil
 import time
+import unicodedata
 import uuid
 from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from quanta_engine import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
@@ -36,6 +39,25 @@ from .store import USAGE_PREFIX, Conflict, NotFound, Store
 
 MAX_BODY_BYTES = 1024 * 1024
 RATE_LIMIT_PER_MINUTE = 600
+MAX_REVISION = 2 ** 31 - 1          # revision numbers in a path are bounded, so a huge one is "not found", not a crash
+SAME_KEY_WAIT_S = 30.0              # how long a repeated request waits for the first one with its key to finish
+DRAFT_KEEP_DAYS = 14                # compiled drafts are rebuilt on demand; older ones are removed at start-up
+# Characters that are invisible or change the direction of the text around them. They are removed from names, so a
+# title cannot be made to look like another title or like nothing at all.
+_INVISIBLE = {0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD, 0x061C, 0x200E, 0x200F} | set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
+
+
+def clean_text(value: str, limit: int) -> str | None:
+    """A name as it will be stored: composed (NFC), without invisible or direction-changing characters, with runs of
+    white space as one space. None when it has a control character, nothing visible, or is longer than the limit."""
+    text = unicodedata.normalize("NFC", value)
+    text = "".join(ch for ch in text if ord(ch) not in _INVISIBLE)
+    text = " ".join(text.split())
+    if not text or len(text) > limit or not all(ch.isprintable() for ch in text):
+        return None
+    if not any(unicodedata.category(ch)[0] in "LNPS" for ch in text):       # letters, digits, punctuation, symbols
+        return None
+    return text
 SETTINGS_SCHEMA = {
     "reduced_motion": ("system", "on", "off"),
     "graphics_quality": ("low", "balanced", "high"),
@@ -57,8 +79,9 @@ def setting_error(key: str, value: object) -> str | None:
     if key == "ui_volume":
         return None if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100 else "must be a whole number from 0 to 100"
     if key == "display_name":
-        ok = isinstance(value, str) and len(value) <= 40 and value == value.strip() and all(ch.isprintable() for ch in value)
-        return None if ok else "must be up to 40 characters with no leading or trailing spaces"
+        ok = isinstance(value, str) and len(value) <= 40 and value == value.strip() and all(ch.isprintable() for ch in value) \
+            and (value == "" or clean_text(value, 40) == value)
+        return None if ok else "must be up to 40 visible characters with no leading or trailing spaces"
     if key == "shortcuts":
         if not isinstance(value, dict) or any(k not in SHORTCUT_DEFAULTS for k in value):
             return "must map known actions to keys"
@@ -97,20 +120,57 @@ def _json(status: int, payload) -> JSONResponse:
 def create_app(settings: Settings, interpreter: HostedInterpreter | None = None) -> FastAPI:
     store = Store(settings.db_path)
     interpreter = interpreter if interpreter is not None else HostedInterpreter(settings.data_dir)
-    bridge = RuntimeBridge(settings, store)
-    runner = JobRunner(settings, store, bridge)
     log = logging.getLogger("quanta.api.%s" % uuid.uuid4().hex[:6])
     log.setLevel(logging.INFO)
     log.propagate = False
     handler = RotatingFileHandler(settings.data_dir / "logs" / "api.log", maxBytes=2_000_000, backupCount=2, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(message)s"))
     log.addHandler(handler)
+
+    def utc_stamp() -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    def event(**fields) -> None:
+        """One line in api.log for something that is not a request: a job stage, a runtime start, a clean-up."""
+        try:
+            log.info(json.dumps(dict({"ts": utc_stamp()}, **fields), default=str))
+        except (TypeError, ValueError):
+            pass
+    bridge = RuntimeBridge(settings, store, event)
+    runner = JobRunner(settings, store, bridge, event)
     rate: dict[str, list[float]] = {}
+
+    def tidy() -> dict:
+        """Start-up clean-up of things that are safe to lose: finished requests' replay records, compiled drafts and
+        scratch files. Releases, saves, captures and projects are never touched here."""
+        removed = {"requests": store.idempotent_sweep(unfinished=True), "drafts": 0, "scratch": 0}
+        cutoff = time.time() - DRAFT_KEEP_DAYS * 86400
+        for folder in (settings.data_dir / "drafts").iterdir():
+            try:
+                if folder.is_dir() and not folder.is_symlink() and (folder.name == ".staging" or folder.stat().st_mtime < cutoff):
+                    shutil.rmtree(folder, ignore_errors=True)
+                    removed["drafts"] += 1
+            except OSError:
+                continue
+        staging = settings.data_dir / "releases" / ".staging"
+        if staging.is_dir() and not staging.is_symlink():
+            shutil.rmtree(staging, ignore_errors=True)
+            removed["scratch"] += 1
+        for leftover in (settings.data_dir / "tmp").glob("*.json"):
+            try:
+                if leftover.stat().st_mtime < time.time() - 3600:
+                    leftover.unlink()
+                    removed["scratch"] += 1
+            except OSError:
+                continue
+        return removed
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         store.sync_assets([a["record"] for a in catalogue.assets().values()])
         store.close_stale_launches()
+        retitled = store.reconcile_titles()
+        event(event="startup", tidied=tidy(), retitled=retitled, runtime=bridge.available())
         runner.start()
         yield
         runner.stop()
@@ -126,22 +186,19 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
     async def gate(request: Request, call_next):
         started = time.perf_counter()
         request_id = uuid.uuid4().hex[:16]
+        offered_id = request.headers.get("x-request-id", "")
+        if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", offered_id):       # the web relay passes its own id on, so one id follows a request
+            request_id = offered_id
         origin = request.headers.get("origin")
-        cors = {}
-        if origin in settings.allowed_origins:
-            cors = {"Access-Control-Allow-Origin": origin, "Vary": "Origin",
-                    "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key, If-None-Match",
-                    "Access-Control-Expose-Headers": "ETag",
-                    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Max-Age": "600"}
 
         def finish(response: Response, owner: str | None = None) -> Response:
+            # No CORS headers are ever sent: the browser never calls this API (it has no token). Only the web app's
+            # relay and the native studio do, and neither is subject to CORS.
             response.headers["X-Request-Id"] = request_id
             if "cache-control" not in response.headers:      # the capability registry sets its own (ETag revalidation)
                 response.headers["Cache-Control"] = "no-store"
             response.headers["X-Content-Type-Options"] = "nosniff"
-            for k, v in cors.items():
-                response.headers[k] = v
-            log.info(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "request_id": request_id, "method": request.method,
+            log.info(json.dumps({"ts": utc_stamp(), "request_id": request_id, "method": request.method,
                                  "path": request.url.path, "status": response.status_code, "owner": owner,
                                  "ms": round((time.perf_counter() - started) * 1000, 1)}))
             return response
@@ -152,7 +209,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         if origin is not None and origin not in settings.allowed_origins:
             return finish(_json(403, {"code": "forbidden.origin", "message": "This origin is not allowed to call the Kiln API"}))
         if request.method == "OPTIONS":
-            return finish(Response(status_code=204))
+            return finish(_json(405, {"code": "method_not_allowed", "message": "This API does not answer cross-origin preflight requests"}))
         length = request.headers.get("content-length")
         if length is not None and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
             return finish(_json(413, {"code": "request.too_large", "message": "Request body exceeds %d bytes" % MAX_BODY_BYTES}))
@@ -172,6 +229,15 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                 window.append(time.time())
                 rate[owner] = window
         request.state.owner = owner
+        # The body is read here, once and bounded, so the handlers can be plain functions that FastAPI runs in its
+        # thread pool: a slow build or world preview no longer holds up every other request.
+        raw = b""
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            async for chunk in request.stream():
+                raw += chunk
+                if len(raw) > MAX_BODY_BYTES:
+                    return finish(_json(413, {"code": "request.too_large", "message": "Request body exceeds %d bytes" % MAX_BODY_BYTES}), owner)
+        request.state.raw_body = raw
         try:
             response = await call_next(request)
         except Exception:  # pragma: no cover - last resort so clients always get structured JSON
@@ -199,14 +265,22 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         status = {"runtime.unavailable": 503, "launch.already_running": 409, "package.missing": 404}.get(exc.code, 400)
         return _json(status, {"code": exc.code, "message": exc.message})
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, exc: RequestValidationError):
+        # A path or query value of the wrong type. Same shape as every other error this API returns.
+        first = (exc.errors() or [{}])[0]
+        where = "/".join(str(part) for part in first.get("loc", ()) if part not in ("path", "query"))
+        return _json(400, {"code": "request.invalid_field", "message": "%s is not valid: %s" % (where or "The request", first.get("msg", "wrong type")),
+                           "path": "/" + where if where else None})
+
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request: Request, exc: StarletteHTTPException):
         code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
         return _json(exc.status_code, {"code": code, "message": str(exc.detail)})
 
     # ---- helpers -------------------------------------------------------------------------------------------
-    async def body_of(request: Request) -> dict:
-        raw = await request.body()
+    def body_of(request: Request) -> dict:
+        raw = getattr(request.state, "raw_body", b"")
         if len(raw) > MAX_BODY_BYTES:
             raise ApiError(413, "request.too_large", "Request body exceeds %d bytes" % MAX_BODY_BYTES)
         if not raw:
@@ -237,10 +311,37 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             raise ApiError(400, "request.unknown_field", "Unknown field %s" % extra[0], "/" + extra[0])
 
     def clean_name(value: str) -> str:
-        name = " ".join(value.split())
-        if not (1 <= len(name) <= 100):
-            raise ApiError(400, "request.invalid_field", "Name must be between 1 and 100 characters", "/name")
+        name = clean_text(value, 100)
+        if name is None:
+            raise ApiError(400, "request.invalid_field", "Name must be 1 to 100 visible characters, with no control characters", "/name")
         return name
+
+    def bounded_revision(revision: int) -> int:
+        if not (1 <= revision <= MAX_REVISION):
+            raise NotFound("revision")
+        return revision
+
+    def once(owner: str, scope: str, key: str, req_hash: str, work) -> JSONResponse:
+        """Do `work` at most once for an idempotency key. The key is claimed before the work starts, so two requests
+        with the same key (a double click, a retry) can never both do it: the second waits for the first and gets
+        the same answer. `work` returns (status, body). If it fails, the key is given back."""
+        deadline = time.monotonic() + SAME_KEY_WAIT_S
+        while True:
+            state, stored = store.idempotent_claim(owner, scope, key, req_hash)
+            if state == "replay":
+                return _json(stored[0], stored[1])
+            if state == "claimed":
+                break
+            if time.monotonic() >= deadline:
+                raise ApiError(409, "idempotency.in_progress", "The first request with this key is still being handled. Try again shortly.")
+            time.sleep(0.05)
+        try:
+            status, payload = work()
+        except BaseException:
+            store.idempotent_release(owner, scope, key)
+            raise
+        store.idempotent_put(owner, scope, key, req_hash, status, payload)
+        return _json(status, payload)
 
     def idem_key(request: Request, body: dict | None = None) -> str:
         key = request.headers.get("idempotency-key") or (body or {}).get("idempotency_key") or ""
@@ -278,7 +379,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         project = store.get_project(owner, project_id)
         rev = store.get_revision(owner, project_id)
         builds = store.list_releases(owner, listed_only=False, project_id=project_id)
-        current_build = next((b for b in builds if b["revision"] == rev["revision"]), None)
+        # The build of this revision, or of an earlier revision with the same content (after an undo, redo or restore).
+        current_build = store.build_for(owner, project_id, rev["revision"], builds)
         return dict(project, spec=rev["spec"], revision_created_at=rev["created_at"], history=store.history_state(owner, project_id),
                     current_build=current_build, builds=len(builds), new_game=new_game_of(project["origin"], rev["spec"]))
 
@@ -311,11 +413,11 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         job = next((j for j in store.list_jobs(owner, project_id) if j["base_revision"] == project["current_revision"]
                     and j["state"] in ("succeeded", "failed")), None)
         result = None
+        build = store.build_for(owner, project_id, project["current_revision"], builds)
         if job is not None and job["state"] == "failed":
             result = ((job.get("error") or {}).get("details") or {}).get("game_check")
             check.update(state="failed", message=(job.get("error") or {}).get("message"))
-        elif job is not None:
-            build = next((b for b in builds if b["revision"] == project["current_revision"]), None)
+        elif job is not None or build is not None:
             result = (build or {}).get("summary", {}).get("game_check")
             check.update(state="passed" if result and result.get("ok") else "not_run")
         if result:
@@ -354,9 +456,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         out.update(preset_id="custom", preset_version="1.0.0", origin="blank")
         return out
 
-    async def read_with_preset(prompt_text: str, compiled: dict) -> dict:
+    def read_with_preset(prompt_text: str, compiled: dict, hosted: bool = True) -> dict:
         fixed = {k: compiled["params"][k] for k in ("biome", "genre", "lighting") if k in compiled["params"]}
-        raw = await run_in_threadpool(interpreter.interpret, prompt_text, fixed)
+        raw = interpreter.interpret(prompt_text, fixed, hosted)
         return director.with_preset(prompt_text, compiled["params"], raw)
 
     def release_view(owner: str, release: dict, library: dict | None = None) -> dict:
@@ -364,7 +466,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         entry = lib.get(release["id"])
         out = dict(release)
         out.pop("manifest_hash", None)
-        out["compatible"] = release["runtime_version"] == RUNTIME_VERSION
+        out["compatible"] = compiler.runtime_accepts(release["runtime_version"])
         out["in_library"] = bool(entry and entry["saved"])
         out["last_played"] = entry["last_played"] if entry else None
         origin = store.project_origin(owner, release["project_id"])
@@ -388,12 +490,12 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
 
     # ---- health, capabilities, diagnostics ------------------------------------------------------------------
     @app.get("/health")
-    async def health():
+    def health():
         return {"status": "ok", "service": "quanta-platform-api", "runtime_version": RUNTIME_VERSION,
                 "schema_version": SCHEMA_VERSION, "mode": "local-development"}
 
     @app.get("/capabilities")
-    async def capabilities():
+    def capabilities():
         reg = catalogue.module_registry()
         # Config field ranges come straight from the game contract, so editors never hard-code limits.
         config_fields = {variant["properties"]["id"]["enum"][0]: variant["properties"]["config"]["properties"]
@@ -419,7 +521,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
 
     # ---- capability registry and presets (New game) -------------------------------------------------------------
     @app.get("/capabilities/registry")
-    async def capability_registry(request: Request, engine: str = presets.DEFAULT_ENGINE):
+    def capability_registry(request: Request, engine: str = presets.DEFAULT_ENGINE):
         """What one engine can generate today, per choice. Cached by clients and revalidated with the ETag."""
         try:
             view = presets.registry_view(engine)
@@ -433,7 +535,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return JSONResponse(view, headers=headers)
 
     @app.get("/presets")
-    async def list_presets(request: Request):
+    def list_presets(request: Request):
         owner = request.state.owner
 
         def entry(preset: dict, **extra) -> dict:
@@ -443,49 +545,53 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                 "saved": [entry(e["preset"], saved_at=e["saved_at"]) for e in store.list_presets(owner)]}
 
     @app.post("/presets/check")
-    async def check_preset(request: Request):
+    def check_preset(request: Request):
         """Body: a preset. Always answers 200 with the check; creating a project is what refuses a blocked one."""
-        preset = preset_from(await body_of(request), "")
+        preset = preset_from(body_of(request), "")
         return presets.check(preset)
 
     @app.post("/presets")
-    async def save_preset(request: Request):
+    def save_preset(request: Request):
         """Body: a preset with a title. Stored as the builder's own (origin builder_saved) under a fresh id."""
         owner = request.state.owner
-        preset = preset_from(await body_of(request), "")
-        title = " ".join(str(preset.get("title", "")).split())
-        if not (1 <= len(title) <= 48):
-            raise ApiError(400, "request.invalid_field", "Give the preset a name of 1 to 48 characters", "/title")
+        preset = preset_from(body_of(request), "")
+        title = clean_text(str(preset.get("title", "")), 48)
+        if title is None:
+            raise ApiError(400, "request.invalid_field", "Give the preset a name of 1 to 48 visible characters", "/title")
         preset_id = store.free_preset_id(owner, presets.slug(title) or "preset", {p["preset_id"] for p in presets.gallery()} | {"blank", "custom"})
         saved = store.save_preset(owner, preset_from(presets.as_saved(preset, title, preset_id), ""))
         store.record_event(owner, "newgame.preset_saved", subject=preset_id)
         return _json(201, dict(saved, check=presets.check(saved["preset"]), summary=presets.summary(saved["preset"])))
 
     @app.post("/presets/match")
-    async def match_preset(request: Request):
+    def match_preset(request: Request):
         """Where New game starts when the builder typed a description first: the closest buildable gallery preset, or
         the blank preset adjusted to what the description fixed. Nothing is created."""
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "prompt")
         prompt = field(body, "prompt", str)
         if not (1 <= len(prompt.strip()) <= 2000):
             raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
-        read = await run_in_threadpool(interpreter.interpret, prompt, {})
-        found = presets.match(read.get("params", {}))
+        read = interpreter.interpret(prompt, {})
+        # Only what the description asked for steers the match. A default the interpreter filled in is not a request.
+        asked = {i["field"] for i in read.get("interpreted", []) if i.get("source") != "default"}
+        found = presets.match(read.get("params", {}), asked=asked)
         return dict(found, check=presets.check(found["preset"]), summary=presets.summary(found["preset"]),
                     interpretation={"provider": read["provider"], "interpreted": read.get("interpreted", []),
-                                    "unsupported": read.get("unsupported", [])})
+                                    "unsupported": read.get("unsupported", []), "unrecognised": read.get("unrecognised", []),
+                                    "notes": read.get("notes", []), "negated": read.get("negated", []),
+                                    "understanding": read.get("understanding", "none")})
 
     @app.delete("/presets/{preset_id}")
-    async def delete_preset(preset_id: str, request: Request):
+    def delete_preset(preset_id: str, request: Request):
         store.delete_preset(request.state.owner, preset_id)
         return {"deleted": preset_id}
 
     # ---- local usage log ------------------------------------------------------------------------------------
     @app.post("/events")
-    async def record_usage(request: Request):
+    def record_usage(request: Request):
         """New game usage from the web app or Kiln Studio. Kept in the local database only; nothing is sent on."""
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "kind", "subject", "data")
         kind = field(body, "kind", str)
         if kind not in CLIENT_EVENT_KINDS:
@@ -497,11 +603,17 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         if len(data) > 8 or any(not isinstance(k, str) or len(k) > 32 or isinstance(v, (dict, list)) or
                                 (isinstance(v, str) and len(v) > 64) for k, v in data.items()):
             raise ApiError(400, "request.invalid_field", "Event data must be up to 8 short values", "/data")
+        for name, value in data.items():
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ApiError(400, "request.invalid_field", "Event data numbers must be finite", "/data/" + name)
+        seconds = data.get("seconds")
+        if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not (0 <= seconds <= 86400)):
+            raise ApiError(400, "request.invalid_field", "seconds must be a number from 0 to 86400", "/data/seconds")
         store.record_event(request.state.owner, kind, None, subject, data)
         return _json(202, {"recorded": kind})
 
     @app.get("/events/summary")
-    async def usage_summary(request: Request):
+    def usage_summary(request: Request):
         rows = store.events(request.state.owner)
         usage = [e for e in rows if e["kind"].startswith(USAGE_PREFIX)]
         counts: dict[str, int] = {}
@@ -515,7 +627,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                     seen[e["subject"]] = seen.get(e["subject"], 0) + 1
             return [{"subject": k, "count": v} for k, v in sorted(seen.items(), key=lambda kv: (-kv[1], kv[0]))]
         seconds = sorted(float(e["data"]["seconds"]) for e in usage if e["kind"] == "newgame.fired"
-                         and isinstance(e["data"].get("seconds"), (int, float)))
+                         and isinstance(e["data"].get("seconds"), (int, float)) and not isinstance(e["data"]["seconds"], bool)
+                         and 0 <= e["data"]["seconds"] <= 86400)        # rows recorded before the bound was enforced
         median = None
         if seconds:
             mid = len(seconds) // 2
@@ -527,11 +640,11 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                 "stored": "In the local Kiln database on this computer. Nothing is sent anywhere."}
 
     @app.delete("/events")
-    async def clear_usage(request: Request):
+    def clear_usage(request: Request):
         return {"cleared": store.clear_events(request.state.owner, USAGE_PREFIX)}
 
     @app.get("/diagnostics")
-    async def diagnostics(request: Request):
+    def diagnostics(request: Request):
         owner = request.state.owner
 
         def folder(name: str) -> dict:
@@ -546,70 +659,77 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
 
     # ---- director (deterministic provider; optional hosted interpreter) ----------------------------------------------------------------
     @app.post("/director/interpret")
-    async def director_interpret(request: Request):
-        body = await body_of(request)
-        only(body, "prompt", "choices", "preset")
+    def director_interpret(request: Request):
+        body = body_of(request)
+        only(body, "prompt", "choices", "preset", "typing")
         prompt = field(body, "prompt", str)
         if not (1 <= len(prompt.strip()) <= 2000):
             raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
+        # typing: the person has not finished. Such a read never starts a hosted model call (see hosted_ai.interpret).
+        hosted = not field(body, "typing", bool, required=False, default=False)
         if body.get("preset") is not None:
             # With New game choices the description is read next to them: what it adds, and what disagrees.
             try:
                 compiled = presets.compile_params(preset_from(body["preset"]))
             except presets.PresetError as exc:
                 raise ApiError(422, exc.code, exc.message, details=exc.details)
-            return await read_with_preset(prompt.strip(), compiled)
-        choices = field(body, "choices", dict, required=False, default={})
-        return await run_in_threadpool(interpreter.interpret, prompt, choices)
+            return read_with_preset(prompt.strip(), compiled, hosted)
+        choices = known_choices(field(body, "choices", dict, required=False, default={}))
+        return interpreter.interpret(prompt, choices, hosted)
 
     @app.get("/templates")
-    async def templates():
+    def templates():
         return {"templates": director.TEMPLATES, "provider": interpreter.provider()}
 
     # ---- projects ---------------------------------------------------------------------------------------
     @app.get("/projects")
-    async def list_projects(request: Request):
+    def list_projects(request: Request, limit: int = 500, offset: int = 0):
         owner = request.state.owner
+        if not (1 <= limit <= 500) or not (0 <= offset <= MAX_REVISION):
+            raise ApiError(400, "request.invalid_field", "limit must be 1 to 500 and offset 0 or more", "/limit")
         out = []
         builds: dict[str, list[dict]] = {}
         for r in store.list_releases(owner, listed_only=False):
             builds.setdefault(r["project_id"], []).append(r)
         lib = {e["release_id"]: e for e in store.library(owner)}
         hidden = dismissed_quests(owner)
-        for p in store.list_projects(owner):
+        all_facts = store.progress_by_project(owner)            # one pass for every project, not one pass per project
+        every = store.list_projects(owner)
+        for p in every[offset:offset + limit]:
             spec = store.get_revision(owner, p["id"])["spec"]
             made_from = new_game_of(p["origin"])
             mine = sorted(builds.get(p["id"], []), key=lambda r: r["revision"], reverse=True)
-            facts = store.progress_facts(owner, p["id"])
+            facts = all_facts.get(p["id"]) or store.progress_facts(owner, p["id"])
             quests = [] if p["origin"].get("kind") == "showcase" else progress.quest_state(facts, p["id"])
             played = [lib[r["id"]]["last_played"] for r in mine if r["id"] in lib and lib[r["id"]]["last_played"]] + \
                      [l["at"] for l in facts["launches"]]
             latest = mine[0] if mine else None
+            current = store.build_for(owner, p["id"], p["current_revision"], mine)
             out.append(dict(p, title=spec["title"], genre=spec["genre"], biome=spec["world"]["biome"],
                             lighting=spec["world"]["lighting"], size_m=spec["world"]["size_m"],
                             builds=len(mine), last_played=max(played) if played else None,
                             latest_build={"id": latest["id"], "revision": latest["revision"], "capture": latest["capture"],
-                                          "current": latest["revision"] == p["current_revision"]} if latest else None,
+                                          "current": current is not None and current["id"] == latest["id"]} if latest else None,
                             quests={"done": sum(1 for q in quests if q["done"]), "total": len(quests),
                                     "dismissed": p["id"] in hidden or "*" in hidden},
                             new_game={"origin": made_from["origin"], "preset_id": (made_from["preset"] or {}).get("preset_id"),
                                       "title": (made_from["preset"] or {}).get("title"), "cover": (made_from["preset"] or {}).get("cover")}))
-        return {"projects": out}
+        return {"projects": out, "total": len(every), "offset": offset}
 
     @app.post("/projects")
-    async def create_project(request: Request):
+    def create_project(request: Request):
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "name", "template_id", "prompt", "choices", "preset", "wishes", "idempotency_key")
         key = idem_key(request, body)
         req_hash = canonical_hash({k: v for k, v in body.items() if k != "idempotency_key"})
-        replay = store.idempotent_get(owner, "project.create", key, req_hash)
-        if replay:
-            return _json(replay[0], replay[1])
+        return once(owner, "project.create", key, req_hash, lambda: make_project(owner, body, key))
+
+    def make_project(owner: str, body: dict, key: str) -> tuple[int, dict]:
         template_id = field(body, "template_id", str, required=False)
         prompt = field(body, "prompt", str, required=False)
         if body.get("preset") is not None:
-            return await create_from_preset(owner, body, key, req_hash)
+            return create_from_preset(owner, body, key)
         if "wishes" in body:
             raise ApiError(400, "request.invalid_field", "Wishes belong to a preset", "/wishes")
         if (template_id is None) == (prompt is None):
@@ -625,8 +745,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         else:
             if not (1 <= len(prompt.strip()) <= 2000):
                 raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
-            choices = field(body, "choices", dict, required=False, default={})
-            interpretation = await run_in_threadpool(interpreter.interpret, prompt, choices)
+            choices = known_choices(field(body, "choices", dict, required=False, default={}))
+            interpretation = interpreter.interpret(prompt, choices)
             if interpretation["status"] != "ok":
                 raise ApiError(422, "director.choice_required", "The description needs a choice before a blueprint can be made",
                                details=interpretation)
@@ -642,11 +762,22 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             raise ApiError(422, "director.placement_failed", "A playable layout could not be generated for this world: %s" % exc)
         require_valid(spec)
         store.create_project(owner, project_id, name, spec, origin)
-        response = dict(project_view(owner, project_id), interpretation=interpretation)
-        store.idempotent_put(owner, "project.create", key, req_hash, 201, response)
-        return _json(201, response)
+        return 201, dict(project_view(owner, project_id), interpretation=interpretation)
 
-    async def create_from_preset(owner: str, body: dict, key: str, req_hash: str) -> JSONResponse:
+    def known_choices(choices: dict) -> dict:
+        """Choices sent with a description must be ones the interpreter reads. An unknown key or value is refused,
+        not quietly dropped."""
+        allowed = {"biome": director.BIOMES, "genre": director.GENRES, "lighting": director.LIGHTING,
+                   "template": {t["id"] for t in director.TEMPLATES}}
+        for name, value in choices.items():
+            if name not in allowed:
+                raise ApiError(400, "request.unknown_field", "Unknown choice %s" % name, "/choices/" + str(name)[:40])
+            if value not in allowed[name]:
+                raise ApiError(400, "request.invalid_field", "%s is not a %s Kiln can build. Choose one of: %s"
+                               % (str(value)[:40], name, ", ".join(sorted(allowed[name]))), "/choices/" + name)
+        return choices
+
+    def create_from_preset(owner: str, body: dict, key: str) -> tuple[int, dict]:
         """New game: validate the choices, run the capability check, compile them into blueprint parameters, read
         the first description next to them, and build the game. A blocked check is refused with its blocking
         choices; nothing is created."""
@@ -669,7 +800,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         params = dict(compiled["params"])
         interpretation = None
         if prompt_text:
-            interpretation = await read_with_preset(prompt_text, compiled)
+            interpretation = read_with_preset(prompt_text, compiled)
             params.update(interpretation["params"])
         default_name = stored.get("title") if stored["origin"] == "kiln_gallery" else None
         name = clean_name(field(body, "name", str, required=False, default=default_name or director.default_title(params)))
@@ -680,12 +811,12 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         for attempt in range(6):                  # a seed can put the goal under water or out of reach: try the next
             attempts = attempt + 1
             try:
-                candidate = await run_in_threadpool(director.build_blueprint, project_id, name,
+                candidate = director.build_blueprint(project_id, name,
                                                     dict(params, seed=(base_seed + attempt * 7919) % 2147483647), description)
             except ValueError as exc:
                 last_error = str(exc)
                 continue
-            diags, _world = await run_in_threadpool(full_diagnostics, candidate)
+            diags, _world = full_diagnostics(candidate)
             if not semantic.has_errors(diags):
                 spec = candidate
                 break
@@ -708,30 +839,39 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                             "wishes": len(wishes), "with_prompt": bool(prompt_text)})
         for wish in wishes:
             store.record_event(owner, "newgame.wish", project_id, "%s.%s" % (wish["dimension"], wish["value"]))
-        response = dict(project_view(owner, project_id), interpretation=interpretation)
-        store.idempotent_put(owner, "project.create", key, req_hash, 201, response)
-        return _json(201, response)
+        return 201, dict(project_view(owner, project_id), interpretation=interpretation)
+
+    @app.get("/projects/deleted")
+    def list_deleted_projects(request: Request):
+        """Projects the builder deleted. They are kept, with every revision and build, and can be brought back."""
+        return {"projects": [{"id": p["id"], "name": p["name"], "deleted_at": p["deleted_at"], "current_revision": p["current_revision"]}
+                             for p in store.deleted_projects(request.state.owner)]}
+
+    @app.post("/projects/{project_id}/restore")
+    def restore_project(project_id: str, request: Request):
+        store.restore_project(request.state.owner, project_id)
+        return project_view(request.state.owner, project_id)
 
     @app.get("/projects/{project_id}")
-    async def get_project(project_id: str, request: Request):
+    def get_project(project_id: str, request: Request):
         return project_view(request.state.owner, project_id)
 
     @app.get("/projects/{project_id}/quests")
-    async def get_quests(project_id: str, request: Request):
+    def get_quests(project_id: str, request: Request):
         return quests_view(request.state.owner, project_id)
 
     @app.put("/projects/{project_id}/quests")
-    async def put_quests(project_id: str, request: Request):
+    def put_quests(project_id: str, request: Request):
         """Put this project's setup quests away for good, or bring them back. They never block anything."""
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "dismissed")
         store.get_project(owner, project_id)
         store.record_event(owner, "quest.dismissed" if field(body, "dismissed", bool) else "quest.restored", project_id)
         return quests_view(owner, project_id)
 
     @app.get("/profile")
-    async def get_profile(request: Request):
+    def get_profile(request: Request):
         """Builder level, badges and counts, worked out from what this computer recorded (see progress.py)."""
         owner = request.state.owner
         out = progress.profile(store.progress_facts(owner), ready_biomes())
@@ -742,45 +882,55 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return out
 
     @app.patch("/projects/{project_id}")
-    async def patch_project(project_id: str, request: Request):
-        body = await body_of(request)
-        only(body, "name")
-        store.rename_project(request.state.owner, project_id, clean_name(field(body, "name", str)))
-        return project_view(request.state.owner, project_id)
+    def patch_project(project_id: str, request: Request):
+        """Rename a game. A game has one title: the project name is the title in its blueprint, so a rename is a new
+        revision (it can be undone, and the next build carries the new title)."""
+        owner = request.state.owner
+        body = body_of(request)
+        only(body, "name", "expected_revision")
+        name = clean_name(field(body, "name", str))
+        current = store.get_revision(owner, project_id)
+        expected = field(body, "expected_revision", int, required=False, default=current["revision"])
+        if expected != current["revision"]:
+            raise Conflict("revision.conflict", "The project changed since revision %d (now %d)" % (expected, current["revision"]),
+                           {"expected_revision": expected, "current_revision": current["revision"]})
+        if current["spec"]["title"] != name:
+            spec = dict(current["spec"], title=name)
+            require_valid(dict(spec, id=project_id, revision=current["revision"] + 1))
+            store.append_revision(owner, project_id, expected, spec, "Renamed to %s" % name, "rename")
+        return project_view(owner, project_id)
 
     @app.delete("/projects/{project_id}")
-    async def delete_project(project_id: str, request: Request):
+    def delete_project(project_id: str, request: Request):
         return store.delete_project(request.state.owner, project_id)
 
     @app.post("/projects/{project_id}/duplicate")
-    async def duplicate_project(project_id: str, request: Request):
+    def duplicate_project(project_id: str, request: Request):
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "name", "idempotency_key")
         key = idem_key(request, body)
         req_hash = canonical_hash({"project": project_id, "name": body.get("name")})
-        replay = store.idempotent_get(owner, "project.duplicate", key, req_hash)
-        if replay:
-            return _json(replay[0], replay[1])
-        source = store.get_project(owner, project_id)
-        spec = store.get_revision(owner, project_id)["spec"]
-        name = clean_name(field(body, "name", str, required=False, default=(source["name"] + " copy")[:100]))
-        new_id = store.new_project_id()
-        store.create_project(owner, new_id, name, dict(copy.deepcopy(spec), title=name),
-                             dict(carried(source["origin"]), kind="duplicate", source_project=project_id, source_revision=spec["revision"]))
-        response = project_view(owner, new_id)
-        store.idempotent_put(owner, "project.duplicate", key, req_hash, 201, response)
-        return _json(201, response)
+
+        def work() -> tuple[int, dict]:
+            source = store.get_project(owner, project_id)
+            spec = store.get_revision(owner, project_id)["spec"]
+            name = clean_name(field(body, "name", str, required=False, default=(source["name"] + " copy")[:100]))
+            new_id = store.new_project_id()
+            store.create_project(owner, new_id, name, dict(copy.deepcopy(spec), title=name),
+                                 dict(carried(source["origin"]), kind="duplicate", source_project=project_id, source_revision=spec["revision"]))
+            return 201, project_view(owner, new_id)
+        return once(owner, "project.duplicate", key, req_hash, work)
 
     @app.get("/projects/{project_id}/revisions")
-    async def list_revisions(project_id: str, request: Request):
+    def list_revisions(project_id: str, request: Request):
         owner = request.state.owner
         return {"revisions": store.list_revisions(owner, project_id), "history": store.history_state(owner, project_id),
                 "current_revision": store.get_project(owner, project_id)["current_revision"]}
 
     @app.get("/projects/{project_id}/revisions/{revision}")
-    async def get_revision(project_id: str, revision: int, request: Request):
-        return store.get_revision(request.state.owner, project_id, revision)
+    def get_revision(project_id: str, revision: int, request: Request):
+        return store.get_revision(request.state.owner, project_id, bounded_revision(revision))
 
     def mutate(owner: str, project_id: str, scope: str, key: str, req_hash: str, expected: int, build):
         """Shared path for every mutation: idempotency replay -> build new spec -> validate -> append revision."""
@@ -802,9 +952,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return response
 
     @app.post("/projects/{project_id}/commands")
-    async def post_command(project_id: str, request: Request):
+    def post_command(project_id: str, request: Request):
         owner = request.state.owner
-        command = await body_of(request)
+        command = body_of(request)
         store.get_project(owner, project_id)        # ownership before anything else
         try:
             commands.validate_command(command)
@@ -815,7 +965,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
 
         def build(current: dict):
             if command["command"] == "revision.restore":
-                target = command["parameters"]["revision"]
+                target = bounded_revision(command["parameters"]["revision"])
                 store.get_revision(owner, project_id, target)
                 return None, commands.summarise(command), "restore", target
             try:
@@ -827,9 +977,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                       canonical_hash({k: v for k, v in command.items() if k != "idempotency_key"}), command["expected_revision"], build)
 
     @app.post("/projects/{project_id}/blueprint")
-    async def post_blueprint(project_id: str, request: Request):
+    def post_blueprint(project_id: str, request: Request):
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "expected_revision", "spec", "idempotency_key")
         key = idem_key(request, body)
         expected = field(body, "expected_revision", int)
@@ -843,16 +993,16 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                       lambda _cur: (candidate, "Updated blueprint", "edit", None))
 
     @app.post("/projects/{project_id}/undo")
-    async def undo(project_id: str, request: Request):
-        return await _history(project_id, request, "undo")
+    def undo(project_id: str, request: Request):
+        return _history(project_id, request, "undo")
 
     @app.post("/projects/{project_id}/redo")
-    async def redo(project_id: str, request: Request):
-        return await _history(project_id, request, "redo")
+    def redo(project_id: str, request: Request):
+        return _history(project_id, request, "redo")
 
-    async def _history(project_id: str, request: Request, kind: str):
+    def _history(project_id: str, request: Request, kind: str):
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "expected_revision", "idempotency_key")
         key = idem_key(request, body)
         expected = field(body, "expected_revision", int)
@@ -861,7 +1011,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                       lambda _cur: (None, kind, kind, None))
 
     @app.post("/projects/{project_id}/validate")
-    async def validate_project(project_id: str, request: Request):
+    def validate_project(project_id: str, request: Request):
         owner = request.state.owner
         rev = store.get_revision(owner, project_id)
         diags, world = full_diagnostics(rev["spec"])
@@ -872,7 +1022,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                 "checks": ["schema", "references", "module dependencies", "rules", "resource supply", "spawn safety", "reachability"]}
 
     @app.get("/projects/{project_id}/world/preview")
-    async def world_preview(project_id: str, request: Request):
+    def world_preview(project_id: str, request: Request):
         rev = store.get_revision(request.state.owner, project_id)
         world = generate_cached(rev["spec"]["world"])
         preview = world.preview()
@@ -882,8 +1032,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return preview
 
     @app.post("/world/preview")
-    async def world_preview_config(request: Request):
-        body = await body_of(request)
+    def world_preview_config(request: Request):
+        body = body_of(request)
         only(body, "world")
         cfg = field(body, "world", dict)
         errs = schema_errors("world", cfg)
@@ -894,11 +1044,11 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return generate_cached(cfg).preview()
 
     @app.post("/projects/{project_id}/world")
-    async def configure_world(project_id: str, request: Request):
+    def configure_world(project_id: str, request: Request):
         """World Studio apply. If the new terrain leaves authored objects under water, inside structures or
         unreachable, they are re-placed (same distance from spawn) and the response says so."""
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "expected_revision", "world", "idempotency_key")
         key = idem_key(request, body)
         expected = field(body, "expected_revision", int)
@@ -927,9 +1077,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return result
 
     @app.post("/projects/{project_id}/director")
-    async def project_director(project_id: str, request: Request):
+    def project_director(project_id: str, request: Request):
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "text")
         text = field(body, "text", str)
         if not (1 <= len(text.strip()) <= 500):
@@ -957,42 +1107,60 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
 
     # ---- jobs ---------------------------------------------------------------------------------------------
     @app.post("/projects/{project_id}/jobs")
-    async def create_job(project_id: str, request: Request):
+    def create_job(project_id: str, request: Request):
         owner = request.state.owner
-        body = await body_of(request)
-        only(body, "expected_revision", "idempotency_key")
+        body = body_of(request)
+        only(body, "expected_revision", "idempotency_key", "rebuild")
         key = idem_key(request, body)
         expected = field(body, "expected_revision", int)
+        rebuild = field(body, "rebuild", bool, required=False, default=False)
         project = store.get_project(owner, project_id)
         if project["current_revision"] != expected:
             raise Conflict("revision.conflict", "The project changed since revision %d (now %d)" % (expected, project["current_revision"]),
                            {"expected_revision": expected, "current_revision": project["current_revision"]})
         unfinished = [j for j in store.unfinished_jobs() if j["owner"] == owner]
         existing = next((j for j in store.list_jobs(owner, project_id) if j["idempotency_key"] == key), None)
-        if existing is None and len(unfinished) >= MAX_UNFINISHED_PER_OWNER:
-            raise ApiError(429, "quota.jobs", "At most %d generation jobs can be queued or running at once" % MAX_UNFINISHED_PER_OWNER)
+        if existing is None:
+            # One build per revision. A build of this revision that is still going is returned as it is. A revision
+            # whose content is already built (and checked, where a check can run) is not built again unless the
+            # request says rebuild: the finished job is returned. Either way nothing new is queued or counted.
+            running = store.open_job(owner, project_id, expected)
+            if running is not None:
+                return _json(200, dict(running, reused="running"))
+            build = None if rebuild else store.build_for(owner, project_id, expected)
+            if build is not None and build["runtime_version"] == RUNTIME_VERSION and \
+                    (settings.data_dir / "releases" / build["manifest_hash"]).is_dir() and \
+                    (build["runtime_validated"] or not bridge.available() or not settings.game_check_enabled):
+                done = store.job_for_release(owner, build["id"])
+                if done is not None:
+                    return _json(200, dict(done, reused="built"))
+            if len(unfinished) >= MAX_UNFINISHED_PER_OWNER:
+                raise ApiError(429, "quota.jobs", "At most %d generation jobs can be queued or running at once" % MAX_UNFINISHED_PER_OWNER)
         job, created = store.create_job(owner, project_id, expected, key)
         if created:
             runner.enqueue(job["id"], owner)
         return _json(202 if created else 200, job)
 
     @app.get("/jobs/{job_id}")
-    async def get_job(job_id: str, request: Request):
+    def get_job(job_id: str, request: Request):
         return store.get_job(request.state.owner, job_id)
 
     @app.post("/jobs/{job_id}/cancel")
-    async def cancel_job(job_id: str, request: Request):
-        idem_key(request, await body_of(request))
+    def cancel_job(job_id: str, request: Request):
+        # Cancelling is the same however many times it is asked, so no idempotency key is needed (one is accepted).
+        body_of(request)
         return store.request_cancel(request.state.owner, job_id)
 
     @app.get("/jobs")
-    async def list_jobs(request: Request, project_id: str | None = None):
-        return {"jobs": store.list_jobs(request.state.owner, project_id), "provider": director.PROVIDER,
+    def list_jobs(request: Request, project_id: str | None = None, limit: int = 100):
+        if not (1 <= limit <= 500):
+            raise ApiError(400, "request.invalid_field", "limit must be 1 to 500", "/limit")
+        return {"jobs": store.list_jobs(request.state.owner, project_id, limit), "provider": director.PROVIDER,
                 "billing": "disabled", "total_cost": 0}
 
     # ---- assets -------------------------------------------------------------------------------------------
     @app.get("/assets")
-    async def list_assets(q: str = "", category: str = ""):
+    def list_assets(q: str = "", category: str = ""):
         needle = q.strip().lower()[:100]
         out = []
         for asset_id, a in catalogue.assets().items():
@@ -1004,12 +1172,12 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                 "provenance": catalogue.provenance(), "categories": sorted({a["category"] for a in catalogue.assets().values()})}
 
     @app.post("/assets/import")
-    async def import_asset():
+    def import_asset():
         raise ApiError(501, "import.unavailable", "External asset import is disabled in this pre-alpha: isolated validation of untrusted files is not implemented.")
 
     # ---- releases, discover, library ----------------------------------------------------------------------
     @app.get("/releases")
-    async def list_releases(request: Request, q: str = "", genre: str = "", biome: str = ""):
+    def list_releases(request: Request, q: str = "", genre: str = "", biome: str = ""):
         owner = request.state.owner
         lib = {e["release_id"]: e for e in store.library(owner)}
         needle = q.strip().lower()[:100]
@@ -1024,36 +1192,35 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return {"releases": out, "total": len(all_listed)}
 
     @app.get("/projects/{project_id}/builds")
-    async def list_builds(project_id: str, request: Request):
+    def list_builds(project_id: str, request: Request):
         owner = request.state.owner
         store.get_project(owner, project_id)
         return {"builds": [release_view(owner, r) for r in store.list_releases(owner, listed_only=False, project_id=project_id)]}
 
     @app.post("/projects/{project_id}/releases")
-    async def publish_release(project_id: str, request: Request):
+    def publish_release(project_id: str, request: Request):
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "revision", "confirm", "idempotency_key")
-        idem_key(request, body)
+        key = idem_key(request, body)
         if field(body, "confirm", bool) is not True:
             raise ApiError(400, "release.confirmation_required", "Publishing a local release needs explicit confirmation")
         project = store.get_project(owner, project_id)
-        revision = field(body, "revision", int, required=False, default=project["current_revision"])
-        build = next((b for b in store.list_releases(owner, listed_only=False, project_id=project_id) if b["revision"] == revision), None)
+        revision = bounded_revision(field(body, "revision", int, required=False, default=project["current_revision"]))
+        build = store.build_for(owner, project_id, revision)
         if build is None:
-            raise Conflict("release.build_required", "Revision %d has not been generated yet. Generate it first." % revision,
+            raise Conflict("release.build_required", "Revision %d has not been built yet. Fire it first." % revision,
                            {"revision": revision})
-        # One listed version per game: publishing a revision replaces whichever revision was listed before.
-        # Older builds are immutable and stay installed; they are only removed from Discover.
-        replaced = [b["id"] for b in store.list_releases(owner, listed_only=True, project_id=project_id) if b["id"] != build["id"]]
-        for other in replaced:
-            store.set_release_flags(owner, other, listed=False)
-        if not build["listed"]:
-            store.record_event(owner, "release.published", project_id, build["id"], {"revision": build["revision"]})
-        return dict(release_view(owner, store.set_release_flags(owner, build["id"], listed=True)), replaced=replaced)
+
+        def work() -> tuple[int, dict]:
+            # One listed version per game: publishing a revision replaces whichever revision was listed before, in one
+            # transaction. Older builds are immutable and stay installed; they are only removed from Discover.
+            release, replaced = store.publish_release(owner, project_id, build["id"])
+            return 200, dict(release_view(owner, release), replaced=replaced)
+        return once(owner, "release.publish", key, canonical_hash({"project": project_id, "release": build["id"]}), work)
 
     @app.get("/releases/{release_id}")
-    async def get_release(release_id: str, request: Request):
+    def get_release(release_id: str, request: Request):
         owner = request.state.owner
         release = store.get_release(owner, release_id)
         view = release_view(owner, release)
@@ -1071,13 +1238,13 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return view
 
     @app.delete("/releases/{release_id}")
-    async def unlist_release(release_id: str, request: Request):
+    def unlist_release(release_id: str, request: Request):
         owner = request.state.owner
         release = store.set_release_flags(owner, release_id, listed=False)
         return {"unlisted": release["id"], "package_retained": True, "saves_retained": True}
 
     @app.get("/releases/{release_id}/capture")
-    async def release_capture(release_id: str, request: Request):
+    def release_capture(release_id: str, request: Request):
         release = store.get_release(request.state.owner, release_id)
         path = settings.data_dir / "captures" / (release["manifest_hash"] + ".png")
         if not release["capture"] or not path.is_file():
@@ -1085,101 +1252,103 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return Response(path.read_bytes(), media_type="image/png")
 
     @app.post("/releases/{release_id}/remix")
-    async def remix_release(release_id: str, request: Request):
+    def remix_release(release_id: str, request: Request):
         owner = request.state.owner
-        body = await body_of(request)
+        body = body_of(request)
         only(body, "name", "idempotency_key")
         key = idem_key(request, body)
         release = store.get_release(owner, release_id)
         req_hash = canonical_hash({"release": release_id, "name": body.get("name")})
-        replay = store.idempotent_get(owner, "release.remix", key, req_hash)
-        if replay:
-            return _json(replay[0], replay[1])
-        path = bridge.package_dir("releases", release["manifest_hash"])
-        compiler.verify_package(path)
-        spec = compiler.read_package_json(path, "game.json")
-        name = clean_name(field(body, "name", str, required=False, default=(spec["title"] + " remix")[:100]))
-        new_id = store.new_project_id()
-        store.create_project(owner, new_id, name, dict(spec, title=name),
-                             dict(carried(store.project_origin(owner, release["project_id"])), kind="remix", source_release=release_id))
-        response = project_view(owner, new_id)
-        store.idempotent_put(owner, "release.remix", key, req_hash, 201, response)
-        return _json(201, response)
+
+        def work() -> tuple[int, dict]:
+            path = bridge.package_dir("releases", release["manifest_hash"])
+            compiler.verify_package(path)
+            spec = compiler.read_package_json(path, "game.json")
+            name = clean_name(field(body, "name", str, required=False, default=(spec["title"] + " remix")[:100]))
+            new_id = store.new_project_id()
+            store.create_project(owner, new_id, name, dict(spec, title=name),
+                                 dict(carried(store.project_origin(owner, release["project_id"])), kind="remix", source_release=release_id))
+            return 201, project_view(owner, new_id)
+        return once(owner, "release.remix", key, req_hash, work)
 
     @app.post("/releases/{release_id}/launch")
-    async def launch_release(release_id: str, request: Request):
+    def launch_release(release_id: str, request: Request):
         owner = request.state.owner
-        idem = idem_key(request, await body_of(request))
+        idem = idem_key(request, body_of(request))
         release = store.get_release(owner, release_id)
         req_hash = canonical_hash({"release": release_id})
-        replay = store.idempotent_get(owner, "launch", idem, req_hash)
-        if replay:
-            return _json(200, store.get_launch(owner, replay[1]["id"]))
-        if release["runtime_version"] != RUNTIME_VERSION:
-            raise ApiError(409, "release.incompatible", "This release needs runtime %s; installed runtime is %s"
-                           % (release["runtime_version"], RUNTIME_VERSION))
-        path = bridge.package_dir("releases", release["manifest_hash"])
-        try:
-            compiler.verify_package(path)       # verify before handing anything to the runtime (it verifies again)
-        except compiler.PackageError as exc:
-            raise ApiError(409, exc.code, "The installed package failed verification: %s" % exc)
-        prefs = dict(SETTINGS_DEFAULTS, **store.get_settings(owner))
-        launch = bridge.launch(owner, "play", path, ["--mode=play", "--save-dir=" + bridge.save_dir(release["manifest_hash"], owner).as_posix(),
-                                                     "--quality=" + prefs["graphics_quality"],
-                                                     "--window=" + prefs["window_mode"]], release_id=release_id)
-        store.idempotent_put(owner, "launch", idem, req_hash, 202, {"id": launch["id"]})
-        return _json(202, launch)
+
+        def work() -> tuple[int, dict]:
+            if not compiler.runtime_accepts(release["runtime_version"]):
+                raise ApiError(409, "release.incompatible", "This release needs runtime %s; installed runtime is %s"
+                               % (release["runtime_version"], RUNTIME_VERSION))
+            path = bridge.package_dir("releases", release["manifest_hash"])
+            try:
+                compiler.verify_package(path)       # verify before handing anything to the runtime (it verifies again)
+            except compiler.PackageError as exc:
+                raise ApiError(409, exc.code, "The installed package failed verification: %s" % exc)
+            prefs = dict(SETTINGS_DEFAULTS, **store.get_settings(owner))
+            return 202, bridge.launch(owner, "play", path, ["--mode=play", "--save-dir=" + bridge.save_dir(release["manifest_hash"], owner).as_posix(),
+                                                            "--quality=" + prefs["graphics_quality"],
+                                                            "--window=" + prefs["window_mode"]], release_id=release_id)
+        return once(owner, "launch", idem, req_hash, work)
 
     @app.get("/launches/{launch_id}")
-    async def get_launch(launch_id: str, request: Request):
+    def get_launch(launch_id: str, request: Request):
         launch = store.get_launch(request.state.owner, launch_id)
         return dict(launch, output=bridge.output(launch_id)[-40:])
 
     @app.post("/launches/{launch_id}/stop")
-    async def stop_launch(launch_id: str, request: Request):
+    def stop_launch(launch_id: str, request: Request):
         launch = store.get_launch(request.state.owner, launch_id)
         return {"id": launch["id"], "stopping": bridge.stop(launch_id)}
 
     @app.post("/projects/{project_id}/playtest")
-    async def playtest(project_id: str, request: Request):
+    def playtest(project_id: str, request: Request):
         owner = request.state.owner
-        idem_key(request, await body_of(request))
-        _rev, path, _hash = draft_package(owner, project_id)
-        prefs = dict(SETTINGS_DEFAULTS, **store.get_settings(owner))
-        launch = bridge.launch(owner, "playtest", path, ["--mode=playtest", "--quality=" + prefs["graphics_quality"],
-                                                         "--window=" + prefs["window_mode"]], project_id=project_id)
-        return _json(202, launch)
+        key = idem_key(request, body_of(request))
+
+        def work() -> tuple[int, dict]:
+            _rev, path, _hash = draft_package(owner, project_id)
+            prefs = dict(SETTINGS_DEFAULTS, **store.get_settings(owner))
+            return 202, bridge.launch(owner, "playtest", path, ["--mode=playtest", "--quality=" + prefs["graphics_quality"],
+                                                                "--window=" + prefs["window_mode"]], project_id=project_id)
+        return once(owner, "launch.playtest", key, canonical_hash({"project": project_id}), work)
 
     @app.post("/projects/{project_id}/editor")
-    async def open_editor(project_id: str, request: Request):
+    def open_editor(project_id: str, request: Request):
         owner = request.state.owner
-        idem_key(request, await body_of(request))
-        _rev, path, _hash = draft_package(owner, project_id)
-        launch = bridge.launch(owner, "editor", path, ["--mode=edit", "--project=" + project_id,
-                                                       "--api=http://127.0.0.1:%d" % settings.port,
-                                                       "--drafts=" + (settings.data_dir / "drafts").as_posix()],
-                               project_id=project_id, with_token=True)
-        return _json(202, launch)
+        key = idem_key(request, body_of(request))
+
+        def work() -> tuple[int, dict]:
+            _rev, path, _hash = draft_package(owner, project_id)
+            return 202, bridge.launch(owner, "editor", path, ["--mode=edit", "--project=" + project_id,
+                                                              "--api=http://127.0.0.1:%d" % settings.port,
+                                                              "--drafts=" + (settings.data_dir / "drafts").as_posix()],
+                                      project_id=project_id, with_token=True)
+        return once(owner, "launch.editor", key, canonical_hash({"project": project_id}), work)
 
     @app.post("/studio/new-game")
-    async def open_new_game(request: Request):
+    def open_new_game(request: Request):
         """Opens New game in Kiln Studio: the same registry and presets as the web app, read back through this API."""
         owner = request.state.owner
-        idem_key(request, await body_of(request))
-        launch = bridge.launch(owner, "newgame", None, ["--mode=newgame", "--api=http://127.0.0.1:%d" % settings.port,
-                                                        "--drafts=" + (settings.data_dir / "drafts").as_posix()],
-                               with_token=True)
-        return _json(202, launch)
+        key = idem_key(request, body_of(request))
+
+        def work() -> tuple[int, dict]:
+            return 202, bridge.launch(owner, "newgame", None, ["--mode=newgame", "--api=http://127.0.0.1:%d" % settings.port,
+                                                               "--drafts=" + (settings.data_dir / "drafts").as_posix()],
+                                      with_token=True)
+        return once(owner, "launch.newgame", key, canonical_hash({"studio": "newgame"}), work)
 
     @app.post("/projects/{project_id}/draft")
-    async def compile_draft(project_id: str, request: Request):
+    def compile_draft(project_id: str, request: Request):
         """Used by the native studio after an edit: compiles the current revision and returns its package reference."""
         owner = request.state.owner
         rev, _path, manifest_hash = draft_package(owner, project_id)
         return {"revision": rev["revision"], "package_ref": manifest_hash}
 
     @app.get("/library")
-    async def get_library(request: Request):
+    def get_library(request: Request):
         owner = request.state.owner
         out = []
         for entry in store.library(owner):
@@ -1192,25 +1361,25 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return {"entries": out}
 
     @app.put("/library/{release_id}")
-    async def put_library(release_id: str, request: Request):
+    def put_library(release_id: str, request: Request):
         return store.library_put(request.state.owner, release_id)
 
     @app.delete("/library/{release_id}")
-    async def delete_library(release_id: str, request: Request):
+    def delete_library(release_id: str, request: Request):
         if not store.library_remove(request.state.owner, release_id):
             raise NotFound("library entry")
         return {"removed": release_id}
 
     # ---- settings -------------------------------------------------------------------------------------------
     @app.get("/settings")
-    async def get_settings(request: Request):
+    def get_settings(request: Request):
         return {"settings": dict(SETTINGS_DEFAULTS, **store.get_settings(request.state.owner)),
                 "options": {k: list(v) for k, v in SETTINGS_SCHEMA.items()},
                 "shortcut_defaults": dict(SHORTCUT_DEFAULTS), "shortcut_reserved": list(SHORTCUT_RESERVED)}
 
     @app.put("/settings")
-    async def put_settings(request: Request):
-        body = await body_of(request)
+    def put_settings(request: Request):
+        body = body_of(request)
         for key, value in body.items():
             if key not in SETTINGS_DEFAULTS:
                 raise ApiError(400, "request.unknown_field", "Unknown setting %s" % key, "/" + key)
@@ -1220,7 +1389,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return {"settings": dict(SETTINGS_DEFAULTS, **store.put_settings(request.state.owner, body))}
 
     @app.delete("/settings")
-    async def reset_settings(request: Request):
+    def reset_settings(request: Request):
         store.reset_settings(request.state.owner)
         return {"settings": dict(SETTINGS_DEFAULTS)}
 

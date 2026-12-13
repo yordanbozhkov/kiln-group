@@ -46,7 +46,7 @@ def make_settings(tmp_path, with_runtime=False, **overrides):
     exe, console = godot_paths()
     kwargs = dict(data_dir=tmp_path / "data", tokens={TOKEN: "local-dev", OTHER_TOKEN: "other-dev"},
                   godot_exe=exe if with_runtime else None, godot_console_exe=console if with_runtime else None,
-                  capture_enabled=False)
+                  capture_enabled=False, extra_hosts=("testserver",))
     kwargs.update(overrides)
     return Settings(**kwargs)
 

@@ -71,11 +71,13 @@ def test_cross_origin_requests_are_rejected(api):
     assert api.get("/projects").json()["projects"] == []
 
 
-def test_allowed_origin_gets_narrow_cors(api):
+def test_no_cors_is_granted_even_to_the_web_origin(api):
+    # The browser never calls this API (it has no token): only the web relay and the native studio do. So the
+    # web origin is accepted, but no CORS grant is sent and a preflight is not answered.
     r = api.client.get("/projects", headers=api.headers(Origin=ORIGIN))
-    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == ORIGIN
+    assert r.status_code == 200 and "access-control-allow-origin" not in r.headers
     pre = api.client.options("/projects", headers={"Origin": ORIGIN, "Access-Control-Request-Method": "POST"})
-    assert pre.status_code == 204 and pre.headers["access-control-allow-origin"] == ORIGIN
+    assert pre.status_code == 405 and "access-control-allow-origin" not in pre.headers
 
 
 def test_unexpected_host_header_is_rejected(api):
@@ -353,9 +355,12 @@ def test_job_cancellation_never_marks_unfinished_stages_complete(tmp_path):
 def test_job_queue_limit(tmp_path):
     with TestClient(create_app(make_settings(tmp_path, job_stage_delay_s=0.3))) as client:
         api = Api(client)
-        project = new_project(api)
-        codes = [api.post(f"/projects/{project['id']}/jobs", {"expected_revision": 1}).status_code for _ in range(5)]
+        projects = [new_project(api) for _ in range(5)]
+        codes = [api.post(f"/projects/{p['id']}/jobs", {"expected_revision": 1}).status_code for p in projects]
         assert codes[:3] == [202, 202, 202] and 429 in codes[3:]
+        # Asking again for a revision that is already being built returns that build; nothing new is queued.
+        again = api.post(f"/projects/{projects[0]['id']}/jobs", {"expected_revision": 1})
+        assert again.status_code == 200 and again.json()["reused"] == "running"
         for j in api.get("/jobs").json()["jobs"]:
             api.post(f"/jobs/{j['id']}/cancel")
 

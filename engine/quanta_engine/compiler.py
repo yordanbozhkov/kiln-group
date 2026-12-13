@@ -19,7 +19,7 @@ import secrets
 import shutil
 from pathlib import Path
 
-from . import CANONICAL_ALGORITHM, CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
+from . import CANONICAL_ALGORITHM, CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION, runtime_accepts
 from . import catalogue
 from .canonical import CanonicalError, canonical_bytes, canonical_hash, parse_strict, sha256_hex
 from .contracts import schema_errors
@@ -217,7 +217,7 @@ def verify_package(path: Path) -> dict:
     errs = schema_errors("release-manifest", manifest)
     if errs:
         raise PackageError("package.manifest_schema", errs[0]["message"])
-    if manifest["runtime_version"] != RUNTIME_VERSION:
+    if not runtime_accepts(manifest["runtime_version"]):
         raise PackageError("package.runtime_version", "package targets runtime %s, this build is %s"
                            % (manifest["runtime_version"], RUNTIME_VERSION))
     listed = [f["path"] for f in manifest["files"]]

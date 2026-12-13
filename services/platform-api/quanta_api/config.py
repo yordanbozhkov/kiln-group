@@ -24,6 +24,7 @@ class Settings:
     game_check_enabled: bool = True
     job_stage_delay_s: float = 0.0              # test hook: slows stages so cancellation can be exercised
     extra_origins: tuple[str, ...] = ()
+    extra_hosts: tuple[str, ...] = ()           # tests add "testserver"; a normal run accepts only its own loopback address
     environment: str = "development"
     allowed_origins: tuple[str, ...] = field(init=False)
     allowed_hosts: tuple[str, ...] = field(init=False)
@@ -34,13 +35,33 @@ class Settings:
             raise RuntimeError("Only the local development environment is implemented in this pre-alpha")
         self.data_dir = Path(self.data_dir).resolve()
         self.allowed_origins = tuple("http://%s:%d" % (h, self.web_port) for h in ("127.0.0.1", "localhost")) + tuple(self.extra_origins)
-        self.allowed_hosts = tuple("%s:%d" % (h, self.port) for h in ("127.0.0.1", "localhost")) + ("testserver",)
+        self.allowed_hosts = tuple("%s:%d" % (h, self.port) for h in ("127.0.0.1", "localhost")) + tuple(self.extra_hosts)
         for name in ("releases", "drafts", "saves", "captures", "logs", "tmp"):
             (self.data_dir / name).mkdir(parents=True, exist_ok=True)
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "quanta.db"
+
+    def claim_data_dir(self):
+        """Hold the data folder for this process. A second API started on the same folder would re-queue and run
+        the same builds, so it is refused with a clear message. Returns the open lock file: keep it for the life of
+        the process (the operating system lets go of it when the process ends, however it ends)."""
+        (self.data_dir / "run").mkdir(parents=True, exist_ok=True)
+        handle = open(self.data_dir / "run" / "api.lock", "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            raise RuntimeError("Kiln is already running on this data folder (%s). Stop it first, or start this copy "
+                               "with a different data folder." % self.data_dir) from None
+        return handle
 
     def runtime_available(self) -> bool:
         return bool(self.godot_exe and self.godot_exe.is_file() and self.godot_console_exe and self.godot_console_exe.is_file()

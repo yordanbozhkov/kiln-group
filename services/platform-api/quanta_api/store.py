@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from quanta_engine.canonical import canonical_bytes, sha256_hex
@@ -67,6 +67,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     """),
 ]
 MAX_SAVED_PRESETS = 50
+IDEMPOTENCY_HOURS = 24             # how long a finished request can be replayed by its key
+MIGRATION_BACKUPS_KEPT = 3
 MAX_EVENTS_PER_OWNER = 20000
 USAGE_PREFIX = "newgame."          # New game usage counts; everything else in the log is builder progress
 
@@ -94,6 +96,8 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.execute("PRAGMA synchronous=NORMAL")
+        self._path = db_path
+        self._spec_keys: dict[tuple[str, int, bool], str] = {}      # revisions never change, so their hashes do not either
         self._migrate()
 
     def close(self) -> None:
@@ -104,6 +108,9 @@ class Store:
         with self._lock:
             self._db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)")
             done = {r[0] for r in self._db.execute("SELECT version FROM schema_migrations")}
+            pending = [v for v, _sql in MIGRATIONS if v not in done]
+            if done and pending:
+                self._backup("before-v%d" % pending[0])
             for version, sql in MIGRATIONS:
                 if version in done:
                     continue
@@ -116,6 +123,23 @@ class Store:
                 except BaseException:
                     self._db.execute("ROLLBACK")
                     raise
+
+    def _backup(self, label: str) -> Path | None:
+        """A copy of the database next to it, taken before a migration changes its shape. The newest few are kept."""
+        folder = self._path.parent / "backups"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / ("quanta-%s-%s.db" % (label, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")))
+            copy = sqlite3.connect(str(target))
+            try:
+                self._db.backup(copy)
+            finally:
+                copy.close()
+            for old in sorted(folder.glob("quanta-*.db"), key=lambda p: p.stat().st_mtime, reverse=True)[MIGRATION_BACKUPS_KEPT:]:
+                old.unlink(missing_ok=True)
+            return target
+        except (OSError, sqlite3.Error):
+            return None          # a missing backup must not stop Kiln from starting; the migration itself is transactional
 
     def schema_version(self) -> int:
         with self._lock:
@@ -181,19 +205,78 @@ class Store:
     def get_project(self, owner: str, project_id: str) -> dict:
         return self._project_dict(self._project_row(owner, project_id))
 
-    def rename_project(self, owner: str, project_id: str, name: str) -> dict:
-        with self.tx() as db:
-            self._project_row(owner, project_id)
-            db.execute("UPDATE projects SET name = ?, updated_at = ? WHERE id = ? AND owner = ?", (name, now(), project_id, owner))
-        return self.get_project(owner, project_id)
+    def reconcile_titles(self) -> int:
+        """A game has one title. Projects from before that rule can hold a project name that differs from the game
+        title in their blueprint: the name is what the builder sees everywhere, so it wins, as a new revision."""
+        rows = self._all("SELECT p.id, p.owner, p.name, p.current_revision, v.canonical_spec FROM projects p JOIN revisions v "
+                         "ON v.project_id = p.id AND v.revision = p.current_revision WHERE p.deleted_at IS NULL")
+        fixed = 0
+        for r in rows:
+            spec = json.loads(r["canonical_spec"])
+            if spec.get("title") != r["name"]:
+                self.append_revision(r["owner"], r["id"], r["current_revision"], dict(spec, title=r["name"]),
+                                     "Game title matched to the project name", "rename")
+                fixed += 1
+        return fixed
 
     def delete_project(self, owner: str, project_id: str) -> dict:
-        """Soft delete. Releases, their packages and save state are intentionally retained."""
+        """Soft delete. Releases, their packages and save state are intentionally retained. Builds of the project
+        that have not finished are cancelled, so nothing is built (or counted) for a project that is gone."""
         with self.tx() as db:
             self._project_row(owner, project_id)
-            db.execute("UPDATE projects SET deleted_at = ? WHERE id = ? AND owner = ?", (now(), project_id, owner))
+            ts = now()
+            db.execute("UPDATE projects SET deleted_at = ? WHERE id = ? AND owner = ?", (ts, project_id, owner))
+            db.execute("UPDATE usage SET status = 'cancelled' WHERE job_id IN (SELECT id FROM jobs WHERE project_id = ? AND owner = ? "
+                       "AND state = 'queued')", (project_id, owner))
+            db.execute("UPDATE jobs SET state = 'cancelled', updated_at = ? WHERE project_id = ? AND owner = ? AND state = 'queued'",
+                       (ts, project_id, owner))
+            db.execute("UPDATE jobs SET state = 'cancel_requested', updated_at = ? WHERE project_id = ? AND owner = ? AND state = 'running'",
+                       (ts, project_id, owner))
             kept = db.execute("SELECT COUNT(*) FROM releases WHERE project_id = ? AND owner = ?", (project_id, owner)).fetchone()[0]
         return {"deleted": project_id, "releases_retained": kept}
+
+    def deleted_projects(self, owner: str) -> list[dict]:
+        rows = self._all("SELECT * FROM projects WHERE owner = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC", (owner,))
+        return [dict(self._project_dict(r), deleted_at=r["deleted_at"]) for r in rows]
+
+    def restore_project(self, owner: str, project_id: str) -> dict:
+        with self.tx() as db:
+            row = db.execute("SELECT 1 FROM projects WHERE id = ? AND owner = ? AND deleted_at IS NOT NULL", (project_id, owner)).fetchone()
+            if row is None:
+                raise NotFound("deleted project")
+            db.execute("UPDATE projects SET deleted_at = NULL, updated_at = ? WHERE id = ? AND owner = ?", (now(), project_id, owner))
+        return self.get_project(owner, project_id)
+
+    def spec_key(self, project_id: str, revision: int, award: bool = False) -> str | None:
+        """A hash of what a revision holds. For builds it leaves out only the revision number, so undoing, redoing or
+        restoring back to content that was built finds that build. For awards it also leaves out the id and the title,
+        so a copy that changed nothing is the same game as the one it was copied from."""
+        cache_key = (project_id, revision, award)
+        if cache_key in self._spec_keys:
+            return self._spec_keys[cache_key]
+        row = self._one("SELECT canonical_spec FROM revisions WHERE project_id = ? AND revision = ?", (project_id, revision))
+        if row is None:
+            return None
+        spec = json.loads(row["canonical_spec"])
+        for field_name in ("revision", "id", "title") if award else ("revision",):
+            spec.pop(field_name, None)
+        key = sha256_hex(canonical_bytes(spec))
+        with self._lock:
+            if len(self._spec_keys) > 8192:
+                self._spec_keys.clear()
+            self._spec_keys[cache_key] = key
+        return key
+
+    def build_for(self, owner: str, project_id: str, revision: int, builds: list[dict] | None = None) -> dict | None:
+        """The build that holds a revision's content: the build of that revision, or of another revision with the
+        same content (reached by undo, redo, restore, or by editing back)."""
+        builds = builds if builds is not None else self.list_releases(owner, listed_only=False, project_id=project_id)
+        exact = next((b for b in builds if b["revision"] == revision), None)
+        if exact is not None or not builds:
+            return exact
+        wanted = self.spec_key(project_id, revision)
+        same = [b for b in builds if wanted is not None and self.spec_key(project_id, b["revision"]) == wanted]
+        return max(same, key=lambda b: b["revision"]) if same else None
 
     def get_revision(self, owner: str, project_id: str, revision: int | None = None) -> dict:
         project = self._project_row(owner, project_id)
@@ -260,7 +343,10 @@ class Store:
             ts = now()
             db.execute("INSERT INTO revisions VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        (project_id, new_rev, text, sha256_hex(text.encode()), current, ts, summary, kind, logical, edit_parent, json.dumps(redo)))
-            db.execute("UPDATE projects SET current_revision = ?, updated_at = ? WHERE id = ?", (new_rev, ts, project_id))
+            # One title: the project name is the game title of the current revision, through every edit, undo and restore.
+            title = spec.get("title")
+            name = title if isinstance(title, str) and title else project["name"]
+            db.execute("UPDATE projects SET current_revision = ?, updated_at = ?, name = ? WHERE id = ?", (new_rev, ts, name, project_id))
         return self.get_revision(owner, project_id, new_rev)
 
     # ---- idempotency ------------------------------------------------------------------------------
@@ -270,12 +356,45 @@ class Store:
             return None
         if row["request_hash"] != request_hash:
             raise Conflict("idempotency.mismatch", "This idempotency key was already used with a different request")
+        if row["status_code"] == 0:               # claimed by a request that has not finished
+            return None
         return row["status_code"], json.loads(row["response"])
+
+    def idempotent_claim(self, owner: str, scope: str, key: str, request_hash: str) -> tuple[str, tuple[int, dict] | None]:
+        """Claim a key before doing the work it guards, in one transaction, so two requests with the same key can
+        never both do the work. Returns ("claimed", None) when this caller should do it, ("replay", (status, body))
+        when it is already done, or ("pending", None) while another request is still doing it."""
+        with self.tx() as db:
+            row = db.execute("SELECT * FROM idempotency WHERE owner = ? AND scope = ? AND key = ?", (owner, scope, key)).fetchone()
+            if row is None:
+                db.execute("INSERT INTO idempotency VALUES (?,?,?,?,?,?,?)", (owner, scope, key, request_hash, 0, "null", now()))
+                return "claimed", None
+        if row["request_hash"] != request_hash:
+            raise Conflict("idempotency.mismatch", "This idempotency key was already used with a different request")
+        if row["status_code"] == 0:
+            return "pending", None
+        return "replay", (row["status_code"], json.loads(row["response"]))
 
     def idempotent_put(self, owner: str, scope: str, key: str, request_hash: str, status_code: int, response: dict) -> None:
         with self.tx() as db:
-            db.execute("INSERT OR IGNORE INTO idempotency VALUES (?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO idempotency VALUES (?,?,?,?,?,?,?) ON CONFLICT(owner, scope, key) DO UPDATE SET "
+                       "status_code = excluded.status_code, response = excluded.response WHERE idempotency.status_code = 0",
                        (owner, scope, key, request_hash, status_code, json.dumps(response), now()))
+
+    def idempotent_release(self, owner: str, scope: str, key: str) -> None:
+        """Give a claimed key back when the work failed, so the same request can be tried again."""
+        with self.tx() as db:
+            db.execute("DELETE FROM idempotency WHERE owner = ? AND scope = ? AND key = ? AND status_code = 0", (owner, scope, key))
+
+    def idempotent_sweep(self, unfinished: bool = False) -> int:
+        """Forget finished requests older than a day. With unfinished=True (at start-up) also drop claims a previous
+        run never finished."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=IDEMPOTENCY_HOURS)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        with self.tx() as db:
+            gone = db.execute("DELETE FROM idempotency WHERE created_at < ?", (cutoff,)).rowcount
+            if unfinished:
+                gone += db.execute("DELETE FROM idempotency WHERE status_code = 0").rowcount
+        return gone
 
     # ---- jobs ---------------------------------------------------------------------------------------
     @staticmethod
@@ -331,15 +450,28 @@ class Store:
 
     def request_cancel(self, owner: str, job_id: str) -> dict:
         with self.tx() as db:
-            row = db.execute("SELECT state FROM jobs WHERE id = ? AND owner = ?", (job_id, owner)).fetchone()
+            row = db.execute("SELECT state, stage FROM jobs WHERE id = ? AND owner = ?", (job_id, owner)).fetchone()
             if row is None:
                 raise NotFound("job")
             if row["state"] == "queued":
                 db.execute("UPDATE jobs SET state = 'cancelled', updated_at = ? WHERE id = ?", (now(), job_id))
                 db.execute("UPDATE usage SET status = 'cancelled' WHERE job_id = ?", (job_id,))
             elif row["state"] == "running":
+                if row["stage"] == "delivery":
+                    raise Conflict("job.finishing", "This build is already being delivered and can no longer be cancelled")
                 db.execute("UPDATE jobs SET state = 'cancel_requested', updated_at = ? WHERE id = ?", (now(), job_id))
         return self.get_job(owner, job_id)
+
+    def open_job(self, owner: str, project_id: str, revision: int) -> dict | None:
+        """A build of this revision that has not finished yet, if there is one."""
+        row = self._one("SELECT * FROM jobs WHERE owner = ? AND project_id = ? AND base_revision = ? AND state IN ('queued','running') "
+                        "ORDER BY created_at DESC LIMIT 1", (owner, project_id, revision))
+        return self._job_dict(row) if row else None
+
+    def job_for_release(self, owner: str, release_id: str) -> dict | None:
+        row = self._one("SELECT * FROM jobs WHERE owner = ? AND release_id = ? AND state = 'succeeded' ORDER BY updated_at DESC LIMIT 1",
+                        (owner, release_id))
+        return self._job_dict(row) if row else None
 
     def job_state(self, job_id: str) -> str | None:
         row = self._one("SELECT state FROM jobs WHERE id = ?", (job_id,))
@@ -395,6 +527,25 @@ class Store:
             if "capture" in flags:
                 db.execute("UPDATE releases SET capture = ? WHERE id = ? AND owner = ?", (int(flags["capture"]), release_id, owner))
         return self.get_release(owner, release_id)
+
+    def publish_release(self, owner: str, project_id: str, release_id: str) -> tuple[dict, list[str]]:
+        """List one build of a project and unlist whichever was listed before, in one transaction, so a crash can
+        never leave a game with nothing listed. Returns the release and the ids it replaced."""
+        with self.tx() as db:
+            row = db.execute("SELECT listed, revision FROM releases WHERE id = ? AND owner = ? AND project_id = ?",
+                             (release_id, owner, project_id)).fetchone()
+            if row is None:
+                raise NotFound("release")
+            replaced = [r["id"] for r in db.execute("SELECT id FROM releases WHERE owner = ? AND project_id = ? AND listed = 1 AND id != ?",
+                                                    (owner, project_id, release_id)).fetchall()]
+            db.execute("UPDATE releases SET listed = 0, listed_at = NULL WHERE owner = ? AND project_id = ? AND listed = 1 AND id != ?",
+                       (owner, project_id, release_id))
+            if not row["listed"]:
+                ts = now()
+                db.execute("UPDATE releases SET listed = 1, listed_at = ? WHERE id = ? AND owner = ?", (ts, release_id, owner))
+                db.execute("INSERT INTO events (owner, kind, project_id, subject, data, created_at) VALUES (?,?,?,?,?,?)",
+                           (owner, "release.published", project_id, release_id, json.dumps({"revision": row["revision"]}), ts))
+        return self.get_release(owner, release_id), replaced
 
     def library(self, owner: str) -> list[dict]:
         rows = self._all("SELECT l.release_id, l.added_at, l.last_played, l.saved FROM library l WHERE l.owner = ? "
@@ -542,47 +693,87 @@ class Store:
         with self.tx() as db:
             return db.execute("DELETE FROM events WHERE owner = ? AND kind LIKE ?", (owner, prefix + "%")).rowcount
 
-    def progress_facts(self, owner: str, project_id: str | None = None) -> dict:
-        """What builder progress is counted from (see progress.py): rows that were written when the thing happened.
+    def _progress_rows(self, owner: str) -> tuple[dict[str, dict], dict[str, list[dict]]]:
+        """Every recorded row progress is counted from, for all of an owner's projects, read in one pass.
 
-        Without a project, games Kiln installed itself (origin "showcase") are left out: the builder did not make
-        them. With a project, only that project's rows are returned, whatever its origin. Deleted projects still
-        count, because what was done in them was done.
+        A world is a build that was produced: one per release, however many jobs led to it. A job that finished
+        after its project was deleted is not counted. Each world and each published release carries a hash of the
+        game it holds ("content"), so the same game is not counted twice across copies.
         """
-        own = {r["id"]: json.loads(r["origin"]).get("kind") for r in self._all("SELECT id, origin FROM projects WHERE owner = ?", (owner,))}
+        projects = {r["id"]: {"kind": json.loads(r["origin"]).get("kind"), "deleted_at": r["deleted_at"]}
+                    for r in self._all("SELECT id, origin, deleted_at FROM projects WHERE owner = ?", (owner,))}
 
-        def keep(pid: str | None) -> bool:
-            if pid is None or pid not in own:
-                return False
-            return pid == project_id if project_id is not None else own[pid] != "showcase"
-        worlds, failed = [], []
-        for r in self._all("SELECT j.project_id, j.state, j.error, j.updated_at, j.base_revision, r.revision, r.runtime_validated, r.summary "
-                           "FROM jobs j LEFT JOIN releases r ON r.id = j.release_id WHERE j.owner = ? AND j.state IN ('succeeded','failed') "
-                           "ORDER BY j.updated_at", (owner,)):
-            if not keep(r["project_id"]):
+        def known(pid: str | None) -> bool:
+            return pid is not None and pid in projects
+        worlds, failed, built = [], [], set()
+        for r in self._all("SELECT j.project_id, j.state, j.error, j.updated_at, j.base_revision, j.release_id, r.revision, "
+                           "r.runtime_validated, r.summary FROM jobs j LEFT JOIN releases r ON r.id = j.release_id "
+                           "WHERE j.owner = ? AND j.state IN ('succeeded','failed') ORDER BY j.updated_at", (owner,)):
+            pid = r["project_id"]
+            if not known(pid):
+                continue
+            gone = projects[pid]["deleted_at"]
+            if gone is not None and r["updated_at"] > gone:
                 continue
             if r["state"] == "succeeded" and r["summary"] is not None:
-                worlds.append({"project_id": r["project_id"], "revision": r["revision"], "at": r["updated_at"],
-                               "checked": bool(r["runtime_validated"]), "biome": json.loads(r["summary"]).get("biome")})
+                if r["release_id"] in built:
+                    continue
+                built.add(r["release_id"])
+                worlds.append({"project_id": pid, "revision": r["revision"], "at": r["updated_at"],
+                               "checked": bool(r["runtime_validated"]), "biome": json.loads(r["summary"]).get("biome"),
+                               "content": self.spec_key(pid, r["revision"], award=True)})
             elif r["state"] == "failed" and r["error"] and json.loads(r["error"]).get("code") == "game_check.failed":
-                failed.append({"project_id": r["project_id"], "revision": r["base_revision"], "at": r["updated_at"]})
+                failed.append({"project_id": pid, "revision": r["base_revision"], "at": r["updated_at"]})
         published = [{"project_id": e["project_id"], "revision": e["data"].get("revision"), "at": e["created_at"]}
-                     for e in self.events(owner, ("release.published",)) if keep(e["project_id"])]
+                     for e in self.events(owner, ("release.published",)) if known(e["project_id"])]
         # Releases published before publishing was logged: the listed flag and its time are the record.
         seen = {(p["project_id"], p["revision"]) for p in published}
         for r in self._all("SELECT project_id, revision, listed_at FROM releases WHERE owner = ? AND listed = 1 AND listed_at IS NOT NULL", (owner,)):
-            if keep(r["project_id"]) and (r["project_id"], r["revision"]) not in seen:
+            if known(r["project_id"]) and (r["project_id"], r["revision"]) not in seen:
                 published.append({"project_id": r["project_id"], "revision": r["revision"], "at": r["listed_at"]})
+        for p in published:
+            p["content"] = self.spec_key(p["project_id"], p["revision"], award=True) if isinstance(p["revision"], int) else None
         launches = []
         for r in self._all("SELECT l.kind, COALESCE(l.project_id, r.project_id) AS project_id, l.started_at FROM launches l "
                            "LEFT JOIN releases r ON r.id = l.release_id WHERE l.owner = ? AND l.kind IN ('play','playtest','editor') "
                            "AND l.state IN ('running','exited')", (owner,)):
-            if keep(r["project_id"]):
+            if known(r["project_id"]):
                 launches.append({"kind": r["kind"], "project_id": r["project_id"], "at": r["started_at"]})
         edits = [{"project_id": r["project_id"], "at": r["created_at"]} for r in self._all(
             "SELECT v.project_id, v.created_at FROM revisions v JOIN projects p ON p.id = v.project_id "
-            "WHERE p.owner = ? AND v.kind = 'edit'", (owner,)) if keep(r["project_id"])]
-        return {"worlds": worlds, "failed": failed, "published": published, "launches": launches, "edits": edits}
+            "WHERE p.owner = ? AND v.kind = 'edit'", (owner,)) if known(r["project_id"])]
+        return projects, {"worlds": worlds, "failed": failed, "published": published, "launches": launches, "edits": edits}
+
+    def progress_facts(self, owner: str, project_id: str | None = None) -> dict:
+        """What builder progress is counted from (see progress.py): rows that were written when the thing happened.
+
+        Without a project, games Kiln installed itself (origin "showcase") are left out: the builder did not make
+        them. The same game built or published in more than one project (a copy that changed nothing) is counted
+        once, the first time. With a project, only that project's rows are returned, whatever its origin. Deleted
+        projects still count, because what was done in them was done.
+        """
+        projects, rows = self._progress_rows(owner)
+        if project_id is not None:
+            return {k: [r for r in v if r["project_id"] == project_id] for k, v in rows.items()}
+        mine = {k: [r for r in v if projects[r["project_id"]]["kind"] != "showcase"] for k, v in rows.items()}
+        for kind in ("worlds", "published"):
+            seen, once = set(), []
+            for r in sorted(mine[kind], key=lambda x: x["at"]):
+                content = r.get("content") or (r["project_id"], r["revision"])
+                if content not in seen:
+                    seen.add(content)
+                    once.append(r)
+            mine[kind] = once
+        return mine
+
+    def progress_by_project(self, owner: str) -> dict[str, dict]:
+        """progress_facts for every project at once (the Projects list needs each project's quests)."""
+        projects, rows = self._progress_rows(owner)
+        out = {pid: {k: [] for k in rows} for pid in projects}
+        for kind, items in rows.items():
+            for r in items:
+                out[r["project_id"]][kind].append(r)
+        return out
 
     def counts(self, owner: str) -> dict:
         def n(sql: str) -> int:

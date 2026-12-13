@@ -11,8 +11,10 @@ import os
 import re
 import subprocess
 import threading
+import time
 import uuid
 from pathlib import Path
+from typing import Callable
 
 from .config import Settings
 from .store import Store, now
@@ -20,6 +22,70 @@ from .store import Store, now
 MAX_OUTPUT_LINES = 200
 MAX_LINE_CHARS = 500
 _HEX64 = re.compile(r"^[a-f0-9]{64}$")
+# What a runtime process may inherit from the API's environment: what Windows, the graphics driver and Godot need to
+# start and find the player's own folders, and nothing else. Provider keys and anything else in the API's
+# environment never reach a game window.
+ENV_ALLOWED = {"SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATH", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "USERNAME",
+               "USERDOMAIN", "COMPUTERNAME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES",
+               "PROGRAMFILES(X86)", "COMMONPROGRAMFILES", "PUBLIC", "OS", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+               "HOME", "USER", "LANG", "LC_ALL", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"}
+ENV_ALLOWED_PREFIXES = ("XDG_", "VK_", "MESA_", "LIBGL_", "__GL", "__NV", "DRI_")
+
+
+def _job_object(proc: subprocess.Popen):
+    """Windows: put a child in a job object that is killed as a whole, so ending a headless run also ends the real
+    Godot process behind the console wrapper, and nothing outlives the API if it is killed. Returns the handle, or
+    None where job objects do not exist or the call fails (the caller then kills the one process it has)."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+        class Basic(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
+
+        class Extended(ctypes.Structure):
+            _fields_ = [("BasicLimitInformation", Basic), ("IoInfo", ctypes.c_uint64 * 6), ("ProcessMemoryLimit", ctypes.c_size_t),
+                        ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                        ("PeakJobMemoryUsed", ctypes.c_size_t)]
+        k32.CreateJobObjectW.restype = wintypes.HANDLE
+        k32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+        k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+        k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        job = k32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        info = Extended()
+        info.BasicLimitInformation.LimitFlags = 0x2000          # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)) or \
+                not k32.AssignProcessToJobObject(job, int(proc._handle)):       # type: ignore[attr-defined]
+            k32.CloseHandle(job)
+            return None
+        return job
+    except (OSError, AttributeError, ImportError, ValueError):
+        return None
+
+
+def _end_job(job, kill: bool) -> None:
+    if job is None:
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        if kill:
+            k32.TerminateJobObject(job, 1)
+        k32.CloseHandle(job)
+    except (OSError, AttributeError, ImportError):
+        pass
 
 
 class BridgeError(Exception):
@@ -29,9 +95,10 @@ class BridgeError(Exception):
 
 
 class RuntimeBridge:
-    def __init__(self, settings: Settings, store: Store):
+    def __init__(self, settings: Settings, store: Store, log: Callable[..., None] | None = None):
         self.settings = settings
         self.store = store
+        self.log = log or (lambda **_fields: None)
         self._lock = threading.Lock()
         self._procs: dict[str, subprocess.Popen] = {}      # launch id -> process (only processes we started)
         self._output: dict[str, list[str]] = {}
@@ -66,35 +133,70 @@ class RuntimeBridge:
         return line[:MAX_LINE_CHARS]
 
     def _env(self, with_token: bool) -> dict[str, str]:
-        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("QUANTA_")}
+        env = {k: v for k, v in os.environ.items()
+               if k.upper() in ENV_ALLOWED or k.upper().startswith(ENV_ALLOWED_PREFIXES)}
         if with_token:
             env["QUANTA_TOKEN"] = next(iter(self.settings.tokens))
         return env
 
+    def _run_bounded(self, argv: list[str], timeout_s: float, cancel: Callable[[], bool] | None = None) -> dict:
+        """Run one non-interactive process to the end, or stop it (and everything it started) when the time is up
+        or `cancel` says so. What it printed before being stopped is kept."""
+        proc = subprocess.Popen(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                env=self._env(False), cwd=str(self.settings.data_dir), text=True, encoding="utf-8", errors="replace")
+        job = _job_object(proc)
+        deadline = time.monotonic() + timeout_s
+        timed_out = cancelled = False
+        text = ""
+        try:
+            while True:
+                try:
+                    text, _ = proc.communicate(timeout=0.25)
+                    break
+                except subprocess.TimeoutExpired:
+                    if cancel is not None and cancel():
+                        cancelled = True
+                    elif time.monotonic() >= deadline:
+                        timed_out = True
+                    else:
+                        continue
+                    _end_job(job, kill=True)
+                    job = None
+                    proc.kill()
+                    try:
+                        text, _ = proc.communicate(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        text = ""
+                    break
+        finally:
+            _end_job(job, kill=False)
+        lines = [self._redact(line) for line in (text or "").splitlines()[-MAX_OUTPUT_LINES:]]
+        return {"returncode": None if (timed_out or cancelled) else proc.returncode, "output": lines,
+                "timed_out": timed_out, "cancelled": cancelled}
+
     def _argv(self, exe: Path, engine_args: list[str], user_args: list[str]) -> list[str]:
         return [str(exe), *engine_args, "--path", str(self.settings.runtime_project), "--", *user_args]
 
-    def run_headless(self, mode: str, package: Path, timeout_s: float, extra: list[str] | None = None) -> dict:
+    def run_headless(self, mode: str, package: Path, timeout_s: float, extra: list[str] | None = None,
+                     cancel: Callable[[], bool] | None = None) -> dict:
         """Run a non-interactive runtime mode (validate/test/unit) and return its result document."""
         if not self.available():
             raise BridgeError("runtime.unavailable", "The Godot runtime is not installed. Run scripts/setup.ps1.")
         result_path = self.settings.data_dir / "tmp" / ("result-%s.json" % uuid.uuid4().hex)
         argv = self._argv(self.settings.godot_console_exe, ["--headless", "--fixed-fps", "60"],
                           ["--mode=" + mode, "--package=" + package.as_posix(), "--result=" + result_path.as_posix(), *(extra or [])])
+        started = time.perf_counter()
         try:
-            proc = subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  timeout=timeout_s, env=self._env(False), cwd=str(self.settings.data_dir), text=True,
-                                  encoding="utf-8", errors="replace")
-            lines = [self._redact(line) for line in proc.stdout.splitlines()[-MAX_OUTPUT_LINES:]]
+            run = self._run_bounded(argv, timeout_s, cancel)
             result = None
-            if result_path.is_file():
+            if not (run["timed_out"] or run["cancelled"]) and result_path.is_file():
                 try:
                     result = json.loads(result_path.read_text(encoding="utf-8"))
                 except json.JSONDecodeError:
                     result = None
-            return {"returncode": proc.returncode, "result": result, "output": lines, "timed_out": False}
-        except subprocess.TimeoutExpired:
-            return {"returncode": None, "result": None, "output": [], "timed_out": True}
+            self.log(event="runtime.headless", mode=mode, package=package.name[:12], returncode=run["returncode"],
+                     timed_out=run["timed_out"], cancelled=run["cancelled"], ms=int((time.perf_counter() - started) * 1000))
+            return dict(run, result=result)
         finally:
             result_path.unlink(missing_ok=True)
 
@@ -107,12 +209,12 @@ class RuntimeBridge:
                           ["--mode=capture", "--package=" + package.as_posix(), "--out=" + out_png.as_posix(),
                            "--result=" + result_path.as_posix(), *(extra or [])])
         try:
-            proc = subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  timeout=timeout_s, env=self._env(False), cwd=str(self.settings.data_dir), text=True,
-                                  encoding="utf-8", errors="replace")
+            run = self._run_bounded(argv, timeout_s)
             result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.is_file() else {}
-            return {"ok": proc.returncode == 0 and out_png.is_file(), "result": result}
-        except (subprocess.TimeoutExpired, json.JSONDecodeError):
+            ok = run["returncode"] == 0 and out_png.is_file()
+            self.log(event="runtime.capture", package=package.name[:12], ok=ok, timed_out=run["timed_out"])
+            return {"ok": ok, "result": result}
+        except json.JSONDecodeError:
             return {"ok": False, "result": {}}
         finally:
             result_path.unlink(missing_ok=True)
@@ -148,6 +250,7 @@ class RuntimeBridge:
         with self._lock:
             self._threads = [t for t in self._threads if t.is_alive()] + [thread]
         thread.start()
+        self.log(event="runtime.launch", launch_id=launch["id"], kind=kind, release_id=release_id, project_id=project_id)
         return self.store.get_launch(owner, launch["id"])
 
     def _watch(self, launch_id: str, owner: str, release_id: str | None, proc: subprocess.Popen) -> None:

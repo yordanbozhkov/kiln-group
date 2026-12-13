@@ -22,6 +22,14 @@ SEVERITY = {"ready": 0, "preview": 1, "coming": 2, "unavailable": 3}
 STATUS_LABELS = {"ready": "Ready", "preview": "Preview", "coming": "Coming", "unavailable": "Not in this engine"}
 UNKNOWN_NOTE = "Not in the capability registry"
 BLOCKED_MESSAGE = "Remove or change the choices marked Coming to build this game."
+
+
+def blocked_reason(blocking: list[dict]) -> str | None:
+    """What to do about a blocked set of choices, worded from the statuses that block it."""
+    marks = [STATUS_LABELS[s] for s in ("coming", "unavailable") if any(c["status"] == s for c in blocking)]
+    if not marks:
+        return None
+    return "Remove or change the choices marked %s to build this game." % " or ".join(marks)
 # The order the New game screen shows the dimensions in, and whether one or several values are chosen.
 DIMENSIONS = (
     {"id": "camera", "label": "Camera", "multiple": False},
@@ -178,10 +186,10 @@ def check(preset: dict, engine: str | None = None) -> dict:
         choices.append({"dimension": dimension, "value": value, "label": cap["label"], "status": support["status"],
                         "note": support.get("note"), "alternatives": alternatives})
     overall = max((c["status"] for c in choices), key=SEVERITY.__getitem__)
+    blocking = [c for c in choices if SEVERITY[c["status"]] >= SEVERITY["coming"]]
     return {"engine": engine, "registry_version": registry_version(), "overall": overall,
             "overall_label": STATUS_LABELS[overall], "can_generate": SEVERITY[overall] <= SEVERITY["preview"],
-            "choices": choices,
-            "blocking": [c for c in choices if SEVERITY[c["status"]] >= SEVERITY["coming"]],
+            "choices": choices, "blocking": blocking, "reason": blocked_reason(blocking),
             "limits": [c for c in choices if c["status"] == "preview"]}
 
 
@@ -229,7 +237,7 @@ def compile_params(preset: dict, engine: str | None = None) -> dict:
     engine = engine or engine_of(preset)
     result = check(preset, engine)
     if not result["can_generate"]:
-        raise PresetError("preset.blocked", BLOCKED_MESSAGE, {"check": result, "blocking": result["blocking"]})
+        raise PresetError("preset.blocked", result["reason"] or BLOCKED_MESSAGE, {"check": result, "blocking": result["blocking"]})
     index = _index()
     params: dict = {"loops": list(preset["loops"])}
     wanted: list[str] = []
@@ -328,9 +336,13 @@ _SETTERS = {"genre": lambda p, v: p.__setitem__("genre", v), "biome": lambda p, 
 _STARTING_LOOPS = {"survival": ["gathering", "crafting", "quests"], "exploration": ["quests"], "scavenging": ["quests"]}
 
 
-def match(params: dict, engine: str = DEFAULT_ENGINE) -> dict:
+def match(params: dict, engine: str = DEFAULT_ENGINE, asked: set[str] | None = None) -> dict:
     """The starting point for a typed description: the buildable gallery preset with the same genre and biome, or
-    the blank preset adjusted to what the description fixed. `params` are interpreted blueprint parameters."""
+    the blank preset adjusted to what the description fixed. `params` are interpreted blueprint parameters.
+
+    `asked` names the parameters the description really asked for. A value the interpreter filled in as a default
+    (daylight, the usual biome for a genre) is not a request and never steers the match. Without `asked`, every
+    parameter counts, as before."""
     wanted = blank_preset()
     known = []
     for cap in registry()["capabilities"]:
@@ -338,7 +350,7 @@ def match(params: dict, engine: str = DEFAULT_ENGINE) -> dict:
         if support.get("status") not in ("ready", "preview") or cap["dimension"] not in _SETTERS:
             continue
         for key, mapped in support.get("maps_to", {}).items():
-            if key in _PARAM_FOR and params.get(_PARAM_FOR[key]) == mapped:
+            if key in _PARAM_FOR and params.get(_PARAM_FOR[key]) == mapped and (asked is None or _PARAM_FOR[key] in asked):
                 _SETTERS[cap["dimension"]](wanted, cap["value"])
                 known.append(cap["dimension"])
     if "genre" in known:
@@ -353,7 +365,8 @@ def match(params: dict, engine: str = DEFAULT_ENGINE) -> dict:
                 + 2 * (preset["world"]["size"] == wanted["world"]["size"] and "world_size" in known)
                 + (("combat" in preset["loops"]) == bool(params.get("hostile"))))
     same = [p for p in gallery() if p["genre"] == wanted["genre"] and p["world"]["biome"] == wanted["world"]["biome"]
-            and check(p, engine)["can_generate"]]
+            and check(p, engine)["can_generate"]
+            and not (params.get("peaceful") and "combat" in p["loops"])]       # "no enemies" never lands on a combat preset
     if same and {"genre", "biome"} <= set(known):
         best = max(same, key=score)
         # A gallery preset is only "the match" when it does not contradict anything the description fixed.

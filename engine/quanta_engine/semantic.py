@@ -5,7 +5,7 @@ A spec is releasable only when no error diagnostics remain.
 """
 from __future__ import annotations
 
-from . import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION
+from . import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, runtime_accepts
 from . import catalogue
 from .contracts import schema_errors
 from .worldgen import World, generate_cached as generate
@@ -41,7 +41,7 @@ def validate_spec(spec: dict) -> list[dict]:
     assets = catalogue.assets()
 
     # versions ------------------------------------------------------------------------------------
-    if spec["runtime_version"] != RUNTIME_VERSION:
+    if not runtime_accepts(spec["runtime_version"]):
         out.append(_d("version.runtime", "runtime_version %s is not supported; this build targets %s"
                       % (spec["runtime_version"], RUNTIME_VERSION), "/runtime_version"))
     w = spec["world"]

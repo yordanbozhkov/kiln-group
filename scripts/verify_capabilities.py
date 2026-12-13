@@ -105,7 +105,8 @@ def main() -> int:
     data_dir = ROOT / ".quanta" / "tmp" / ("verify-%d" % int(time.time()))
     token = secrets.token_urlsafe(32)
     settings = Settings(data_dir=data_dir, tokens={token: "verify"}, godot_exe=godot / toolchain["godot"]["exe"],
-                        godot_console_exe=godot / toolchain["godot"]["console_exe"], capture_enabled=False)
+                        godot_console_exe=godot / toolchain["godot"]["console_exe"], capture_enabled=False,
+                        extra_hosts=("testserver",))
     if not settings.runtime_available():
         print("The Godot runtime is not installed (.tools/godot); nothing can be verified.")
         return 2

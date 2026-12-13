@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import struct
+import threading
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -388,17 +389,22 @@ def generate(cfg: dict) -> World:
 _CACHE: dict[str, World] = {}
 _CACHE_ORDER: list[str] = []
 _CACHE_LIMIT = 6
+_CACHE_LOCK = threading.Lock()         # the API calls this from several threads; the lock guards the bookkeeping only
 
 
 def generate_cached(cfg: dict) -> World:
     """Memoised generate(): worlds are pure functions of their config, so edits that do not touch the
     world settings (moving an entity, changing a recipe) validate without regenerating terrain."""
     key = canonical_hash(cfg)
-    world = _CACHE.get(key)
+    with _CACHE_LOCK:
+        world = _CACHE.get(key)
     if world is None:
-        world = generate(cfg)
-        _CACHE[key] = world
-        _CACHE_ORDER.append(key)
-        while len(_CACHE_ORDER) > _CACHE_LIMIT:
-            _CACHE.pop(_CACHE_ORDER.pop(0), None)
+        world = generate(cfg)             # outside the lock: two threads may both generate the same (identical) world
+        with _CACHE_LOCK:
+            if key not in _CACHE:
+                _CACHE[key] = world
+                _CACHE_ORDER.append(key)
+                while len(_CACHE_ORDER) > _CACHE_LIMIT:
+                    _CACHE.pop(_CACHE_ORDER.pop(0), None)
+            world = _CACHE.get(key, world)
     return world

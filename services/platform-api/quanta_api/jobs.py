@@ -9,6 +9,7 @@ import queue
 import threading
 import time
 import traceback
+from typing import Callable
 
 from quanta_engine import compiler, semantic
 from quanta_engine.worldgen import generate_cached
@@ -51,8 +52,9 @@ def release_summary(spec: dict, world_sha256: str, diagnostics: list[dict], game
 
 
 class JobRunner:
-    def __init__(self, settings: Settings, store: Store, bridge: RuntimeBridge):
+    def __init__(self, settings: Settings, store: Store, bridge: RuntimeBridge, log: Callable[..., None] | None = None):
         self.settings, self.store, self.bridge = settings, store, bridge
+        self.log = log or (lambda **_fields: None)
         self._queue: queue.Queue[tuple[str, str] | None] = queue.Queue()
         self._thread = threading.Thread(target=self._loop, name="quanta-jobs", daemon=True)
         self._stopping = False
@@ -84,8 +86,10 @@ class JobRunner:
                 self.store.update_job(job_id, state="queued", stage=None)
                 return
             except Exception:  # never let one job kill the worker
+                trace = traceback.format_exc()
+                self.log(event="job.crashed", job_id=job_id, trace=trace[-4000:])
                 self.store.update_job(job_id, state="failed", error={"code": "job.internal", "message": "Unexpected worker error",
-                                                                     "details": {"trace": traceback.format_exc()[-1500:]}})
+                                                                     "details": {"trace": trace[-1500:]}})
 
     # ---- one job -----------------------------------------------------------------------------------------
     def _run(self, job_id: str, owner: str) -> None:
@@ -100,16 +104,21 @@ class JobRunner:
             attempt += 1
             stages: list[dict] = []
             self.store.update_job(job_id, state="running", attempt=attempt, stages=stages, error=None, stage=None)
+            self.log(event="job.started", job_id=job_id, project_id=job["project_id"], revision=job["base_revision"], attempt=attempt)
             try:
                 release = self._execute(job_id, owner, job, stages)
                 self.store.update_job(job_id, state="succeeded", stage=None, stages=stages, release_id=release["id"])
                 self._record_outcome(owner, job, release)
+                self.log(event="job.succeeded", job_id=job_id, release_id=release["id"])
                 return
             except Cancelled:
                 # Completed stages stay recorded as succeeded; the interrupted stage is never marked complete.
                 self.store.update_job(job_id, state="cancelled", stages=stages)
+                self.log(event="job.cancelled", job_id=job_id, stage=stages[-1]["name"] if stages else None)
                 return
             except StageFailed as exc:
+                self.log(event="job.failed", job_id=job_id, code=exc.code, message=exc.message, attempt=attempt,
+                         retrying=exc.transient and attempt < MAX_ATTEMPTS)
                 if exc.transient and attempt < MAX_ATTEMPTS:
                     continue
                 self.store.update_job(job_id, state="failed", stages=stages,
@@ -132,6 +141,10 @@ class JobRunner:
     def _stage(self, job_id: str, stages: list[dict], name: str, fn):
         if self._stopping:
             raise Interrupted()
+        # The stage is recorded first and the cancel is looked for second. A cancel that arrived before this point is
+        # seen here; one that arrives after it sees the stage, and the last stage (delivery) refuses it. So a cancel
+        # is never accepted and then ignored.
+        self.store.update_job(job_id, stage=name)
         if self.store.job_state(job_id) == "cancel_requested":
             raise Cancelled()
         entry = {"name": name, "state": "running", "started_at": now(), "ended_at": None, "detail": ""}
@@ -146,10 +159,14 @@ class JobRunner:
             entry.update(state="failed", ended_at=now(), detail=exc.message, duration_ms=int((time.perf_counter() - started) * 1000))
             self.store.update_job(job_id, stages=stages)
             raise
+        except (Cancelled, Interrupted):
+            stages.remove(entry)                 # a stage that was stopped part-way is never shown as done
+            raise
         if entry["state"] == "running":
             entry["state"] = "succeeded"
         entry.update(ended_at=now(), detail=detail or entry["detail"], duration_ms=int((time.perf_counter() - started) * 1000))
         self.store.update_job(job_id, stages=stages)
+        self.log(event="job.stage", job_id=job_id, stage=name, state=entry["state"], ms=entry["duration_ms"])
 
     def _execute(self, job_id: str, owner: str, job: dict, stages: list[dict]) -> dict:
         revision = self.store.get_revision(owner, job["project_id"], job["base_revision"])
@@ -198,21 +215,35 @@ class JobRunner:
             if not self.settings.game_check_enabled:
                 entry["state"] = "skipped"
                 return "Kiln Check disabled by configuration"
+            def stop() -> bool:        # looked at four times a second while the runtime works, so a cancel does not wait for it
+                return self._stopping or self.store.job_state(job_id) == "cancel_requested"
+
+            def stopped(run: dict) -> None:
+                if run.get("cancelled"):
+                    raise Interrupted() if self._stopping else Cancelled()
             try:
-                loaded = self.bridge.run_headless("validate", ctx["path"], 60)
+                loaded = self.bridge.run_headless("validate", ctx["path"], 60, cancel=stop)
             except BridgeError as exc:
                 raise StageFailed(exc.code, exc.message)
+            stopped(loaded)
             if loaded["timed_out"]:
-                raise StageFailed("runtime.timeout", "The runtime did not finish loading the package in time", transient=True)
+                raise StageFailed("runtime.timeout", "The runtime did not finish loading the package in time",
+                                  {"output": loaded["output"][-10:]}, transient=True)
             if loaded["returncode"] != 0 or not (loaded["result"] or {}).get("ok"):
                 raise StageFailed("runtime.rejected", "The runtime rejected the package",
                                   {"result": loaded["result"], "output": loaded["output"][-10:]})
-            check = self.bridge.run_headless("test", ctx["path"], 240)
+            check = self.bridge.run_headless("test", ctx["path"], 240, cancel=stop)
+            stopped(check)
             if check["timed_out"]:
-                raise StageFailed("game_check.timeout", "Kiln Check did not finish in time", transient=True)
+                raise StageFailed("game_check.timeout", "Kiln Check did not finish in time", {"output": check["output"][-10:]},
+                                  transient=True)
             result = check["result"] or {}
             ctx["game_check"] = {"ok": bool(result.get("ok")), "objectives": result.get("objectives", []),
                                  "sim_seconds": result.get("sim_seconds"), "errors": result.get("errors", [])}
+            stats = result.get("stats")
+            if isinstance(stats, dict):          # what the scripted player measured: lowest health, distance, actions
+                ctx["game_check"]["stats"] = {k: stats[k] for k in ("min_health", "distance_m", "attacks", "interactions")
+                                              if isinstance(stats.get(k), (int, float)) and not isinstance(stats.get(k), bool)}
             if not result.get("ok"):
                 raise StageFailed("game_check.failed", "Kiln Check: the scripted player could not complete every objective",
                                   {"game_check": ctx["game_check"], "output": check["output"][-10:]})

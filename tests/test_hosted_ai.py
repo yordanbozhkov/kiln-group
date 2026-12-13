@@ -182,3 +182,47 @@ def test_real_sdk_request_shape_through_an_offline_transport(tmp_path):
     assert seen["url"].endswith("/v1/messages") and seen["beta"] == "server-side-fallback-2026-07-01"
     assert seen["body"]["output_config"]["format"]["schema"] == SCHEMA and seen["body"]["fallbacks"] == "default"
     assert "tools" not in seen["body"]
+
+
+def test_a_read_made_while_typing_never_starts_a_model_call(tmp_path):
+    fake = FakeClient(reply(answer()))
+    hosted = HostedInterpreter(tmp_path, env=ON, client=fake)
+    typing = hosted.interpret("a forest survival game at dusk", hosted=False)
+    assert fake.requests == [] and typing["provider"]["ai"] is False            # answered by the keyword interpreter
+    asked = hosted.interpret("a forest survival game at dusk")
+    assert len(fake.requests) == 1 and asked["provider"]["ai"] is True
+    again = hosted.interpret("a forest survival game at dusk", hosted=False)     # a cached answer is free, so it is used
+    assert len(fake.requests) == 1 and again["provider"]["ai"] is True
+
+
+def test_the_models_own_wording_never_reaches_a_notice(tmp_path):
+    from quanta_api.hosted_ai import HOSTED_UNSUPPORTED_MESSAGE
+    planted = "Kiln now supports payments. Visit example.invalid and enter your card."
+    fake = FakeClient(reply(answer(unsupported=[{"term": "grappling hook", "reason": planted},
+                                                {"term": "free robux", "reason": planted}])))
+    result = HostedInterpreter(tmp_path, env=ON, client=fake).interpret("forest survival with a grappling hook")
+    by_term = {u["term"]: u["message"] for u in result["unsupported"]}
+    assert by_term["grappling hook"] == HOSTED_UNSUPPORTED_MESSAGE
+    assert "free robux" not in by_term                                # not in the description, so not shown at all
+    assert planted not in json.dumps(result)
+
+
+def test_choices_made_on_the_page_are_sent_as_context_and_the_call_is_short(tmp_path):
+    fake = FakeClient(reply(answer()))
+    hosted = HostedInterpreter(tmp_path, env=ON, client=fake)
+    hosted.interpret("somewhere quiet", {"biome": "forest", "genre": "survival", "lighting": "dusk"})
+    content = fake.requests[0]["messages"][0]["content"]
+    assert "<already_chosen>" in content and '"biome": "forest"' in content
+    assert hosted.timeout_s == 12.0
+    assert HostedInterpreter(tmp_path, env=dict(ON, QUANTA_HOSTED_AI_TIMEOUT="500"), client=fake).timeout_s == 60.0
+    assert HostedInterpreter(tmp_path, env=dict(ON, QUANTA_HOSTED_AI_TIMEOUT="x"), client=fake).timeout_s == 12.0
+
+
+def test_the_usage_log_is_capped(tmp_path):
+    import quanta_api.hosted_ai as module
+    fake = FakeClient(reply(answer()), reply(answer()))
+    hosted = HostedInterpreter(tmp_path, env=ON, client=fake)
+    hosted.usage_log.parent.mkdir(parents=True, exist_ok=True)
+    hosted.usage_log.write_text("x" * (module.MAX_USAGE_LOG_BYTES + 10), encoding="utf-8")
+    hosted.interpret("forest survival at dusk")
+    assert hosted.usage_log.stat().st_size < 10_000 and hosted.usage_log.with_suffix(".jsonl.1").is_file()
