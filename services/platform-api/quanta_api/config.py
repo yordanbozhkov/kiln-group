@@ -11,6 +11,18 @@ from quanta_engine import REPO_ROOT
 DEV_OWNER = "local-dev"
 
 
+def default_data_dir(env, root: Path = REPO_ROOT) -> Path:
+    """The same rule as scripts/_common.ps1: QUANTA_DATA_DIR wins; a .quanta folder that already holds a database
+    stays in use; otherwise data lives outside the program folder (%LOCALAPPDATA%\\Kiln), so replacing the
+    program folder with a newer version cannot delete anyone's work."""
+    if env.get("QUANTA_DATA_DIR"):
+        return Path(env["QUANTA_DATA_DIR"])
+    in_program_folder = root / ".quanta"
+    if (in_program_folder / "quanta.db").is_file() or not env.get("LOCALAPPDATA"):
+        return in_program_folder
+    return Path(env["LOCALAPPDATA"]) / "Kiln"
+
+
 @dataclass
 class Settings:
     data_dir: Path
@@ -20,6 +32,9 @@ class Settings:
     godot_exe: Path | None = None               # windowed executable (play, edit, capture)
     godot_console_exe: Path | None = None       # console executable (headless validation/tests)
     runtime_project: Path = REPO_ROOT / "apps" / "game-runtime"
+    player_dir: Path = REPO_ROOT / "build" / "windows"     # the exported Windows player (scripts/export.ps1)
+    notices_file: Path | None = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
+    export_check: bool = True                   # start the copied player on the copied package before reporting success
     capture_enabled: bool = True
     game_check_enabled: bool = True
     job_stage_delay_s: float = 0.0              # test hook: slows stages so cancellation can be exercised
@@ -38,6 +53,10 @@ class Settings:
         self.allowed_hosts = tuple("%s:%d" % (h, self.port) for h in ("127.0.0.1", "localhost")) + tuple(self.extra_hosts)
         for name in ("releases", "drafts", "saves", "captures", "logs", "tmp"):
             (self.data_dir / name).mkdir(parents=True, exist_ok=True)
+
+    @property
+    def exports_dir(self) -> Path:
+        return self.data_dir / "exports"
 
     @property
     def db_path(self) -> Path:
@@ -76,7 +95,7 @@ class Settings:
         godot_dir = Path(os.environ.get("QUANTA_GODOT_DIR", REPO_ROOT / ".tools" / "godot"))
         exe, console = godot_dir / toolchain["godot"]["exe"], godot_dir / toolchain["godot"]["console_exe"]
         return cls(
-            data_dir=Path(os.environ.get("QUANTA_DATA_DIR", REPO_ROOT / ".quanta")),
+            data_dir=default_data_dir(os.environ),
             tokens={token: DEV_OWNER},
             port=int(os.environ.get("QUANTA_API_PORT", "8765")),
             web_port=int(os.environ.get("QUANTA_WEB_PORT", "3000")),

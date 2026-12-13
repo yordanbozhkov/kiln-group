@@ -1,0 +1,13 @@
+# Files are kept byte for byte as committed. Content hashes are pinned to bytes (packages, golden files, lock
+# files), so Git must never convert line endings on checkout or commit.
+* -text
+
+# Windows command files must have CRLF: with LF only, cmd.exe can miss labels and continue lines wrongly.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Never diffed or merged as text.
+*.png binary
+*.bin binary
+*.ico binary
+*.woff2 binary

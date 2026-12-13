@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import secrets
 import sys
 from pathlib import Path
@@ -27,7 +28,8 @@ from quanta_engine import catalogue  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--data-dir", default=str(ROOT / ".quanta"))
+    from quanta_api.config import default_data_dir
+    parser.add_argument("--data-dir", default=str(default_data_dir(os.environ)))
     parser.add_argument("--no-capture", action="store_true", help="skip runtime screenshots for game cards")
     args = parser.parse_args()
 

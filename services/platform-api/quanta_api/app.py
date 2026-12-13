@@ -33,7 +33,7 @@ from quanta_engine.worldgen import generate_cached
 from .bridge import BridgeError, RuntimeBridge
 from .config import Settings
 from .hosted_ai import HostedInterpreter
-from . import progress
+from . import exporter, progress
 from .jobs import MAX_UNFINISHED_PER_OWNER, STAGES, JobRunner
 from .store import USAGE_PREFIX, Conflict, NotFound, Store
 
@@ -115,6 +115,32 @@ class ApiError(Exception):
 
 def _json(status: int, payload) -> JSONResponse:
     return JSONResponse(payload, status_code=status)
+
+
+def build_identity(root=None) -> dict:
+    """Which build this is: the VERSION file and the checked-out commit, read from files (no process is started).
+    `commit` is None when the folder is not a Git checkout, for example an unpacked zip."""
+    from .config import REPO_ROOT
+    root = root or REPO_ROOT
+    version = commit = None
+    try:
+        version = (root / "VERSION").read_text(encoding="utf-8").strip() or None
+    except OSError:
+        pass
+    try:
+        head = (root / ".git" / "HEAD").read_text(encoding="utf-8").strip()
+        if head.startswith("ref: "):
+            ref = head[5:]
+            ref_file = root / ".git" / ref
+            if ref_file.is_file():
+                head = ref_file.read_text(encoding="utf-8").strip()
+            else:
+                packed = (root / ".git" / "packed-refs").read_text(encoding="utf-8").splitlines()
+                head = next((line.split(" ")[0] for line in packed if line.endswith(" " + ref)), "")
+        commit = head[:12] if re.fullmatch(r"[0-9a-f]{40}", head) else None
+    except OSError:
+        pass
+    return {"version": version, "commit": commit}
 
 
 def create_app(settings: Settings, interpreter: HostedInterpreter | None = None) -> FastAPI:
@@ -489,10 +515,12 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         return rev, out["path"], out["manifest_hash"]
 
     # ---- health, capabilities, diagnostics ------------------------------------------------------------------
+    build = build_identity()
+
     @app.get("/health")
     def health():
         return {"status": "ok", "service": "quanta-platform-api", "runtime_version": RUNTIME_VERSION,
-                "schema_version": SCHEMA_VERSION, "mode": "local-development"}
+                "schema_version": SCHEMA_VERSION, "mode": "local-development", "version": build["version"], "commit": build["commit"]}
 
     @app.get("/capabilities")
     def capabilities():
@@ -1270,6 +1298,53 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                                  dict(carried(store.project_origin(owner, release["project_id"])), kind="remix", source_release=release_id))
             return 201, project_view(owner, new_id)
         return once(owner, "release.remix", key, req_hash, work)
+
+    # ---- export to a folder ---------------------------------------------------------------------------------
+    def player_check(player_exe, package) -> dict:
+        """Start the copied player headless on the copied package (validate mode) and return its result document."""
+        result_path = settings.data_dir / "tmp" / ("export-check-%s.json" % uuid.uuid4().hex[:12])
+        argv = [str(player_exe), "--headless", "--", "--mode=validate", "--package=" + str(package),
+                "--result=" + result_path.as_posix()]
+        try:
+            run = bridge._run_bounded(argv, exporter.CHECK_TIMEOUT_S)
+            if run["timed_out"] or not result_path.is_file():
+                return {"ok": False, "error_code": "export.check_no_result",
+                        "error_message": "The player did not report a result within %d seconds." % exporter.CHECK_TIMEOUT_S}
+            return json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return {"ok": False, "error_code": "export.check_failed", "error_message": "The player could not be started (%s)." % type(exc).__name__}
+        finally:
+            result_path.unlink(missing_ok=True)
+
+    @app.post("/releases/{release_id}/export")
+    def export_release(release_id: str, request: Request):
+        """Write a folder with the Windows player, this release's data package, a start file and the notices."""
+        owner = request.state.owner
+        idem = idem_key(request, body_of(request))
+        release = store.get_release(owner, release_id)
+        req_hash = canonical_hash({"export": release_id})
+
+        def work() -> tuple[int, dict]:
+            try:
+                package = bridge.package_dir("releases", release["manifest_hash"])
+                title = compiler.read_package_json(package, "game.json")["title"]
+            except (BridgeError, compiler.PackageError, OSError):
+                raise ApiError(409, "release.not_installed", "This release's package is not on this computer, so it cannot be exported.")
+            try:
+                done = exporter.export_game(exports_dir=settings.exports_dir, player_dir=settings.player_dir, package_dir=package,
+                                            release=release, title=title, owner=owner, notices=settings.notices_file,
+                                            check=player_check if settings.export_check else None)
+            except exporter.ExportError as exc:
+                raise ApiError(exc.status, exc.code, exc.message)
+            event(event="export.written", release_id=release_id, bytes=done["bytes"], files=done["files"], checked=done["player_checked"])
+            return 201, {k: v for k, v in done.items() if k != "owner"}
+        return once(owner, "release.export", idem, req_hash, work)
+
+    @app.get("/exports")
+    def get_exports(request: Request):
+        found = exporter.list_exports(settings.exports_dir, request.state.owner)
+        return {"exports": [{k: v for k, v in e.items() if k != "owner"} for e in found], "folder": str(settings.exports_dir),
+                "player_built": all((settings.player_dir / name).is_file() for name in exporter.PLAYER_FILES)}
 
     @app.post("/releases/{release_id}/launch")
     def launch_release(release_id: str, request: Request):

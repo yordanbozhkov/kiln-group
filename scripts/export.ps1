@@ -66,7 +66,7 @@ if ($windows.exported -and $package) {
                        elseif ($doc -and $mode -eq 'unit') { "$($doc.passed) unit checks passed, $($doc.failed) failed" } else { $null }) }
     }
 } elseif ($windows.exported) {
-    Write-Host 'No installed release found under .quanta\releases; run scripts\setup.ps1 first. Launch test not run.'
+    Write-Host "No installed release found under $DataDir\releases; run scripts\setup.ps1 first. Launch test not run."
 }
 
 $git = Get-QuantaGitState

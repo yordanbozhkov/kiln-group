@@ -125,7 +125,7 @@ if ($runTools -and (Test-Path (Join-Path $RuntimeProjectDir 'project.godot'))) {
 # --- Seed showcase projects and releases ---------------------------------------------------------------------
 if ($full -and (Test-Path (Join-Path $RepoRoot 'scripts\seed.py'))) {
     Write-Step 'Seeding showcase projects and local releases'
-    & $VenvPython (Join-Path $RepoRoot 'scripts\seed.py')
+    & $VenvPython (Join-Path $RepoRoot 'scripts\seed.py') --data-dir $DataDir
     if ($LASTEXITCODE -ne 0) { throw "seed failed ($LASTEXITCODE)" }
 }
 

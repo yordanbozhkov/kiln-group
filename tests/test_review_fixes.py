@@ -340,3 +340,46 @@ def test_projects_list_reads_progress_once_and_pages(api):
     assert {p["id"]: p["quests"]["done"] for p in listed["projects"]}[ids[0]] == 1
     page = api.get("/projects?limit=2&offset=2").json()
     assert len(page["projects"]) == 1 and page["total"] == 3 and page["offset"] == 2
+
+
+# ---- build identity and evidence hygiene (R-212, R-213) -------------------------------------------------------------
+def test_one_version_everywhere_and_health_names_the_build(api, tmp_path):
+    import json
+    import re
+    import tomllib
+    from pathlib import Path
+    from quanta_api.app import build_identity
+    root = Path(__file__).resolve().parents[1]
+    version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    assert re.fullmatch(r"\d+\.\d+\.\d+", version)
+    assert tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == version
+    assert json.loads((root / "apps" / "platform-web" / "package.json").read_text(encoding="utf-8"))["version"] == version
+    assert 'config/version="%s"' % version in (root / "apps" / "game-runtime" / "project.godot").read_text(encoding="utf-8")
+    health = api.client.get("/health").json()
+    assert health["version"] == version and (health["commit"] is None or re.fullmatch(r"[0-9a-f]{12}", health["commit"]))
+    # Outside a Git checkout (an unpacked zip) there is a version and no commit; a packed ref is read too.
+    (tmp_path / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+    assert build_identity(tmp_path) == {"version": "9.9.9", "commit": None}
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (tmp_path / ".git" / "packed-refs").write_text("# pack-refs\n" + "a" * 40 + " refs/heads/main\n", encoding="utf-8")
+    assert build_identity(tmp_path)["commit"] == "a" * 12
+
+
+def test_evidence_never_keeps_this_computers_folder_names(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("scrub_evidence", root / "scripts" / "scrub_evidence.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    repo, home = Path(r"C:\Users\someone\work\kiln"), Path(r"C:\Users\someone")
+    text = ('at C:\\Users\\someone\\work\\kiln\\tests\\x.py and "C:\\\\Users\\\\someone\\\\work\\\\kiln\\\\a.json" and '
+            "c:/users/someone/work/kiln/b and /c/Users/someone/.cache and C:\\Users\\someone\\AppData\r\n")
+    cleaned = mod.scrub_text(text, repo, home)
+    assert "someone" not in cleaned and cleaned.endswith("\r\n")
+    assert cleaned.count("<repo>") == 3 and cleaned.count("<home>") == 2
+    for path in (root / "artifacts" / "evidence").rglob("*"):
+        if path.is_file() and path.suffix in mod.TEXT:
+            body = path.read_text(encoding="utf-8", errors="replace")
+            assert str(Path.home()) not in body and str(Path.home()).replace("\\", "/") not in body, path.name

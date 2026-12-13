@@ -7,7 +7,20 @@ $ProgressPreference = 'SilentlyContinue'
 # GetFullPath rather than Resolve-Path: Resolve-Path treats [ ] in a folder name (for example a user name) as wildcards.
 $script:RepoRoot  = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $script:ToolsDir  = Join-Path $RepoRoot '.tools'
-$script:DataDir   = Join-Path $RepoRoot '.quanta'
+# Where Kiln keeps projects, the database, packages and logs when no -DataDir is given.
+# - QUANTA_DATA_DIR, when set, wins.
+# - A .quanta folder that already holds a database stays where it is: data is never moved without being asked
+#   (scripts\move-data.ps1 moves it on request).
+# - Otherwise data lives outside the program folder, in %LOCALAPPDATA%\Kiln, so that replacing the program folder
+#   with a newer version cannot delete anyone's work.
+function Get-QuantaDefaultDataDir([string]$Root, [string]$LocalAppData, [string]$Override) {
+    if ($Override) { return [System.IO.Path]::GetFullPath($Override) }
+    $inProgramFolder = Join-Path $Root '.quanta'
+    if (Test-Path -LiteralPath (Join-Path $inProgramFolder 'quanta.db')) { return $inProgramFolder }
+    if ($LocalAppData) { return (Join-Path $LocalAppData 'Kiln') }
+    return $inProgramFolder
+}
+$script:DataDir   = Get-QuantaDefaultDataDir $RepoRoot $env:LOCALAPPDATA $env:QUANTA_DATA_DIR
 $script:RunDir    = Join-Path $DataDir 'run'
 $script:Toolchain = Get-Content -LiteralPath (Join-Path $RepoRoot 'toolchain.json') -Raw | ConvertFrom-Json
 # Written by setup.ps1 as its very last step; Start Kiln.cmd runs setup whenever it is missing.

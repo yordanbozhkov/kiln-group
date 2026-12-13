@@ -1,0 +1,169 @@
+"""Export a published game to a folder that runs without Kiln: the Windows player, the game's data package, a
+start file and the notices.
+
+The player is the build made by scripts/export.ps1 (build/windows). Nothing is downloaded and nothing leaves the
+computer: the folder is written under the data folder and the person copies it wherever they like. Before the
+folder is handed over, the copied package is verified again and the copied player is started headless on it, so
+an export is never reported as working when the player on this computer is missing or older than the game.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import time
+import uuid
+from pathlib import Path
+from typing import Callable
+
+from quanta_engine import compiler
+
+MARKER = "kiln-export.json"
+PLAYER_FILES = ("Kiln.exe", "Kiln.pck")
+CHECK_TIMEOUT_S = 120.0
+_RESERVED = {"con", "prn", "aux", "nul", *("com%d" % n for n in range(1, 10)), *("lpt%d" % n for n in range(1, 10))}
+
+
+class ExportError(Exception):
+    def __init__(self, code: str, message: str, status: int = 409):
+        super().__init__(message)
+        self.code, self.message, self.status = code, message, status
+
+
+def safe_name(title: str, fallback: str = "game") -> str:
+    """A folder and file name from a title: ASCII letters, digits, spaces, hyphens. Never a reserved device name."""
+    name = re.sub(r"[^A-Za-z0-9 _-]+", " ", title)
+    name = re.sub(r"\s+", " ", name).strip(" .-_")[:40].strip()
+    if not name or name.lower() in _RESERVED:
+        return fallback
+    return name
+
+
+def start_file(name: str) -> str:
+    """The .cmd a person double-clicks. It holds no title text beyond the already-safe name, and uses no shell
+    features beyond starting the player next to it."""
+    return "\r\n".join([
+        "@echo off",
+        "rem Starts %s with the Kiln player in this folder. Saves go to your own user folder, not into this one." % name,
+        "if not exist \"%~dp0Kiln.exe\" (",
+        "  echo Kiln.exe is missing from this folder. Copy the whole folder, not only this file.",
+        "  pause",
+        "  exit /b 1",
+        ")",
+        "start \"\" \"%~dp0Kiln.exe\" -- --mode=play \"--package=%~dp0game\"",
+        "",
+    ])
+
+
+def readme(title: str, release: dict, checked: bool) -> str:
+    return "\r\n".join([
+        title,
+        "=" * max(4, len(title)),
+        "",
+        "A game made with Kiln (pre-alpha). This folder runs on its own: Kiln does not need to be installed.",
+        "",
+        "To play: double-click \"Play %s.cmd\". Keep every file in this folder together." % safe_name(title),
+        "",
+        "What you need",
+        "- Windows 10 or 11, 64-bit.",
+        "- A graphics card and driver that support Vulkan.",
+        "",
+        "What to know",
+        "- The player was started on this game on the computer that made this folder%s."
+        % ("" if checked else " (check not run)"),
+        "  It has not been tested on other computers.",
+        "- Windows may warn about an unknown publisher: the player is not signed.",
+        "- Progress is saved in your own Windows user folder. Deleting this folder does not delete saves.",
+        "- The folder \"game\" holds the game as data files only (JSON and world height data). It contains no programs.",
+        "- Nothing in this folder connects to the internet.",
+        "",
+        "Release %s, runtime %s." % (release["id"], release["runtime_version"]),
+        "Third-party software and licences: see NOTICES.txt.",
+        "",
+    ])
+
+
+def _folder_bytes(path: Path) -> tuple[int, int]:
+    files = [p for p in path.rglob("*") if p.is_file()]
+    return len(files), sum(p.stat().st_size for p in files)
+
+
+def export_game(*, exports_dir: Path, player_dir: Path, package_dir: Path, release: dict, title: str, owner: str,
+                notices: Path | None, check: Callable[[Path, Path], dict] | None) -> dict:
+    """Write the export folder and return what was written. `check(player_exe, package)` starts the copied player
+    on the copied package and returns the runtime's result document ({"ok": bool, ...})."""
+    missing = [name for name in PLAYER_FILES if not (player_dir / name).is_file()]
+    if missing:
+        raise ExportError("export.player_missing",
+                          "The Windows player has not been built on this computer yet, so there is nothing to put in the folder. "
+                          "Run scripts\\export.ps1 once, then export again.")
+    try:
+        compiler.verify_package(package_dir)
+    except compiler.PackageError as exc:
+        raise ExportError(exc.code, "The installed package failed verification, so it was not exported: %s" % exc) from exc
+    name = safe_name(title)
+    exports_dir.mkdir(parents=True, exist_ok=True)
+    target = exports_dir / ("%s %s" % (name, release["id"][-8:]))
+    if target.exists() and not (target / MARKER).is_file():
+        # Something that is not one of our exports already has this name: never overwrite it.
+        target = exports_dir / ("%s %s %s" % (name, release["id"][-8:], uuid.uuid4().hex[:6]))
+    staging = exports_dir / (".staging-" + uuid.uuid4().hex[:12])
+    try:
+        staging.mkdir()
+        for file in PLAYER_FILES:
+            shutil.copy2(player_dir / file, staging / file)
+        shutil.copytree(package_dir, staging / "game")
+        compiler.verify_package(staging / "game")                     # the copy is checked, not only the original
+        checked = False
+        if check is not None:
+            result = check(staging / "Kiln.exe", staging / "game")
+            if not result.get("ok"):
+                code = str(result.get("error_code") or "")
+                if code.startswith("package.runtime") or "version" in code:
+                    raise ExportError("export.player_outdated",
+                                      "The Windows player on this computer is older than this game, so the export would not start. "
+                                      "Run scripts\\export.ps1 again, then export again.")
+                raise ExportError("export.check_failed",
+                                  "The exported player did not start this game, so no folder was written. %s Run scripts\\export.ps1 again, then export again."
+                                  % (result.get("error_message") or ""))
+            checked = True
+        (staging / ("Play %s.cmd" % name)).write_bytes(start_file(name).encode("ascii"))
+        (staging / "README.txt").write_bytes(readme(title, release, checked).encode("utf-8"))
+        if notices is not None and notices.is_file():
+            shutil.copy2(notices, staging / "NOTICES.txt")
+        files, size = _folder_bytes(staging)
+        marker = {"release_id": release["id"], "manifest_hash": release["manifest_hash"], "runtime_version": release["runtime_version"],
+                  "title": title, "owner": owner, "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                  "player_checked": checked, "files": files + 1, "bytes": size}
+        (staging / MARKER).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
+        if target.exists():
+            shutil.rmtree(target)                                     # an earlier export of the same release (it carries our marker)
+        staging.rename(target)
+    except ExportError:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    except compiler.PackageError as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise ExportError(exc.code, "The copied package failed verification, so no folder was written: %s" % exc) from exc
+    except OSError as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise ExportError("export.write_failed", "The folder could not be written (%s). Check free disk space and try again."
+                          % type(exc).__name__, status=507) from exc
+    return dict(marker, path=str(target), folder=target.name, start_file="Play %s.cmd" % name)
+
+
+def list_exports(exports_dir: Path, owner: str) -> list[dict]:
+    out = []
+    if not exports_dir.is_dir():
+        return out
+    for folder in sorted(exports_dir.iterdir()):
+        marker = folder / MARKER
+        if not folder.is_dir() or folder.name.startswith(".") or not marker.is_file():
+            continue
+        try:
+            data = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("owner") == owner:
+            out.append(dict(data, path=str(folder), folder=folder.name))
+    return sorted(out, key=lambda e: str(e.get("exported_at")), reverse=True)
