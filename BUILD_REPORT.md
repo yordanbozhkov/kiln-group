@@ -354,6 +354,7 @@ D-077. Tracker: [LAUNCH_READINESS.md](LAUNCH_READINESS.md) part F.
 | Builder progress | `tests/test_progress.py`: level thresholds, daily limit, once-only awards, badges, quests per project, options validation, and that a game installed with Kiln earns nothing |
 | New game in Kiln Studio | Self-test in the real runtime, 21 checks, reading the registry and presets from a live local API (`artifacts/evidence/native-new-game-selftest.json`) |
 | Export | `Kiln.exe` (109 MB): 33 unit checks, package validation and a complete scripted playthrough of 6 objectives pass in the exported build. Linux server built, not launched (`artifacts/evidence/export.json`) |
+| Clean checkout of `8c8ade5` | fresh clone, `setup.ps1` exit 0 in 154 s, start, health 200, unauthenticated request 401, New game, Projects, Profile, Options, Discover and the component preview answer 200, registry 0.2.0 with 67 options, 12 gallery presets of which 7 can be built, builder level 0 with nothing earned on a fresh install, three validated showcase releases with the same content hashes as the main checkout, stop (`artifacts/evidence/clean-checkout-starter-pack.txt`) |
 | Screenshots | `artifacts/evidence/screenshots/web/{1920,1280,mobile}` (32 to 33 each, including New game, Options tabs, Profile and the component preview) and `native/` (21, including New game in Kiln Studio) |
 
 Defects the tests and a look at the screens found, fixed in the product and not by loosening a test:

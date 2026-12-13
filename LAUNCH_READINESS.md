@@ -63,7 +63,8 @@ See the "Kiln rebrand" section of [BUILD_REPORT.md](BUILD_REPORT.md) for the com
 - [x] D1 Full `scripts/test.ps1` (273 Python, 18 browser), export with launch tests (32 unit checks, validate, playthrough), clean checkout
 - [x] D2 Screenshots at 1920, 1280, mobile and native (`artifacts/evidence/screenshots/`)
 - [x] D3 Build report section 12, ledger entry K1, this file
-- [x] D4 After the starter pack: full test script, export with launch tests, screenshots, build report section 13, ledger entry K2
+- [x] D4 After the starter pack: full test script (346 Python, 40 browser), export with launch tests, clean checkout, screenshots,
+  build report section 13, ledger entry K2
 
 ## F. Starter pack: brand assets, New game and game-style sections
 

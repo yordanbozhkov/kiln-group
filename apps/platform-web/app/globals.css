@@ -658,6 +658,8 @@ body.has-companion .content { padding-right: calc(min(420px, 100vw) + 32px); }
 .options-tab[aria-selected="true"] { color: var(--night-sky); background: var(--fire); border-color: var(--fire); box-shadow: var(--press-fire); }
 .option-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 280px); gap: 8px 20px; align-items: center; padding: 14px 0; border-bottom: var(--bw) solid var(--line); }
 .option-row:last-child { border-bottom: 0; }
+#options-panel > .title-s, #options-panel > .spread:first-child { margin-bottom: 12px; }
+#options-panel > .notice { margin-bottom: 4px; }
 .option-row .hint { grid-column: 1; }
 .option-row label, .option-row .option-label { font-weight: 600; }
 .saved-tick { display: inline-flex; align-items: center; gap: 4px; color: var(--meadow); font-size: 13px; font-weight: 600; min-height: 20px; }
