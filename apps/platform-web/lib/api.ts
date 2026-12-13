@@ -36,7 +36,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     response = await fetch(`/api/q${path}`, { method, headers, body, cache: "no-store", signal: options.signal });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
-    throw new ApiError(0, "network.offline", "Quanta is not reachable. Check that scripts/dev.ps1 is still running, then retry.");
+    throw new ApiError(0, "network.offline", "Kiln is not reachable. Check that scripts/dev.ps1 is still running, then retry.");
   }
   let payload: unknown = null;
   try {

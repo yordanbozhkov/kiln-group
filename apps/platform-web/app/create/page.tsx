@@ -28,11 +28,14 @@ export default function CreatePage() {
   const recent = useLoad<{ projects: ProjectSummary[] }>("recent", (signal) => api("/projects", { signal }));
 
   // The draft survives navigation and reloads; it is cleared only when a project is actually created.
+  // Arriving from the home prompt console (?interpret=1) interprets the draft straight away.
+  const [autoInterpret, setAutoInterpret] = useState(false);
   useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(DRAFT_KEY) ?? "{}") as { prompt?: string; name?: string };
       if (saved.prompt) setPrompt(saved.prompt);
       if (saved.name) setName(saved.name);
+      if (saved.prompt && new URLSearchParams(window.location.search).get("interpret") === "1") setAutoInterpret(true);
     } catch { /* ignore a corrupt draft */ }
   }, []);
   useEffect(() => {
@@ -67,6 +70,14 @@ export default function CreatePage() {
     }
   };
 
+  useEffect(() => {
+    if (!autoInterpret || prompt.trim().length === 0) return;
+    setAutoInterpret(false);
+    window.history.replaceState(null, "", "/create");
+    void interpret({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoInterpret, prompt]);
+
   const choose = (field: string, value: string) => {
     const next = { ...choices, [field]: value };
     setChoices(next);
@@ -76,7 +87,7 @@ export default function CreatePage() {
   return (
     <div className="stack-lg">
       <div className="page-head">
-        <div><h1>What do you want to create?</h1><p>Describe a small first-person game, or start from a template. You will review an editable blueprint before anything is generated.</p></div>
+        <div><h1>New project</h1><p>Describe a small first-person game, or start from a template. You&apos;ll review an editable blueprint before anything is built.</p></div>
         {templates.data ? <Badge kind="info">{templates.data.provider.label} · not AI</Badge> : null}
       </div>
 
@@ -95,7 +106,7 @@ export default function CreatePage() {
           </Field>
         </div>
         <div className="row">
-          <Button variant="primary" size="lg" type="submit" loading={working === "interpret"} disabled={prompt.trim().length === 0}>Interpret description</Button>
+          <Button variant={interpretation?.status === "ok" ? "secondary" : "primary"} size="lg" type="submit" loading={working === "interpret"} disabled={prompt.trim().length === 0}>Interpret description</Button>
           <span className="small muted">Keyword and template matching only. No model is called and nothing leaves this computer.</span>
         </div>
 
@@ -116,7 +127,7 @@ export default function CreatePage() {
               </dl>
             ) : null}
             {interpretation.unsupported.map((u) => (
-              <Notice key={u.term} kind="warning" title={`“${u.term}” isn't supported yet`}>{u.message} It will be left out of the blueprint.</Notice>
+              <Notice key={u.term} kind="warning" title={`“${u.term}” isn't ready for the kiln yet`}>{u.message} It will be left out of the blueprint.</Notice>
             ))}
             {interpretation.choices.map((choice) => (
               <fieldset key={choice.field} className="panel stack-sm" style={{ padding: 16 }}>
@@ -136,14 +147,14 @@ export default function CreatePage() {
               <div className="row">
                 <Button variant="primary" size="lg" icon="spark" loading={working === "create"}
                   onClick={() => create({ prompt, choices, ...(cleanName ? { name: cleanName } : {}) }, "create")}>Create blueprint</Button>
-                <span className="small muted">Creates a project and opens Game Studio. Nothing is generated yet.</span>
+                <span className="small muted">Creates a project and opens Game Studio. Nothing is built yet.</span>
               </div>
             ) : null}
           </div>
         ) : null}
       </form>
 
-      <section aria-labelledby="templates-title" className="stack">
+      <section aria-labelledby="templates-title" className="stack" id="templates">
         <h2 id="templates-title">Start from a template</h2>
         {templates.data === null && templates.loading ? <Loading label="Loading templates" /> : null}
         {templates.data === null && templates.error ? <ErrorState error={templates.error} onRetry={templates.reload} /> : null}
@@ -164,7 +175,7 @@ export default function CreatePage() {
 
       <section aria-labelledby="recent-title" className="stack">
         <div className="spread"><h2 id="recent-title">Recent projects</h2><LinkButton href="/projects" variant="ghost">All projects</LinkButton></div>
-        {recent.data && recent.data.projects.length === 0 ? <p className="muted">No projects yet. Your first world starts here.</p> : null}
+        {recent.data && recent.data.projects.length === 0 ? <p className="muted">No projects yet.</p> : null}
         <div className="grid">
           {recent.data?.projects.slice(0, 4).map((p) => (
             <Link key={p.id} href={`/projects/${p.id}`} className="tile" style={{ minHeight: 0 }}>

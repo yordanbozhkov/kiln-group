@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import type { Launch } from "@/lib/types";
-import { Badge, Button, Notice } from "./ui";
+import { Firing } from "./kiln";
+import { Badge, Button, Key, Notice } from "./ui";
 
 /** Starts a native runtime window through the local bridge and tracks its real state until it exits. */
 export function useLaunch() {
@@ -63,25 +64,26 @@ export function LaunchStatus({ state }: { state: ReturnType<typeof useLaunch> })
     const code = error instanceof ApiError ? error.code : "";
     if (code === "runtime.unavailable") {
       return (
-        <Notice kind="warning" title="The Quanta runtime isn't installed">
+        <Notice kind="warning" title="The Kiln runtime isn't installed">
           Run <code>scripts/setup.ps1</code> in the repository to install the pinned Godot runtime, then try again.
         </Notice>
       );
     }
     if (code === "launch.already_running") {
-      return <Notice kind="warning" title="A Quanta window is already open">Close the running game or editor window before starting another.</Notice>;
+      return <Notice kind="warning" title="A Kiln window is already open">Close the running game or editor window before starting another.</Notice>;
     }
     return <Notice kind="error" title="Could not start">{errorMessage(error)}</Notice>;
   }
   if (!launch) return null;
   if (launch.state === "starting") {
-    return <Notice kind="info" title="Starting the runtime">The package is being verified and the world is loading in a separate window.</Notice>;
+    return <Firing stage="firing" title="Starting the game" detail="Verifying the package and loading the world in a separate window." />;
   }
   if (launch.state === "running") {
     return (
-      <Notice kind="success" title="Running in the Quanta window" action={<Button icon="stop" onClick={stop}>Stop session</Button>}>
-        Switch to the game window to play. Press <kbd>Esc</kbd> in the game to pause, save or quit.
-      </Notice>
+      <div className="stack-sm">
+        <Firing stage="ready" title="Playing in the Kiln window" detail={<>Switch to the game window to play. Press <Key>Esc</Key> in the game to pause, save or quit.</>} />
+        <div><Button icon="stop" onClick={stop}>Stop session</Button></div>
+      </div>
     );
   }
   if (launch.state === "rejected") return <Notice kind="error" title="The runtime rejected this package">{launch.message}</Notice>;

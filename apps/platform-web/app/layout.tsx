@@ -1,23 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { GeistSans } from "geist/font/sans";
-import { GeistMono } from "geist/font/mono";
-import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/unbounded";
+import "@fontsource-variable/rubik";
 import "./globals.css";
 import { Shell } from "@/components/Shell";
 
 export const metadata: Metadata = {
-  title: { default: "Quanta", template: "%s · Quanta" },
+  title: { default: "Kiln", template: "%s · Kiln" },
   description: "Build the game you've always wanted to play. Local pre-alpha.",
-  icons: { icon: "/brand/app-icon.svg" },
+  icons: { icon: [{ url: "/brand/app-icon.svg", type: "image/svg+xml" }, { url: "/favicon.ico", sizes: "any" }] },
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: "#10121A", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#13203A", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en">
       <body>
         <Shell>{children}</Shell>
       </body>

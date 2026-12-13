@@ -16,14 +16,14 @@ export default function UsagePage() {
   const jobs = loaded.data?.jobs ?? [];
   return (
     <div className="stack-lg">
-      <div className="page-head"><div><h1>Usage</h1><p>Every generation job that ran on this computer, from the local job history.</p></div></div>
+      <div className="page-head"><div><h1>Usage</h1><p>Every build job that ran on this computer, from the local job history.</p></div></div>
       <Notice kind="info" title="Local mode: nothing is billed">
-        Generation uses the deterministic development provider, which costs nothing and calls no external service. Paid providers, credits and billing are disabled in this pre-alpha.
+        Builds use the deterministic development provider, which costs nothing and calls no external service. Paid providers, credits and billing are disabled in this pre-alpha.
       </Notice>
       {loaded.data === null && loaded.loading ? <Loading label="Loading job history" lines={4} /> : null}
       {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
       {loaded.data && jobs.length === 0 ? (
-        <Empty title="No generation jobs yet" action={<LinkButton href="/create" variant="primary">Create a game</LinkButton>}>Jobs appear here when you generate a game from a project.</Empty>
+        <Empty title="No build jobs yet" action={<LinkButton href="/create" variant="primary">Create a game</LinkButton>}>Jobs appear here when you fire a game in a project.</Empty>
       ) : null}
       {jobs.length > 0 ? (
         <section className="panel stack">

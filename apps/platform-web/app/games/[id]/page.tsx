@@ -8,7 +8,7 @@ import { formatWhen, titleCase } from "@/lib/format";
 import type { Project, Release } from "@/lib/types";
 import { Capture, ReleaseBadges } from "@/components/GameCard";
 import { LaunchStatus, useLaunch } from "@/components/launch";
-import { Badge, Button, Empty, ErrorState, Icon, LinkButton, Loading, Notice, useLoad, useToast } from "@/components/ui";
+import { Badge, Button, Empty, ErrorState, Icon, Key, LinkButton, Loading, Notice, Quest, useLoad, useShortcut, useToast } from "@/components/ui";
 
 export default function GamePage() {
   const { id } = useParams<{ id: string }>();
@@ -18,6 +18,8 @@ export default function GamePage() {
   const launch = useLaunch();
   const [busy, setBusy] = useState<string | null>(null);
   const release = loaded.data;
+  const playable = release !== null && release.installed === true && release.compatible;
+  useShortcut("p", () => { if (release) void launch.start(`/releases/${release.id}/launch`); }, playable && !launch.active && !launch.starting);
 
   if (release === null) {
     if (loaded.loading) return <Loading label="Loading game" lines={5} />;
@@ -45,7 +47,6 @@ export default function GamePage() {
     } catch (err) { toast("error", errorMessage(err)); setBusy(null); }
   };
   const check = release.summary.game_check;
-  const playable = release.installed === true && release.compatible;
 
   return (
     <div className="stack-lg">
@@ -53,16 +54,14 @@ export default function GamePage() {
       <div className="split">
         <div className="stack">
           <div className="panel panel-flush"><div className="card-media"><Capture release={release} /></div></div>
-          {release.capture ? <p className="small muted">Screenshot captured from the Quanta runtime running this exact release.</p> : null}
+          {release.capture ? <p className="small muted">Screenshot captured from the Kiln runtime running this exact release.</p> : null}
           <div className="panel stack">
             <h2>About this game</h2>
             <p className="secondary">{release.summary.description || "No description was written for this game."}</p>
-            <h3>Objectives</h3>
-            <ol className="stack-sm" style={{ listStyle: "decimal", paddingLeft: 20 }}>
-              {release.summary.objectives.map((o) => <li key={o.id}>{o.label} <span className="small muted">· {o.type}</span></li>)}
-            </ol>
+            <Quest title="Quest" description="Complete the objectives in order. The game ends when the last one is done."
+              steps={release.summary.objectives.map((o) => ({ key: o.id, label: <>{o.label} <span className="small muted">· {o.type}</span></>, done: false }))} />
             <h3>Controls</h3>
-            <div className="row-tight">{(release.controls ?? []).map((c) => <kbd key={c}>{c}</kbd>)}</div>
+            <div className="row-tight">{(release.controls ?? []).map((c) => <Key key={c}>{c}</Key>)}</div>
             <p className="small muted">First-person, mouse and keyboard. Progress is saved per release when you quit from the pause menu.</p>
           </div>
         </div>
@@ -71,9 +70,9 @@ export default function GamePage() {
             <h1>{release.summary.title}</h1>
             <ReleaseBadges release={release} />
             {!release.compatible ? <Notice kind="error" title="Not compatible with the installed runtime">This release needs runtime {release.runtime_version}.</Notice> : null}
-            {release.installed === false ? <Notice kind="error" title="Package missing">The release files are no longer on this computer. Regenerate it from its project.</Notice> : null}
-            <Button variant="primary" size="lg" icon="play" disabled={!playable || launch.active} loading={launch.starting}
-              onClick={() => launch.start(`/releases/${release.id}/launch`)}>{launch.active ? "Running" : "Play"}</Button>
+            {release.installed === false ? <Notice kind="error" title="Package missing">The release files are no longer on this computer. Build it again from its project.</Notice> : null}
+            <Button variant="primary" size="lg" icon="play" disabled={!playable || launch.active} loading={launch.starting} shortcut={playable && !launch.active ? "P" : undefined}
+              onClick={() => launch.start(`/releases/${release.id}/launch`)}>{launch.active ? "Playing" : "Play"}</Button>
             <LaunchStatus state={launch} />
             <div className="row-tight">
               <Button icon="library" loading={busy === "library"} onClick={toggleLibrary}>{release.in_library ? "Remove from library" : "Save to library"}</Button>
@@ -87,7 +86,7 @@ export default function GamePage() {
               <dt>Release</dt><dd className="mono">{release.id}</dd>
               <dt>Project revision</dt><dd>{release.revision}</dd>
               <dt>Built</dt><dd>{formatWhen(release.created_at)}</dd>
-              <dt>Runtime</dt><dd>Quanta runtime {release.runtime_version} {release.compatible ? <Badge kind="success">Compatible</Badge> : <Badge kind="error">Incompatible</Badge>}</dd>
+              <dt>Runtime</dt><dd>Kiln runtime {release.runtime_version} {release.compatible ? <Badge kind="success">Compatible</Badge> : <Badge kind="error">Incompatible</Badge>}</dd>
               <dt>World</dt><dd>{titleCase(release.summary.biome)}, {release.summary.size_m} m, {release.summary.lighting}</dd>
               <dt>Players</dt><dd>1 (offline)</dd>
               <dt>Platform</dt><dd>Windows 10 or 11, Vulkan-capable GPU</dd>
@@ -96,17 +95,17 @@ export default function GamePage() {
             </dl>
           </div>
           <div className="panel stack">
-            <h3>Game Check</h3>
+            <h3>Kiln Check</h3>
             {check ? (
               <>
                 <p className="secondary">A scripted player completed {check.objectives.filter((o) => o.completed).length} of {check.objectives.length} objectives
                   {check.sim_seconds !== null ? ` in ${Math.round(check.sim_seconds)} s of game time` : ""} inside the real runtime before this release was created.</p>
                 <ul className="stack-sm">{check.objectives.map((o) => (
-                  <li key={o.id} className="row-tight"><span style={{ color: o.completed ? "var(--color-success)" : "var(--color-error)" }}><Icon name={o.completed ? "check" : "x"} size={16} /></span>
+                  <li key={o.id} className="row-tight"><span style={{ color: o.completed ? "var(--meadow)" : "var(--rose)" }}><Icon name={o.completed ? "check" : "x"} size={16} /></span>
                     <span className="mono small">{o.id}</span><span className="sr-only">{o.completed ? "completed" : "not completed"}</span></li>
                 ))}</ul>
               </>
-            ) : <p className="muted">This release was compiled without a runtime check, because the runtime wasn&apos;t installed when it was generated.</p>}
+            ) : <p className="muted">This release was compiled without a runtime check, because the runtime wasn&apos;t installed when it was built.</p>}
           </div>
         </aside>
       </div>

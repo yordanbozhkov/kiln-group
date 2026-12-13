@@ -104,7 +104,7 @@ export default function ProjectsPage() {
       ) : null}
       <ConfirmDialog open={deleting !== null} danger busy={busy === "delete"} title={`Delete “${deleting?.name ?? ""}”?`} confirmLabel="Delete project"
         onClose={() => setDeleting(null)} onConfirm={remove}
-        body={<>The project and its revision history will be removed from your project list. Releases already generated from it stay installed and playable.</>} />
+        body={<>The project and its revision history will be removed from your project list. Releases already built from it stay installed and playable.</>} />
       <Dialog open={renaming !== null} onClose={() => setRenaming(null)} title="Rename project" busy={busy === "rename"}
         actions={<><Button onClick={() => setRenaming(null)} disabled={busy === "rename"}>Cancel</Button>
           <Button variant="primary" loading={busy === "rename"} disabled={newName.trim().length === 0} onClick={rename}>Save name</Button></>}>

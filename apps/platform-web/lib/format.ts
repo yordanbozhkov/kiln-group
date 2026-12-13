@@ -31,15 +31,25 @@ export const STAGE_LABELS: Record<string, string> = {
   asset_resolution: "Asset resolution",
   world_generation: "World generation",
   compile: "Package compile",
-  runtime_validation: "Runtime load and Game Check",
+  runtime_validation: "Runtime load and Kiln Check",
   delivery: "Delivery",
 };
 
 export const STUDIOS = [
-  { id: "game", name: "Game Studio", summary: "Turn an idea into a blueprint, generate it and play.", planned: false },
-  { id: "world", name: "World Studio", summary: "Seed, size, biome, terrain, vegetation and lighting.", planned: false },
-  { id: "gameplay", name: "Gameplay Studio", summary: "Modules, objectives and typed rules.", planned: false },
-  { id: "assets", name: "Asset Studio", summary: "Browse the built-in catalogue and place props.", planned: false },
-  { id: "characters", name: "Character Studio", summary: "Archetypes and behaviour.", planned: true },
-  { id: "sound", name: "Sound Studio", summary: "Ambience and audio settings.", planned: true },
+  { id: "game", name: "Game Studio", short: "Game", summary: "Turn an idea into a blueprint, fire it and play.", planned: false },
+  { id: "world", name: "World Studio", short: "World", summary: "Seed, size, biome, terrain, vegetation and lighting.", planned: false },
+  { id: "gameplay", name: "Gameplay Studio", short: "Gameplay", summary: "Modules, objectives and typed rules.", planned: false },
+  { id: "assets", name: "Asset Studio", short: "Assets", summary: "Browse the built-in catalogue and place props.", planned: false },
+  { id: "characters", name: "Character Studio", short: "Characters", summary: "Archetypes and behaviour.", planned: true },
+  { id: "sound", name: "Sound Studio", short: "Sound", summary: "Ambience and audio settings.", planned: true },
 ] as const;
+
+/** What the firing loader says for each real job stage while it runs. */
+export const STAGE_ACTIVITY: Record<string, string> = {
+  blueprint_validation: "Checking the blueprint.",
+  asset_resolution: "Gathering the assets.",
+  world_generation: "Shaping the terrain.",
+  compile: "Packing the game files.",
+  runtime_validation: "Playing it through to check every objective.",
+  delivery: "Setting it on the shelf.",
+};

@@ -124,7 +124,7 @@ function ObjectivesEditor({ types }: { types: string[] }) {
   return (
     <section className="panel stack" aria-labelledby="objectives-title">
       <div className="panel-head"><h2 id="objectives-title">Objectives</h2>{dirty ? <Badge kind="warning">Unsaved changes</Badge> : null}</div>
-      <p className="small muted">Completed in order. The session ends when the last one is done. Game Check must be able to complete every objective before a release is created.</p>
+      <p className="small muted">Completed in order. The session ends when the last one is done. Kiln Check must be able to complete every objective before a release is created.</p>
       <ol className="list">
         {draft.map((o, i) => (
           <li key={o.id} className="list-item">

@@ -1,20 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { captureUrl } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { Release } from "@/lib/types";
-import { Badge, Icon } from "./ui";
+import { biomeOf, VoxelScene } from "./kiln";
+import { useLaunch } from "./launch";
+import { Badge, Button, Icon, useToast } from "./ui";
 
-/** Shows the release's actual runtime screenshot, or an explicit fallback when none was captured. */
-export function Capture({ release, alt }: { release: Release; alt?: string }) {
+/**
+ * Shows the release's actual runtime screenshot. Without one, a voxel diorama of its biome is shown and tagged
+ * "Concept art" so it is never mistaken for the game.
+ */
+export function Capture({ release, alt, tag = true }: { release: Release; alt?: string; tag?: boolean }) {
   const [broken, setBroken] = useState(false);
   if (!release.capture || broken) {
     return (
-      <div className="fallback" role="img" aria-label={`No screenshot captured for ${release.summary.title}`}>
-        <Icon name="world" size={22} />
-        <span>No runtime screenshot captured</span>
+      <div className="fallback">
+        <VoxelScene biome={biomeOf(release.summary.biome)} label={`Concept art of a ${release.summary.biome} world. No runtime screenshot was captured for ${release.summary.title}.`} />
+        {tag ? <span className="card-tag">Concept art</span> : null}
       </div>
     );
   }
@@ -30,12 +35,31 @@ export function ReleaseBadges({ release }: { release: Release }) {
     <div className="row-tight">
       <Badge>{titleCase(release.summary.genre)}</Badge>
       <Badge>{titleCase(release.summary.biome)} · {release.summary.size_m} m</Badge>
-      {release.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Game Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}
+      {release.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Kiln Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}
     </div>
   );
 }
 
-export function GameCard({ release }: { release: Release }) {
+/** Play straight from a card: starts the real runtime through the local bridge and reports what happened. */
+function CardPlay({ release }: { release: Release }) {
+  const launch = useLaunch();
+  const toast = useToast();
+  const playable = release.installed !== false && release.compatible;
+  useEffect(() => {
+    if (launch.error) toast("error", launch.error.message);
+  }, [launch.error, toast]);
+  useEffect(() => {
+    const l = launch.launch;
+    if (l && (l.state === "rejected" || l.state === "failed")) toast("error", l.message ?? "The game stopped unexpectedly.");
+  }, [launch.launch, toast]);
+  const label = launch.launch?.state === "starting" ? "Starting" : launch.active ? "Playing" : "Play";
+  return (
+    <Button variant="primary" icon="play" disabled={!playable || launch.active} loading={launch.starting}
+      aria-label={`${label} ${release.summary.title}`} onClick={() => launch.start(`/releases/${release.id}/launch`)}>{label}</Button>
+  );
+}
+
+export function GameCard({ release, play = true }: { release: Release; play?: boolean }) {
   return (
     <article className="card">
       <div className="card-media"><Capture release={release} /></div>
@@ -45,6 +69,7 @@ export function GameCard({ release }: { release: Release }) {
         <p>{release.summary.description || "No description."}</p>
         <span className="small muted">{release.summary.objectives.length} objectives · revision {release.revision}</span>
       </div>
+      {play ? <div className="card-actions"><CardPlay release={release} /></div> : null}
     </article>
   );
 }

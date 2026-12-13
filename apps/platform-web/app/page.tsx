@@ -1,93 +1,165 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { api, captureUrl } from "@/lib/api";
-import { STUDIOS } from "@/lib/format";
-import type { Release } from "@/lib/types";
+import { formatWhen, STUDIOS, titleCase } from "@/lib/format";
+import type { ProjectSummary, Release } from "@/lib/types";
 import { GameCard } from "@/components/GameCard";
-import { Badge, Empty, ErrorState, Icon, LinkButton, Loading, useLoad } from "@/components/ui";
+import { VoxelScene } from "@/components/kiln";
+import { Badge, Empty, ErrorState, Icon, Key, LinkButton, Loading, useLoad } from "@/components/ui";
+
+const DRAFT_KEY = "quanta.create.draft";
+const IDEAS = [
+  "A forest survival game at dusk where I gather wood and craft a camp",
+  "Explore a large island and recover the parts of a rescue signal",
+  "Scavenge supplies from an industrial yard guarded by a drone",
+];
+
+/** The prompt console: the question is the label. Enter fires; Shift+Enter adds a line. */
+function PromptConsole() {
+  const router = useRouter();
+  const [prompt, setPrompt] = useState("");
+  const submit = () => {
+    const text = prompt.trim();
+    if (!text) return;
+    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ prompt: text, name: "" })); } catch { /* the create page will start empty */ }
+    router.push("/create?interpret=1");
+  };
+  return (
+    <form className="console" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <label className="console-label" htmlFor="home-prompt">What should we fire up?</label>
+      <div className="console-row">
+        <textarea id="home-prompt" className="console-input" rows={2} maxLength={2000} value={prompt}
+          placeholder="A small island where I search abandoned huts for the parts of a radio"
+          aria-describedby="home-prompt-note" onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
+        <button type="submit" className="btn btn-primary btn-lg" disabled={prompt.trim().length === 0} aria-keyshortcuts="Enter">
+          Fire it <kbd aria-hidden="true">Enter</kbd>
+        </button>
+      </div>
+      <p className="console-note" id="home-prompt-note">
+        You&apos;ll review an editable blueprint before anything is built. Interpreted on this computer by a keyword-matching provider, not an AI model.
+      </p>
+    </form>
+  );
+}
 
 export default function HomePage() {
   const releases = useLoad<{ releases: Release[] }>("home", (signal) => api("/releases", { signal }));
-  const hero = releases.data?.releases.find((r) => r.capture) ?? null;
+  const projects = useLoad<{ projects: ProjectSummary[] }>("home-projects", (signal) => api("/projects", { signal }));
+  const list = releases.data?.releases ?? [];
+  // Prefer a dusk capture for the title screen (it matches the Dusk theme); any real capture otherwise.
+  const captured = list.filter((r) => r.capture);
+  const hero = captured.find((r) => r.summary.lighting === "dusk") ?? captured[0] ?? null;
+  const recent = projects.data?.projects.slice(0, 3) ?? [];
+
   return (
     <>
-      <section className="hero" aria-labelledby="hero-title">
-        {hero ? (
-          <div className="hero-media">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={captureUrl(hero.id)} alt="" />
+      <section className="title-screen" aria-labelledby="hero-title">
+        <div className="title-inner">
+          <div className="title-copy">
+            <Badge>Local pre-alpha</Badge>
+            <h1 id="hero-title" className="display-xl">Build the game you&apos;ve always wanted to play.</h1>
+            <p className="lede">
+              Describe a small 3D world, or start from a template. Kiln turns it into a blueprint you can edit, builds a
+              validated game package and runs it in a native player on this computer.
+            </p>
+            <PromptConsole />
+            <div className="chips" aria-label="Ideas to start from">
+              {IDEAS.map((idea) => (
+                <Link key={idea} className="chip" href="/create" onClick={() => {
+                  try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ prompt: idea, name: "" })); } catch { /* ignore */ }
+                }}>{idea}</Link>
+              ))}
+            </div>
           </div>
-        ) : null}
-        <div className="hero-inner">
-          <span className="eyebrow">Small ideas. Entire worlds.</span>
-          <h1 id="hero-title">Build the game you&apos;ve always wanted to play.</h1>
-          <p className="lede">
-            Describe a small 3D game or start from a template. Quanta turns it into an editable blueprint, generates a
-            validated game package and runs it in a native player on this computer.
-          </p>
-          <div className="row">
-            <LinkButton href="/create" variant="primary" size="lg" icon="spark">Start creating</LinkButton>
-            <LinkButton href="/discover" size="lg" icon="discover">Explore local games</LinkButton>
+          <div className="hero-frame">
+            {hero ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={captureUrl(hero.id)} alt={`Runtime screenshot of ${hero.summary.title}`} />
+                <span className="frame-tag">Runtime capture: {hero.summary.title}</span>
+              </>
+            ) : (
+              <>
+                <VoxelScene biome="island" label="Concept art: a small voxel island with a lantern at its peak" />
+                <span className="frame-tag">Concept art</span>
+              </>
+            )}
           </div>
-          <p className="small muted">Local pre-alpha: three biomes, three game types, single-player. Generation uses a deterministic development provider, not an AI model.</p>
         </div>
-        {hero ? <span className="hero-caption">Runtime capture: {hero.summary.title}</span> : null}
       </section>
 
-      <section className="section" aria-labelledby="studios-title">
+      <section className="section" aria-labelledby="worlds-title">
         <div className="section-head">
-          <div><h2 id="studios-title">Six studios, one project</h2><p>Each studio edits the same versioned game specification. Four work today; two are planned.</p></div>
-          <LinkButton href="/studios">All studios</LinkButton>
+          <div>
+            <h2 id="worlds-title" className="title">Choose a world</h2>
+            <p>Games published on this computer. Screenshots are captured from the running game; anything else is labelled concept art.</p>
+          </div>
+          <LinkButton href="/discover" icon="discover">All games</LinkButton>
+        </div>
+        {releases.data === null && releases.loading ? <Loading label="Loading local games" /> : null}
+        {releases.data === null && releases.error ? <ErrorState error={releases.error} onRetry={releases.reload} /> : null}
+        {releases.data && list.length === 0 ? (
+          <Empty title="Your first world is waiting for the fire." action={<LinkButton href="/create" variant="primary" icon="create">New project</LinkButton>}>
+            Build a game and publish it on this computer to see it here. <code>scripts/setup.ps1</code> seeds three showcase worlds.
+          </Empty>
+        ) : null}
+        {list.length > 0 ? <div className="grid-wide">{list.slice(0, 6).map((r) => <GameCard key={r.id} release={r} />)}</div> : null}
+      </section>
+
+      {recent.length > 0 ? (
+        <section className="section" aria-labelledby="continue-title" style={{ paddingTop: 0 }}>
+          <div className="section-head">
+            <div><h2 id="continue-title" className="title">Continue</h2><p>Your most recently changed projects.</p></div>
+            <LinkButton href="/projects" icon="projects">All projects</LinkButton>
+          </div>
+          <div className="grid">
+            {recent.map((p) => (
+              <Link key={p.id} href={`/projects/${p.id}`} className="tile" style={{ minHeight: 0 }}>
+                <div className="row-tight"><Badge>{titleCase(p.biome)}</Badge><Badge>{titleCase(p.genre)}</Badge></div>
+                <h3 className="truncate">{p.name}</h3>
+                <p className="small">Revision {p.current_revision} · changed {formatWhen(p.updated_at)}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="section" aria-labelledby="studios-title" style={{ paddingTop: 0 }}>
+        <div className="section-head">
+          <div>
+            <h2 id="studios-title" className="title">Six studios on one hotbar</h2>
+            <p>Every studio edits the same versioned game specification. Press <Key>1</Key> to <Key>6</Key> to switch between them inside a project.</p>
+          </div>
+          <LinkButton href="/studios">About the studios</LinkButton>
         </div>
         <div className="grid">
-          {STUDIOS.map((studio) => studio.planned ? (
+          {STUDIOS.map((studio, i) => studio.planned ? (
             <div key={studio.id} className="tile tile-planned">
-              <div className="spread"><span className="icon-wrap"><Icon name={studio.id} /></span><Badge>Planned</Badge></div>
+              <div className="spread"><span className="icon-wrap"><Icon name={studio.id} /></span><span className="row-tight"><Badge kind="locked"><Icon name="lock" size={12} />Planned</Badge><kbd className="key-locked" aria-hidden="true">{i + 1}</kbd></span></div>
               <h3>{studio.name}</h3><p>{studio.summary}</p>
             </div>
           ) : (
-            <Link key={studio.id} href="/studios" className="tile">
-              <span className="icon-wrap"><Icon name={studio.id} /></span>
+            <Link key={studio.id} href={`/studios#${studio.id}`} className="tile">
+              <div className="spread"><span className="icon-wrap"><Icon name={studio.id} /></span><Key>{i + 1}</Key></div>
               <h3>{studio.name}</h3><p>{studio.summary}</p>
             </Link>
           ))}
         </div>
       </section>
 
-      <section className="section" aria-labelledby="showcase-title" style={{ paddingTop: 0 }}>
-        <div className="section-head">
-          <div><h2 id="showcase-title">Playable on this machine</h2><p>Releases published locally. Screenshots are captured from the running game.</p></div>
-          <LinkButton href="/discover">Discover</LinkButton>
-        </div>
-        {releases.data === null && releases.loading ? <Loading label="Loading local releases" /> : null}
-        {releases.data === null && releases.error ? <ErrorState error={releases.error} onRetry={releases.reload} /> : null}
-        {releases.data && releases.data.releases.length === 0 ? (
-          <Empty title="No local releases yet" action={<LinkButton href="/create" variant="primary">Create a game</LinkButton>}>
-            Generate a game and publish it locally to see it here. Run <code>scripts/setup.ps1</code> to seed the three showcase games.
-          </Empty>
-        ) : null}
-        {releases.data && releases.data.releases.length > 0 ? (
-          <div className="grid-wide">{releases.data.releases.slice(0, 6).map((r) => <GameCard key={r.id} release={r} />)}</div>
-        ) : null}
-      </section>
-
       <section className="section" aria-labelledby="how-title" style={{ paddingTop: 0 }}>
-        <div className="section-head"><div><h2 id="how-title">How it works</h2></div></div>
+        <div className="section-head"><div><h2 id="how-title" className="title">How it works</h2></div></div>
         <ol className="steps">
           <li><h3>Describe or pick a template</h3><p>Supported ideas are interpreted openly. Anything unsupported is named, never silently dropped.</p></li>
-          <li><h3>Review the blueprint</h3><p>World, modules, objectives and rules are editable data with validation before anything is built.</p></li>
-          <li><h3>Generate and check</h3><p>The compiler builds a data-only package. The runtime loads it and a scripted player completes the objectives.</p></li>
-          <li><h3>Play, revise, repeat</h3><p>Launch the native player, then change the world or rules. Every change is a new revision you can undo.</p></li>
+          <li><h3>Review the blueprint</h3><p>World, modules, objectives and rules are editable data, validated before anything is built.</p></li>
+          <li><h3>Build and check</h3><p>The compiler builds a data-only package. The runtime loads it and a scripted player completes every objective.</p></li>
+          <li><h3>Play, change, repeat</h3><p>Play in the native player, then change the world or rules. Every change is a revision you can undo.</p></li>
         </ol>
       </section>
-
-      <footer className="footer">
-        <div className="footer-inner">
-          <span>Quanta internal pre-alpha. Not a public service: no accounts, payments, telemetry or public publishing.</span>
-          <span className="row"><Link className="link" href="/docs">Docs and known limitations</Link><Link className="link" href="/download">Runtime setup</Link></span>
-        </div>
-      </footer>
     </>
   );
 }

@@ -51,7 +51,7 @@ export default function PublishPage() {
             <div className="card-media" style={{ width: 280, borderRadius: 10, overflow: "hidden", flex: "none" }}><Capture release={current} /></div>
             <div className="stack-sm grow">
               <div className="row-tight">
-                {current.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Game Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}
+                {current.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Kiln Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}
                 {current.listed ? <Badge kind="accent">Listed in Discover</Badge> : <Badge>Not listed</Badge>}
               </div>
               <p className="secondary">{current.summary.title}: {current.summary.objectives.length} objectives, {current.summary.counts.entities} placed objects, {current.files ?? 9} data files.</p>
@@ -64,8 +64,8 @@ export default function PublishPage() {
             </div>
           </div>
         ) : (
-          <Empty title="Generate this revision first" action={<LinkButton href={`${base}/game`} variant="primary" icon="spark">Open Game Studio</LinkButton>}>
-            Only generated revisions can be published, because a release is the validated package itself.
+          <Empty title="Build this revision first" action={<LinkButton href={`${base}/game`} variant="primary" icon="spark">Open Game Studio</LinkButton>}>
+            Only built revisions can be published, because a release is the validated package itself.
           </Empty>
         )}
       </section>
@@ -77,7 +77,7 @@ export default function PublishPage() {
         {list.length > 0 ? (
           <div className="table-wrap" tabIndex={0} role="region" aria-label="Builds of this project table">
             <table className="table">
-              <thead><tr><th scope="col">Revision</th><th scope="col">Built</th><th scope="col">Game Check</th><th scope="col">Discover</th><th scope="col">Release</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th scope="col">Revision</th><th scope="col">Built</th><th scope="col">Kiln Check</th><th scope="col">Discover</th><th scope="col">Release</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {list.map((b) => (
                   <tr key={b.id}>

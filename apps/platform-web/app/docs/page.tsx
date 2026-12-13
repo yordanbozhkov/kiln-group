@@ -48,8 +48,8 @@ export default function DocsPage() {
         <p>These are recognised in a description so you can be told plainly that they will be left out.</p>
         {c ? <ul>{c.unsupported.map((u) => <li key={u.message}>{u.message} <span className="small muted">(recognised words: {u.terms.join(", ")})</span></li>)}</ul> : null}
 
-        <h2>Game Director edit instructions</h2>
-        <p>Inside a project, the Game Director turns these instructions into typed changes that you approve or decline:</p>
+        <h2>Kiln Director edit instructions</h2>
+        <p>Inside a project, the Kiln Director turns these instructions into typed changes that you approve or decline:</p>
         {c ? <ul className="mono small">{c.edit_commands.map((e) => <li key={e}>{e}</li>)}</ul> : null}
 
         <h2>Player controls</h2>

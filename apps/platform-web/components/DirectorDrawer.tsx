@@ -11,7 +11,7 @@ function show(value: unknown): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-/** Game Director: proposes scoped, typed changes. Nothing is applied until the creator approves. */
+/** Kiln Director: proposes scoped, typed changes. Nothing is applied until the creator approves. */
 export function DirectorDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { project, mutate, busy } = useProject();
   const [text, setText] = useState("");
@@ -46,7 +46,7 @@ export function DirectorDrawer({ open, onClose }: { open: boolean; onClose: () =
 
   const stale = proposal !== null && proposal.revision !== project.current_revision;
   return (
-    <Dialog open={open} onClose={onClose} title="Game Director" drawer busy={busy}>
+    <Dialog open={open} onClose={onClose} title="Kiln Director" drawer busy={busy}>
       <div className="row-tight"><Badge kind="info">Deterministic development provider</Badge><Badge>Not AI</Badge></div>
       <p className="small muted">Understands a fixed list of edit instructions by keyword matching. No model is called and nothing is applied without your approval.</p>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void ask(); }}>
@@ -68,7 +68,7 @@ export function DirectorDrawer({ open, onClose }: { open: boolean; onClose: () =
           <p>{proposal.message}</p>
           {proposal.supported ? (
             <details style={{ marginTop: 8 }}>
-              <summary>What the Game Director understands</summary>
+              <summary>What the Kiln Director understands</summary>
               <ul className="small mono" style={{ marginTop: 8, display: "grid", gap: 4 }}>{proposal.supported.map((s) => <li key={s}>{s}</li>)}</ul>
             </details>
           ) : null}

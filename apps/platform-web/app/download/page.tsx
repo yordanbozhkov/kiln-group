@@ -9,7 +9,7 @@ export default function DownloadPage() {
   const diag = useLoad<DiagnosticsReport>("diag", (signal) => api("/diagnostics", { signal }));
   return (
     <div className="stack-lg">
-      <div className="page-head"><div><h1>Native runtime</h1><p>Games and the scene editor run in the Quanta native runtime, a Godot-based application on this computer.</p></div></div>
+      <div className="page-head"><div><h1>Native runtime</h1><p>Games and the scene editor run in the Kiln native runtime, a Godot-based application on this computer.</p></div></div>
       <Notice kind="info" title="There is no installer to download in this pre-alpha">
         The runtime is installed into the repository by the setup script and started from this app. Nothing is distributed publicly.
       </Notice>
@@ -22,7 +22,7 @@ export default function DownloadPage() {
             <dt>Runtime version</dt><dd>{caps.data.runtime_version}</dd>
             <dt>World generator</dt><dd>{caps.data.generator_version}</dd>
             <dt>Asset catalogue</dt><dd>{caps.data.catalogue_version}</dd>
-            <dt>Standalone Windows player</dt><dd>{diag.data ? (diag.data.native_build.windows_player ? <>Built at <code>build/windows/QuantaPlayer.exe</code></> : "Not built on this machine. Games run through the installed runtime instead.") : "Checking…"}</dd>
+            <dt>Standalone Windows player</dt><dd>{diag.data ? (diag.data.native_build.windows_player ? <>Built at <code>build/windows/Kiln.exe</code></> : "Not built on this machine. Games run through the installed runtime instead.") : "Checking…"}</dd>
             <dt>Linux dedicated server</dt><dd>{diag.data ? (diag.data.native_build.linux_server ? <>Built at <code>build/linux-server/</code></> : "Not built. Multiplayer is not part of this pre-alpha.") : "Checking…"}</dd>
           </dl>
           {!caps.data.runtime_available ? (
@@ -30,7 +30,7 @@ export default function DownloadPage() {
               <h3>Install the runtime</h3>
               <p>Open PowerShell in the repository folder and run:</p>
               <pre className="log">.\scripts\setup.ps1</pre>
-              <p>The script downloads the pinned Godot build, verifies its checksum and unpacks it into <code>.tools/</code> inside the repository. Then restart Quanta with <code>.\scripts\dev.ps1</code>.</p>
+              <p>The script downloads the pinned Godot build, verifies its checksum and unpacks it into <code>.tools/</code> inside the repository. Then restart Kiln with <code>.\scripts\dev.ps1</code>.</p>
             </div>
           ) : null}
         </section>

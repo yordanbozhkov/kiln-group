@@ -1,0 +1,45 @@
+/* Kiln design tokens, Dusk theme. Authoritative copy: design/tokens/kiln.json. Supersedes quanta.css. */
+:root {
+  --night-sky: #13203A;
+  --night-well: #0F1A30;
+  --panel: #18294A;
+  --deepwater: #1E3157;
+  --panel-raised: #22385F;
+  --line: #2B4170;
+  --line-strong: #3A5283;
+  --line-control: #6383B8;
+  --snow: #EEF2F7;
+  --mist: #C3CDDD;
+  --haze: #A9B6CC;
+  --fire: #FF8A4C;
+  --fire-hover: #FFA36E;
+  --fire-shade: #C2582A;
+  --lantern: #FFC940;
+  --lantern-mid: #E39A1C;
+  --lantern-shade: #B8720E;
+  --meadow: #8CD47E;
+  --rose: #FF5C7A;
+  --sea: #80A7FF;
+  --key-shade: #A9B6CC;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-18: 72px;
+  --radius-key: 6px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-frame: 22px;
+  --radius-pill: 999px;
+  --press-fire: inset 0 -4px 0 #C2582A;
+  --press-panel: inset 0 -4px 0 #0F1A30;
+  --press-key: inset 0 -3px 0 #A9B6CC;
+  --border-width: 2px;
+  --font-display: Unbounded, "Arial Black", system-ui, sans-serif;
+  --font-ui: Rubik, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}

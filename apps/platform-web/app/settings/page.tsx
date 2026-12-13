@@ -45,7 +45,7 @@ export default function SettingsPage() {
   const d = diagnostics.data;
   return (
     <div className="stack-lg">
-      <div className="page-head"><div><h1>Settings</h1><p>Preferences are stored in the local Quanta database on this computer.</p></div></div>
+      <div className="page-head"><div><h1>Settings</h1><p>Preferences are stored in the local Kiln database on this computer.</p></div></div>
       <section className="panel stack" aria-labelledby="prefs-title">
         <div className="panel-head"><h2 id="prefs-title">Preferences</h2><Button variant="ghost" onClick={() => setConfirmReset(true)}>Reset to defaults</Button></div>
         {loaded.data === null && loaded.loading ? <Loading label="Loading settings" /> : null}
@@ -76,13 +76,13 @@ export default function SettingsPage() {
             <dl className="kv">
               <dt>Native runtime</dt><dd>{d.runtime_available ? <Badge kind="success">Installed</Badge> : <Badge kind="warning">Not installed</Badge>} version {d.runtime_version}</dd>
               <dt>Runtime window</dt><dd>{d.active_runtime_window ? "A game or editor window is open" : "None open"}</dd>
-              <dt>Generation provider</dt><dd>{d.provider.label} (not AI, no cost)</dd>
+              <dt>Interpretation provider</dt><dd>{d.provider.label} (not AI, no cost)</dd>
               <dt>Network</dt><dd>{titleCase(d.network)}</dd>
               <dt>Telemetry</dt><dd>{titleCase(d.telemetry)}</dd>
               <dt>Database schema</dt><dd>Version {d.database_schema}</dd>
               <dt>Projects</dt><dd>{d.counts.projects}</dd>
               <dt>Releases</dt><dd>{d.counts.releases} built, {d.counts.listed_releases} published locally</dd>
-              <dt>Generation jobs</dt><dd>{d.counts.jobs}</dd>
+              <dt>Build jobs</dt><dd>{d.counts.jobs}</dd>
               <dt>Library entries</dt><dd>{d.counts.library}</dd>
             </dl>
             <div className="table-wrap" tabIndex={0} role="region" aria-label="Local storage table">
@@ -92,7 +92,7 @@ export default function SettingsPage() {
                 <tbody>{Object.entries(d.storage).map(([name, s]) => <tr key={name}><td className="mono">{name}</td><td>{s.files}</td><td>{formatBytes(s.bytes)}</td></tr>)}</tbody>
               </table>
             </div>
-            <p className="small muted">To remove all local data, stop Quanta and delete the <code>.quanta</code> folder in the repository. There is no in-app delete-everything button.</p>
+            <p className="small muted">To remove all local data, stop Kiln and delete the <code>.quanta</code> folder in the repository. There is no in-app delete-everything button.</p>
           </>
         ) : null}
       </section>

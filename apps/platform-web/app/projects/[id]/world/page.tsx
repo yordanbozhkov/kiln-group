@@ -100,7 +100,7 @@ export default function WorldStudioPage() {
           <Button variant="primary" type="submit" loading={busy} disabled={!dirty || previewError !== null}>Apply to project</Button>
           <Button variant="ghost" disabled={!dirty || busy} onClick={() => { setDraft(saved); clearError(); }}>Reset to saved</Button>
         </div>
-        <p className="small muted">Applying saves a new revision. Generate again in Game Studio to play the changed world.</p>
+        <p className="small muted">Applying saves a new revision. Build again in Game Studio to play the changed world.</p>
       </form>
 
       <section className="panel stack" aria-labelledby="preview-title">

@@ -2,58 +2,82 @@
 
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "@/lib/api";
 import type { Project } from "@/lib/types";
 import { DirectorDrawer } from "@/components/DirectorDrawer";
 import { ProjectProvider, useProject } from "@/components/project";
+import { rememberProject } from "@/components/Shell";
 import { Badge, Button, Empty, ErrorState, Icon, IconButton, LinkButton, Loading, useLoad } from "@/components/ui";
 
-const TABS = [
+const SECTIONS = [
   { slug: "", label: "Overview", icon: "home" },
-  { slug: "game", label: "Game", icon: "game" },
-  { slug: "world", label: "World", icon: "world" },
-  { slug: "gameplay", label: "Gameplay", icon: "gameplay" },
-  { slug: "assets", label: "Assets", icon: "assets" },
-  { slug: "characters", label: "Characters", icon: "characters", planned: true },
-  { slug: "sound", label: "Sound", icon: "sound", planned: true },
   { slug: "playtest", label: "Playtest", icon: "playtest" },
   { slug: "publish", label: "Publish", icon: "publish" },
 ];
+const STUDIO_NAMES: Record<string, string> = {
+  game: "Game Studio", world: "World Studio", gameplay: "Gameplay Studio", assets: "Asset Studio",
+  characters: "Character Studio", sound: "Sound Studio", playtest: "Playtest", publish: "Publish",
+};
+
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+}
 
 function WorkspaceHead() {
   const { project, mutate, busy } = useProject();
   const pathname = usePathname();
   const [directorOpen, setDirectorOpen] = useState(false);
   const base = `/projects/${project.id}`;
+  const section = pathname.slice(base.length + 1).split("/")[0] ?? "";
+  const canUndo = project.history.can_undo && !busy;
+  const canRedo = project.history.can_redo && !busy;
+
+  useEffect(() => { rememberProject({ id: project.id, name: project.name }); }, [project.id, project.name]);
+
+  // Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) undo and redo project revisions, except while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || typing(e.target) || document.querySelector("dialog[open]")) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey && canUndo) { e.preventDefault(); void mutate(`${base}/undo`, {}, "Undone. A new revision was saved."); }
+      else if (((key === "z" && e.shiftKey) || key === "y") && canRedo) { e.preventDefault(); void mutate(`${base}/redo`, {}, "Redone. A new revision was saved."); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [base, canRedo, canUndo, mutate]);
+
   return (
     <div className="workspace-head">
       <nav className="breadcrumb" aria-label="Breadcrumb">
-        <Link href="/projects">Projects</Link><Icon name="chevron" size={12} /><span className="secondary">{project.name}</span>
+        <Link href="/projects">Projects</Link><Icon name="chevron" size={12} />
+        {section ? <><Link href={base}>{project.name}</Link><Icon name="chevron" size={12} /><span className="secondary">{STUDIO_NAMES[section] ?? section}</span></>
+          : <span className="secondary">{project.name}</span>}
       </nav>
       <div className="spread">
         <div className="row">
           <h1>{project.name}</h1>
           <Badge>Revision {project.current_revision}</Badge>
           {project.current_build
-            ? <Badge kind="success"><Icon name="check" size={12} />Generated</Badge>
-            : <Badge kind="warning">Not generated</Badge>}
+            ? <Badge kind="success"><Icon name="check" size={12} />Fired</Badge>
+            : <Badge kind="warning">Not fired yet</Badge>}
         </div>
         <div className="row-tight">
-          <IconButton label="Undo last change" icon="undo" disabled={!project.history.can_undo || busy}
+          <IconButton label="Undo last change (Ctrl+Z)" icon="undo" disabled={!canUndo} aria-keyshortcuts="Control+Z"
             onClick={() => mutate(`${base}/undo`, {}, "Undone. A new revision was saved.")} />
-          <IconButton label="Redo" icon="redo" disabled={!project.history.can_redo || busy}
+          <IconButton label="Redo (Ctrl+Shift+Z)" icon="redo" disabled={!canRedo} aria-keyshortcuts="Control+Shift+Z"
             onClick={() => mutate(`${base}/redo`, {}, "Redone. A new revision was saved.")} />
-          <Button icon="spark" onClick={() => setDirectorOpen(true)}>Game Director</Button>
+          <Button icon="spark" onClick={() => setDirectorOpen(true)}>Kiln Director</Button>
         </div>
       </div>
-      <nav className="tabs" aria-label="Project workspace">
-        {TABS.map((tab) => {
+      <nav className="tabs" aria-label="Project">
+        {SECTIONS.map((tab) => {
           const href = tab.slug ? `${base}/${tab.slug}` : base;
           return (
             <Link key={tab.slug} href={href} aria-current={pathname === href ? "page" : undefined}>
-              <Icon name={tab.icon} size={16} />{tab.label}{tab.planned ? <Badge>Planned</Badge> : null}
+              <Icon name={tab.icon} size={18} />{tab.label}
             </Link>
           );
         })}

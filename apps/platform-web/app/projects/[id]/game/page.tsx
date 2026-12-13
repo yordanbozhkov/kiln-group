@@ -9,9 +9,9 @@ import { Capture } from "@/components/GameCard";
 import { JobProgress } from "@/components/JobProgress";
 import { LaunchStatus, useLaunch } from "@/components/launch";
 import { useProject } from "@/components/project";
-import { Badge, Button, Diagnostics, Field, Icon, LinkButton, Loading, Notice, useLoad, useToast } from "@/components/ui";
+import { Badge, Button, Diagnostics, Field, Icon, LinkButton, Loading, Notice, Quest, useLoad, useShortcut, useToast } from "@/components/ui";
 
-const STEPS = ["Imagine", "Define", "Configure", "Generate", "Play"] as const;
+const STEPS = ["Imagine", "Define", "Configure", "Fire", "Play"] as const;
 type Step = (typeof STEPS)[number];
 const LIVE: Job["state"][] = ["queued", "running", "cancel_requested"];
 
@@ -54,7 +54,7 @@ export default function GameStudioPage() {
           finished.current = next.id;
           reload();
           setStep("Play");
-          toast("success", "Ready to play.");
+          toast("success", "Fired and ready to play.");
         }
       } catch (err) {
         // Keep polling through a transient outage: the job itself continues (or resumes) on the server.
@@ -71,7 +71,7 @@ export default function GameStudioPage() {
       if (cancelled) return;
       const latest = res.jobs[0];
       if (!latest) return;
-      if (LIVE.includes(latest.state)) { setJob(latest); setStep("Generate"); poll(latest.id); }
+      if (LIVE.includes(latest.state)) { setJob(latest); setStep("Fire"); poll(latest.id); }
       else if (latest.base_revision === project.current_revision) setJob(latest);
     }, () => undefined);
     return () => { cancelled = true; if (timer.current !== null) window.clearTimeout(timer.current); };
@@ -85,7 +85,7 @@ export default function GameStudioPage() {
       setJob(created);
       poll(created.id);
     } catch (err) {
-      if (err instanceof ApiError && err.code === "revision.conflict") { reload(); setJobError("The project changed. It has been reloaded; generate again."); }
+      if (err instanceof ApiError && err.code === "revision.conflict") { reload(); setJobError("The project changed. It has been reloaded; fire it again."); }
       else setJobError(errorMessage(err));
     } finally {
       setStarting(false);
@@ -97,6 +97,8 @@ export default function GameStudioPage() {
   };
 
   const launch = useLaunch();
+  const canPlay = step === "Play" && built !== null && !launch.active && !launch.starting;
+  useShortcut("p", () => { if (built) void launch.start(`/releases/${built.id}/launch`); }, canPlay);
   const report = validation.data;
   const jobLive = job !== null && LIVE.includes(job.state);
   const jobForCurrent = job !== null && job.base_revision === project.current_revision;
@@ -104,7 +106,7 @@ export default function GameStudioPage() {
     if (s === "Imagine") return "done";
     if (s === "Define") return spec.title && spec.objectives.length > 0 ? "done" : "todo";
     if (s === "Configure") return report?.releasable ? "done" : "todo";
-    if (s === "Generate") return built ? "done" : "todo";
+    if (s === "Fire") return built ? "done" : "todo";
     return "todo";
   };
 
@@ -167,12 +169,10 @@ export default function GameStudioPage() {
               {dirty ? <Button variant="ghost" onClick={() => { setTitle(spec.title); setDescription(spec.description); setGenre(spec.genre); }}>Discard</Button> : <span className="small muted">Saved in revision {project.current_revision}</span>}
             </div>
           </form>
-          <aside className="panel stack">
-            <div className="panel-head"><h3>Objectives</h3><LinkButton href={`${base}/gameplay`} variant="ghost" icon="edit">Edit</LinkButton></div>
-            <ol className="stack-sm" style={{ listStyle: "decimal", paddingLeft: 20 }}>
-              {spec.objectives.map((o) => <li key={o.id}>{o.label}</li>)}
-            </ol>
-            <p className="small muted">Objectives are completed in order. The game ends when the last one is done.</p>
+          <aside className="stack">
+            <Quest title="The player's quest" description="Objectives are completed in order. The game ends when the last one is done."
+              steps={spec.objectives.map((o) => ({ key: o.id, label: o.label, done: false }))}
+              footer={<div className="row-tight"><LinkButton href={`${base}/gameplay`} variant="ghost" icon="edit">Edit objectives</LinkButton></div>} />
             <Button onClick={() => setStep("Configure")}>Continue to Configure</Button>
           </aside>
         </div>
@@ -199,7 +199,7 @@ export default function GameStudioPage() {
                 <LinkButton href={`${base}/assets`}>Open Asset Studio</LinkButton>
               </div>
             </div>
-            <div><Button variant="primary" onClick={() => setStep("Generate")}>Continue to Generate</Button></div>
+            <div><Button variant="primary" onClick={() => setStep("Fire")}>Continue to Fire</Button></div>
           </section>
           <aside className="panel stack" aria-live="polite">
             <div className="panel-head"><h3>Validation</h3><Button variant="ghost" icon="refresh" onClick={validation.reload}>Re-check</Button></div>
@@ -209,7 +209,7 @@ export default function GameStudioPage() {
               <>
                 {report.releasable
                   ? <Notice kind="success" title="No blocking problems">Checked: {report.checks.join(", ")}.</Notice>
-                  : <Notice kind="error" title={`${report.errors} problem${report.errors === 1 ? "" : "s"} block generation`}>Fix these before generating.</Notice>}
+                  : <Notice kind="error" title={`${report.errors} problem${report.errors === 1 ? "" : "s"} block firing`}>Fix these before you fire the game.</Notice>}
                 {report.diagnostics.length > 0 ? <Diagnostics items={report.diagnostics} /> : null}
               </>
             ) : null}
@@ -217,35 +217,35 @@ export default function GameStudioPage() {
         </div>
       ) : null}
 
-      {step === "Generate" ? (
+      {step === "Fire" ? (
         <div className="split">
           <section className="panel stack" aria-labelledby="generate-title">
-            <h2 id="generate-title">Generate</h2>
-            <p className="secondary">Generation validates revision {project.current_revision}, builds the world, compiles a data-only package, loads it in the runtime and has a scripted player complete every objective. A release is created only if all of that succeeds.</p>
+            <h2 id="generate-title">Build and check revision {project.current_revision}</h2>
+            <p className="secondary">This validates the blueprint, builds the world, compiles a data-only package, loads it in the runtime and has a scripted player complete every objective (Kiln Check). A release is created only if all of that succeeds.</p>
             {report && !report.releasable ? (
-              <Notice kind="error" title="This revision can't be generated yet" action={<Button onClick={() => setStep("Configure")}>See problems</Button>}>
+              <Notice kind="error" title="This revision can't be built yet" action={<Button onClick={() => setStep("Configure")}>See problems</Button>}>
                 {report.errors} validation problem{report.errors === 1 ? "" : "s"} must be fixed first.
               </Notice>
             ) : null}
             {caps.data && !caps.data.runtime_available ? (
-              <Notice kind="warning" title="The native runtime isn't installed">The package will be compiled, but Game Check and the screenshot will be skipped and the result is marked as not runtime-checked.</Notice>
+              <Notice kind="warning" title="The native runtime isn't installed">The package will be compiled, but Kiln Check and the screenshot will be skipped and the result is marked as not runtime-checked.</Notice>
             ) : null}
-            {jobError ? <Notice kind="error" title="Generation problem">{jobError}</Notice> : null}
+            {jobError ? <Notice kind="error" title="The build didn't start">{jobError}</Notice> : null}
             {job && (jobLive || jobForCurrent) ? <JobProgress job={job} stageNames={caps.data?.job_stages ?? job.stages.map((s) => s.name)} /> : null}
             {jobLive && job && job.base_revision !== project.current_revision ? (
-              <Notice kind="warning">This job is building revision {job.base_revision}. The project is now at revision {project.current_revision}; generate again afterwards to build the latest.</Notice>
+              <Notice kind="warning">This job is building revision {job.base_revision}. The project is now at revision {project.current_revision}; fire it again afterwards to build the latest.</Notice>
             ) : null}
             <div className="row">
               {jobLive ? (
-                <Button icon="stop" onClick={cancel} disabled={job?.state === "cancel_requested"}>{job?.state === "cancel_requested" ? "Cancelling…" : "Cancel generation"}</Button>
+                <Button icon="stop" onClick={cancel} disabled={job?.state === "cancel_requested"}>{job?.state === "cancel_requested" ? "Cancelling…" : "Cancel build"}</Button>
               ) : built ? (
                 <>
                   <Button variant="primary" icon="play" onClick={() => setStep("Play")}>Go to Play</Button>
-                  <span className="small muted">Revision {project.current_revision} is already generated. Change the project to generate again.</span>
+                  <span className="small muted">Revision {project.current_revision} is already built. Change the project to build again.</span>
                 </>
               ) : (
-                <Button variant="primary" size="lg" icon="spark" loading={starting} disabled={report !== null && !report.releasable} onClick={generate}>
-                  {jobForCurrent && (job?.state === "failed" || job?.state === "cancelled") ? "Retry generation" : "Generate game"}
+                <Button variant="primary" size="lg" icon="fire" loading={starting} disabled={report !== null && !report.releasable} onClick={generate}>
+                  {jobForCurrent && (job?.state === "failed" || job?.state === "cancelled") ? "Fire it again" : "Fire it"}
                 </Button>
               )}
             </div>
@@ -256,9 +256,9 @@ export default function GameStudioPage() {
               <dt>Provider</dt><dd>{caps.data?.provider.label ?? "Deterministic development provider"} <Badge>Not AI</Badge></dd>
               <dt>Estimated cost</dt><dd>0 (local, nothing is billed)</dd>
               <dt>Runs on</dt><dd>This computer only</dd>
-              <dt>Typical time</dt><dd>Under a minute. Game Check plays the game at accelerated speed.</dd>
+              <dt>Typical time</dt><dd>Under a minute. Kiln Check plays the game at accelerated speed.</dd>
             </dl>
-            <p className="small muted">Progress shows the real pipeline stages as they finish. There is no percentage because none is measured.</p>
+            <p className="small muted">Progress counts the real pipeline stages as they finish. Nothing is estimated.</p>
           </aside>
         </div>
       ) : null}
@@ -267,12 +267,13 @@ export default function GameStudioPage() {
         built ? (
           <div className="split">
             <section className="panel stack" aria-labelledby="play-title">
-              <div className="panel-head"><h2 id="play-title">Ready to play.</h2>
-                {built.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Game Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}</div>
+              <div className="panel-head"><h2 id="play-title">{built.runtime_validated ? "Fired and ready to play." : "Built, not checked in the runtime."}</h2>
+                {built.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Kiln Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}</div>
               <div className="card-media" style={{ borderRadius: 12, overflow: "hidden" }}><Capture release={built} /></div>
               <div className="row">
-                <Button variant="primary" size="lg" icon="play" loading={launch.starting} disabled={launch.active} onClick={() => launch.start(`/releases/${built.id}/launch`)}>
-                  {launch.active ? "Running" : "Play in Quanta"}
+                <Button variant="primary" size="lg" icon="play" loading={launch.starting} disabled={launch.active} shortcut={launch.active ? undefined : "P"}
+                  onClick={() => launch.start(`/releases/${built.id}/launch`)}>
+                  {launch.active ? "Playing" : "Play in Kiln"}
                 </Button>
                 <LinkButton href={`${base}/publish`} icon="publish">{built.listed ? "Published locally" : "Publish locally"}</LinkButton>
               </div>
@@ -280,8 +281,8 @@ export default function GameStudioPage() {
               <p className="small muted">The game opens in a separate native window. Release <span className="mono">{built.id}</span>, revision {built.revision}.</p>
             </section>
             <aside className="panel stack">
-              <h3>Change it and generate again</h3>
-              <p className="secondary">Edit the world, rules or objects, or ask the Game Director. Each change is a new revision; generating builds a new release and keeps this one.</p>
+              <h3>Change it and build again</h3>
+              <p className="secondary">Edit the world, rules or objects, or ask the Kiln Director. Each change is a new revision; building again creates a new release and keeps this one.</p>
               <div className="stack-sm">
                 <LinkButton href={`${base}/world`} icon="world">World Studio</LinkButton>
                 <LinkButton href={`${base}/gameplay`} icon="gameplay">Gameplay Studio</LinkButton>
@@ -292,8 +293,8 @@ export default function GameStudioPage() {
         ) : (
           <section className="panel stack">
             <h2>Nothing to play yet</h2>
-            <p className="secondary">Revision {project.current_revision} has not been generated. {project.builds > 0 ? <>Earlier builds are listed under <Link className="link" href={`${base}/publish`}>Publish</Link>.</> : null}</p>
-            <div><Button variant="primary" icon="spark" onClick={() => setStep("Generate")}>Go to Generate</Button></div>
+            <p className="secondary">Revision {project.current_revision} hasn&apos;t been built. {project.builds > 0 ? <>Earlier builds are listed under <Link className="link" href={`${base}/publish`}>Publish</Link>.</> : null}</p>
+            <div><Button variant="primary" icon="fire" onClick={() => setStep("Fire")}>Go to Fire</Button></div>
           </section>
         )
       ) : null}

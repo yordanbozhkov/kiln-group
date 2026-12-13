@@ -2,29 +2,53 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "@/lib/api";
+import { STUDIOS } from "@/lib/format";
 import type { ProjectSummary, Release } from "@/lib/types";
-import { Badge, Icon, IconButton, LinkButton, Logo, ToastProvider, useDebounced } from "./ui";
+import { Badge, Dialog, Icon, IconButton, Key, LinkButton, Logo, ToastProvider, shortcutBlocked, useDebounced, useToast } from "./ui";
 
 const NAV = [
-  { href: "/", label: "Home", icon: "home" },
   { href: "/create", label: "Create", icon: "spark" },
   { href: "/projects", label: "Projects", icon: "projects" },
-  { href: "/studios", label: "Studios", icon: "studios" },
   { href: "/discover", label: "Discover", icon: "discover" },
-  { href: "/library", label: "Library", icon: "library" },
+  { href: "/library", label: "Play", icon: "library" },
+  { href: "/docs", label: "Docs", icon: "docs" },
 ];
-const SECONDARY = [
+const MORE = [
+  { href: "/studios", label: "Studios", icon: "studios" },
   { href: "/usage", label: "Usage", icon: "usage" },
   { href: "/download", label: "Download", icon: "download" },
-  { href: "/docs", label: "Docs", icon: "docs" },
+  { href: "/community", label: "Community", icon: "characters" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
+const LEGAL = [
+  { href: "/legal/privacy", label: "Privacy" },
+  { href: "/legal/terms", label: "Terms" },
+  { href: "/legal/licences", label: "Licences" },
+];
+
+/** The project the hotbar points at outside a workspace: the last one opened in this browser. */
+export const LAST_PROJECT_KEY = "kiln.last_project";
+export interface LastProject { id: string; name: string }
+export function rememberProject(project: LastProject) {
+  try {
+    window.localStorage.setItem(LAST_PROJECT_KEY, JSON.stringify(project));
+    window.dispatchEvent(new CustomEvent<LastProject>("kiln:project", { detail: project }));
+  } catch { /* storage unavailable: the hotbar falls back to the studio guide */ }
+}
+export function forgetProject(id: string) {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(LAST_PROJECT_KEY) ?? "null") as LastProject | null;
+    if (saved?.id === id) {
+      window.localStorage.removeItem(LAST_PROJECT_KEY);
+      window.dispatchEvent(new CustomEvent("kiln:project", { detail: null }));
+    }
+  } catch { /* ignore */ }
+}
 
 function isCurrent(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
   if (href === "/discover") return pathname.startsWith("/discover") || pathname.startsWith("/games");
   return pathname === href || pathname.startsWith(href + "/");
 }
@@ -82,6 +106,7 @@ function GlobalSearch() {
       <Icon name="search" size={16} />
       <label className="sr-only" htmlFor="global-search">Search projects and games</label>
       <input id="global-search" className="input" type="search" placeholder="Search projects and games" autoComplete="off" value={query}
+        aria-keyshortcuts="/"
         onChange={(e) => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
         onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); (e.target as HTMLInputElement).blur(); } }} />
       {open && results && debounced.length > 0 ? (
@@ -106,70 +131,173 @@ function GlobalSearch() {
   );
 }
 
-function PublicHeader() {
+/** Studio hotbar: six numbered slots. Number keys 1–6 switch slots; locked slots say they are planned. */
+function Hotbar({ pathname, onShortcuts }: { pathname: string; onShortcuts: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const match = pathname.match(/^\/projects\/([^/]+)(?:\/([^/]+))?/);
+  const inProject = match !== null && match[1] !== "";
+  const [last, setLast] = useState<LastProject | null>(null);
+
+  useEffect(() => {
+    try { setLast(JSON.parse(window.localStorage.getItem(LAST_PROJECT_KEY) ?? "null") as LastProject | null); } catch { setLast(null); }
+    const onProject = (e: Event) => setLast((e as CustomEvent<LastProject | null>).detail);
+    window.addEventListener("kiln:project", onProject);
+    return () => window.removeEventListener("kiln:project", onProject);
+  }, []);
+
+  const projectId = inProject ? match![1] : last?.id ?? null;
+  const projectName = projectId && last?.id === projectId ? last.name : null;
+  const activeStudio = inProject ? match![2] ?? "" : null;
+  const hrefFor = useCallback((studio: string) => projectId ? `/projects/${projectId}/${studio}` : `/studios#${studio}`, [projectId]);
+
+  const activate = useCallback((index: number) => {
+    const studio = STUDIOS[index];
+    if (!studio) return;
+    if (studio.planned) { toast("locked", `${studio.name} is planned. It isn't available in this pre-alpha.`); return; }
+    router.push(hrefFor(studio.id));
+  }, [hrefFor, router, toast]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (shortcutBlocked(e) || e.repeat || e.shiftKey) return;
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= 6) { e.preventDefault(); activate(n - 1); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activate]);
+
   return (
-    <header className="public-header">
-      <Link href="/" aria-label="Quanta home"><Logo /></Link>
-      <nav className="public-nav" aria-label="Primary">
-        <Link href="/create">Create</Link>
-        <Link href="/studios">Studios</Link>
-        <Link href="/discover">Discover</Link>
-        <Link href="/library">Play</Link>
-        <Link href="/docs">Resources</Link>
-      </nav>
-      <span className="grow" />
-      <Badge>Local preview</Badge>
-      <LinkButton href="/projects" variant="primary">Open Studio</LinkButton>
-    </header>
+    <div className="hotbar-strip">
+      <div className="hotbar-inner">
+        <div className="hotbar-label">
+          <span className="caption muted">{projectId ? (inProject ? "Studios" : "Continue in") : "Studios"}</span>
+          <strong title={projectName ?? undefined}>{projectId ? projectName ?? "This project" : "Open a project"}</strong>
+        </div>
+        <nav className="hotbar" aria-label="Studios">
+          {STUDIOS.map((studio, i) => studio.planned ? (
+            <button key={studio.id} type="button" className="slot" aria-disabled="true" aria-keyshortcuts={String(i + 1)}
+              title={`${studio.name} is planned`} aria-label={`${studio.short}, planned, not available`} onClick={() => activate(i)}>
+              <span className="slot-num" aria-hidden="true">{i + 1}</span>
+              <span className="slot-lock" aria-hidden="true"><Icon name="lock" size={12} /></span>
+              <span className="slot-icon" aria-hidden="true"><Icon name={studio.id} size={26} /></span>
+              <span aria-hidden="true">{studio.short}</span>
+            </button>
+          ) : (
+            <Link key={studio.id} href={hrefFor(studio.id)} className="slot" aria-keyshortcuts={String(i + 1)}
+              aria-current={activeStudio === studio.id ? "page" : undefined} aria-label={`${studio.short} studio`}>
+              <span className="slot-num" aria-hidden="true">{i + 1}</span>
+              <span className="slot-icon" aria-hidden="true"><Icon name={studio.id} size={26} /></span>
+              <span aria-hidden="true">{studio.short}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="hotbar-extra">
+          <button type="button" className="btn btn-ghost" onClick={onShortcuts} aria-keyshortcuts="Shift+?">
+            <Icon name="keyboard" />Shortcuts<kbd aria-hidden="true">?</kbd>
+          </button>
+        </div>
+      </div>
+    </div>
   );
+}
+
+function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} onClose={onClose} title="Keyboard shortcuts">
+      <div className="shortcut-list">
+        <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Switch studio (5 and 6 are planned)</span>
+        <span className="keys"><Key>N</Key></span><span>New project</span>
+        <span className="keys"><Key>/</Key></span><span>Search projects and games</span>
+        <span className="keys"><Key>P</Key></span><span>Play, on a game page or in a project</span>
+        <span className="keys"><Key>Enter</Key></span><span>Fire it, in the prompt console</span>
+        <span className="keys"><Key>Esc</Key></span><span>Close a dialog or drawer</span>
+        <span className="keys"><Key>?</Key></span><span>Show this list</span>
+      </div>
+      <p className="small muted">Shortcuts don&apos;t fire while you are typing in a field.</p>
+    </Dialog>
+  );
+}
+
+function SiteFooter() {
+  return (
+    <footer className="footer">
+      <div className="footer-inner">
+        <div className="stack-sm" style={{ maxWidth: "60ch" }}>
+          <Logo height={22} />
+          <span>Local pre-alpha. Runs only on this computer: no accounts, payments, telemetry or public publishing. Kiln is a working name.</span>
+        </div>
+        <nav className="footer-links" aria-label="Footer">
+          {MORE.map((item) => <Link key={item.href} href={item.href}>{item.label}</Link>)}
+          {LEGAL.map((item) => <Link key={item.href} href={item.href}>{item.label}</Link>)}
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
+function GlobalShortcuts({ onShortcuts }: { onShortcuts: () => void }) {
+  const router = useRouter();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "/" && !shortcutBlocked(e)) {
+        const input = document.getElementById("global-search");
+        if (input && input.offsetParent !== null) { e.preventDefault(); input.focus(); }
+        return;
+      }
+      if (e.key === "?" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && document.querySelector("dialog[open]") === null) {
+        e.preventDefault(); onShortcuts(); return;
+      }
+      if (shortcutBlocked(e) || e.repeat || e.shiftKey) return;
+      if (e.key.toLowerCase() === "n") { e.preventDefault(); router.push("/create"); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onShortcuts, router]);
+  return null;
 }
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   useMotionPreference();
   useEffect(() => setMenuOpen(false), [pathname]);
+  const home = pathname === "/";
 
-  if (pathname === "/") {
-    return <ToastProvider><PublicHeader /><main id="main">{children}</main></ToastProvider>;
-  }
   return (
     <ToastProvider>
-      <a className="sr-only" href="#main">Skip to content</a>
-      <div className="shell">
-        <aside className="sidebar" data-open={menuOpen} aria-label="Quanta">
-          <Link href="/" className="logo" aria-label="Quanta home"><Logo height={24} /></Link>
-          <nav className="nav" aria-label="Primary">
+      <a className="skip-link" href="#main">Skip to content</a>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <Link href="/" aria-label="Kiln home"><Logo height={30} /></Link>
+          <nav className="site-nav" aria-label="Primary">
             {NAV.map((item) => (
-              <Link key={item.href} href={item.href} aria-current={isCurrent(pathname, item.href) ? "page" : undefined}>
-                <Icon name={item.icon} />{item.label}
-              </Link>
+              <Link key={item.href} href={item.href} aria-current={isCurrent(pathname, item.href) ? "page" : undefined}>{item.label}</Link>
             ))}
           </nav>
-          <nav className="nav" aria-label="Resources">
-            <div className="nav-label eyebrow">Resources</div>
-            {SECONDARY.map((item) => (
-              <Link key={item.href} href={item.href} aria-current={isCurrent(pathname, item.href) ? "page" : undefined}>
-                <Icon name={item.icon} />{item.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="sidebar-foot small muted">
-            <div className="row-tight" style={{ marginBottom: 6 }}><Badge>Local preview</Badge></div>
-            Pre-alpha. Runs only on this computer. No accounts, billing or public publishing.
-          </div>
-        </aside>
-        <div className="main">
-          <header className="topbar">
-            <IconButton className="menu-button" label={menuOpen ? "Close navigation" : "Open navigation"} icon={menuOpen ? "x" : "menu"}
-              aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} />
-            <GlobalSearch />
-            <span className="grow" />
-            <LinkButton href="/create" variant="primary" icon="create">New project</LinkButton>
-          </header>
-          <main id="main" className="content" onClick={() => { if (menuOpen) setMenuOpen(false); }}>{children}</main>
+          <GlobalSearch />
+          <span className="grow" />
+          <span className="local-badge"><Badge>Local preview</Badge></span>
+          <LinkButton href="/create" icon="create" shortcut="N" className="header-cta">New project</LinkButton>
+          <Link href="/settings" className="btn btn-ghost btn-icon" aria-label="Settings" title="Settings"
+            aria-current={isCurrent(pathname, "/settings") ? "page" : undefined}><Icon name="settings" /></Link>
+          <IconButton className="menu-button" label={menuOpen ? "Close navigation" : "Open navigation"} icon={menuOpen ? "x" : "menu"}
+            aria-expanded={menuOpen} aria-controls="mobile-nav" onClick={() => setMenuOpen((v) => !v)} />
         </div>
-      </div>
+        <nav id="mobile-nav" className="mobile-nav" data-open={menuOpen} aria-label="Mobile">
+          {[...NAV, ...MORE].map((item) => (
+            <Link key={item.href} href={item.href} aria-current={isCurrent(pathname, item.href) ? "page" : undefined}><Icon name={item.icon} />{item.label}</Link>
+          ))}
+        </nav>
+      </header>
+      <Hotbar pathname={pathname} onShortcuts={openShortcuts} />
+      <main id="main" className={home ? "main" : "main content"} tabIndex={-1}>{children}</main>
+      <SiteFooter />
+      <GlobalShortcuts onShortcuts={openShortcuts} />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </ToastProvider>
   );
 }

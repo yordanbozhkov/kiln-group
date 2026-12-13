@@ -5,8 +5,14 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { Diagnostic } from "@/lib/types";
 
-// ---- icons: one consistent 20px stroke set ------------------------------------------------------------
+// ---- icons: one consistent 20px set, 2px stroke ----------------------------------------------------------
 const PATHS: Record<string, string> = {
+  lock: "M6 9V7a4 4 0 0 1 8 0v2M5 9h10v8H5ZM10 12.5v1.5",
+  fire: "M10 17a5 5 0 0 0 5-5c0-3-2.500-4.500-3.500-7.500C10 6.500 9 8 8.500 9.500 7.800 8.700 7.500 8 7.500 7 6 8.500 5 10.300 5 12a5 5 0 0 0 5 5Z",
+  keyboard: "M2.500 5.500h15v9h-15ZM5.500 8.500h1M8.500 8.500h1M11.500 8.500h1M14.500 8.500h0M6 11.500h8",
+  quest: "M5 3.500h10v13H5ZM8 7.500l1 1 2-2M8 12l1 1 2-2",
+  shield: "M10 2.500 16 5v5c0 3.500-2.500 6-6 7.500C6.500 16 4 13.500 4 10V5Z",
+  heart: "M10 16.500S3 12.500 3 7.800A3.300 3.300 0 0 1 10 6a3.300 3.300 0 0 1 7 1.800c0 4.700-7 8.700-7 8.700Z",
   home: "M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1Z",
   create: "M10 3v14M3 10h14",
   projects: "M3 6a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z",
@@ -46,29 +52,41 @@ const PATHS: Record<string, string> = {
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d={PATHS[name] ?? PATHS.info} />
     </svg>
   );
 }
 
-export function Logo({ height = 26 }: { height?: number }) {
-  // Vector reconstruction of assets/brand/logo-horizontal.svg with the wordmark set in the display face.
+/** The kiln mark: an arched kiln mouth in fire with a lantern voxel inside. The mouth takes the ground colour. */
+export function Mark({ size = 28, ground = "var(--night-sky)", title }: { size?: number; ground?: string; title?: string }) {
   return (
-    <span className="row-tight" style={{ gap: 10 }}>
-      <svg height={height} viewBox="0 0 68 68" role="img" aria-label="Quanta">
-        <g fill="#F4D451">
-          <path d="M26 5 43 0 57 8 57 25 40 31 26 23Z" />
-          <path d="M4 28 20 22 32 30 32 47 16 53 4 45Z" />
-          <path d="M36 40 52 34 64 42 64 59 48 65 36 57Z" />
-        </g>
-      </svg>
-      <span aria-hidden="true" style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: height * 0.82, letterSpacing: "-0.03em", lineHeight: 1 }}>
-        Quanta
+    <svg width={size} height={size} viewBox="0 0 100 100" role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true} focusable="false">
+      <path d="M16 90 V50 A34 34 0 0 1 84 50 V90 Z" fill="#FF8A4C" />
+      <path d="M34 90 V64 A16 16 0 0 1 66 64 V90 Z" fill={ground} />
+      <polygon points="50,65 57.79,69.5 50,74 42.21,69.5" fill="#FFC940" />
+      <polygon points="42.21,69.5 50,74 50,83 42.21,78.5" fill="#E39A1C" />
+      <polygon points="50,74 57.79,69.5 57.79,78.5 50,83" fill="#B8720E" />
+    </svg>
+  );
+}
+
+/** Kiln lockup: the mark with the KILN wordmark in Unbounded 800, +0.04em tracking. */
+export function Logo({ height = 28 }: { height?: number }) {
+  return (
+    <span className="row-tight" style={{ gap: Math.round(height * 0.3), flexWrap: "nowrap" }} role="img" aria-label="Kiln">
+      <Mark size={height} />
+      <span aria-hidden="true" style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: Math.round(height * 0.62), letterSpacing: "0.04em", lineHeight: 1, color: "var(--snow)" }}>
+        KILN
       </span>
     </span>
   );
+}
+
+/** A keycap. Only render one for a shortcut that actually works. */
+export function Key({ children, large = false, label }: { children: ReactNode; large?: boolean; label?: string }) {
+  return <kbd className={large ? "key-l" : undefined} aria-label={label}>{children}</kbd>;
 }
 
 // ---- buttons --------------------------------------------------------------------------------------------
@@ -77,17 +95,25 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: "md" | "lg";
   loading?: boolean;
   icon?: string;
+  /** Keycap for the button's real keyboard shortcut. */
+  shortcut?: string;
 }
 
-export function Button({ variant = "secondary", size = "md", loading = false, icon, children, disabled, className, ...rest }: ButtonProps) {
+export function Button({ variant = "secondary", size = "md", loading = false, icon, shortcut, children, disabled, className, ...rest }: ButtonProps) {
   const classes = ["btn", variant === "primary" ? "btn-primary" : variant === "ghost" ? "btn-ghost" : variant === "danger" ? "btn-danger" : "",
     size === "lg" ? "btn-lg" : "", className ?? ""].join(" ").trim();
   return (
-    <button type="button" {...rest} className={classes} disabled={disabled || loading} aria-busy={loading || undefined}>
-      {loading ? <span className="spinner" aria-hidden="true" /> : icon ? <Icon name={icon} size={16} /> : null}
+    <button type="button" {...rest} className={classes} disabled={disabled || loading} aria-busy={loading || undefined}
+      aria-keyshortcuts={shortcut ? shortcutAria(shortcut) : undefined}>
+      {loading ? <span className="spinner" aria-hidden="true" /> : icon ? <Icon name={icon} size={18} /> : null}
       {children}
+      {shortcut ? <kbd aria-hidden="true">{shortcut}</kbd> : null}
     </button>
   );
+}
+
+function shortcutAria(shortcut: string): string {
+  return shortcut.replace("Ctrl", "Control").replace(/\s*\+\s*/g, "+");
 }
 
 export function IconButton({ label, icon, ...rest }: { label: string; icon: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -98,10 +124,14 @@ export function IconButton({ label, icon, ...rest }: { label: string; icon: stri
   );
 }
 
-export function LinkButton({ href, variant = "secondary", size = "md", icon, children }:
-  { href: string; variant?: "primary" | "secondary" | "ghost"; size?: "md" | "lg"; icon?: string; children: ReactNode }) {
-  const classes = ["btn", variant === "primary" ? "btn-primary" : variant === "ghost" ? "btn-ghost" : "", size === "lg" ? "btn-lg" : ""].join(" ").trim();
-  return <Link href={href} className={classes}>{icon ? <Icon name={icon} size={16} /> : null}{children}</Link>;
+export function LinkButton({ href, variant = "secondary", size = "md", icon, shortcut, className, children }:
+  { href: string; variant?: "primary" | "secondary" | "ghost"; size?: "md" | "lg"; icon?: string; shortcut?: string; className?: string; children: ReactNode }) {
+  const classes = ["btn", variant === "primary" ? "btn-primary" : variant === "ghost" ? "btn-ghost" : "", size === "lg" ? "btn-lg" : "", className ?? ""].join(" ").trim();
+  return (
+    <Link href={href} className={classes} aria-keyshortcuts={shortcut ? shortcutAria(shortcut) : undefined}>
+      {icon ? <Icon name={icon} size={18} /> : null}{children}{shortcut ? <kbd aria-hidden="true">{shortcut}</kbd> : null}
+    </Link>
+  );
 }
 
 // ---- fields ----------------------------------------------------------------------------------------------
@@ -147,14 +177,14 @@ export function NumberField({ label, value, min, max, step = 1, unit, hint, slid
 }
 
 // ---- status ------------------------------------------------------------------------------------------------
-export function Badge({ kind, children }: { kind?: "success" | "warning" | "error" | "info" | "accent"; children: ReactNode }) {
+export function Badge({ kind, children }: { kind?: "success" | "warning" | "error" | "info" | "accent" | "locked"; children: ReactNode }) {
   return <span className={`badge ${kind ? "badge-" + kind : ""}`}>{children}</span>;
 }
 
 export function SupportBadge({ support }: { support: "supported" | "experimental" | "planned" }) {
   if (support === "supported") return <Badge kind="success"><Icon name="check" size={12} />Supported</Badge>;
   if (support === "experimental") return <Badge kind="warning"><Icon name="alert" size={12} />Experimental</Badge>;
-  return <Badge>Planned</Badge>;
+  return <Badge kind="locked"><Icon name="lock" size={12} />Planned</Badge>;
 }
 
 export function Notice({ kind = "info", title, children, action }: { kind?: "info" | "warning" | "error" | "success"; title?: string; children?: ReactNode; action?: ReactNode }) {
@@ -186,6 +216,56 @@ export function Empty({ title, children, action }: { title: string; children?: R
   return <div className="empty"><h3>{title}</h3>{children ? <p style={{ maxWidth: "52ch" }}>{children}</p> : null}{action}</div>;
 }
 
+/** Goals, objectives and setup steps as a quest. Done steps get a meadow box and a screen-reader "(done)". */
+export interface QuestStep { label: ReactNode; done: boolean; key?: string }
+export function Quest({ title, description, steps, active = false, footer, headingLevel = 3 }:
+  { title: string; description?: ReactNode; steps: QuestStep[]; active?: boolean; footer?: ReactNode; headingLevel?: 2 | 3 | 4 }) {
+  const Heading = `h${headingLevel}` as "h2" | "h3" | "h4";
+  const firstOpen = steps.findIndex((s) => !s.done);
+  const done = steps.filter((s) => s.done).length;
+  return (
+    <section className={`quest${active ? " is-active" : ""}`} aria-label={title}>
+      <div className="spread" style={{ gap: 8 }}>
+        <Heading className="quest-title">{title}</Heading>
+        <span className="quest-meta">{done} of {steps.length} done</span>
+      </div>
+      {description ? <p className="quest-desc">{description}</p> : null}
+      <ul className="quest-steps">
+        {steps.map((step, i) => (
+          <li key={step.key ?? i} className={`quest-step${step.done ? " is-done" : ""}${i === firstOpen && active ? " is-current" : ""}`}>
+            <span className="quest-box" aria-hidden="true">{step.done ? <Icon name="check" size={12} /> : null}</span>
+            <span>{step.label}{step.done ? <span className="sr-only"> (done)</span> : null}</span>
+          </li>
+        ))}
+      </ul>
+      {footer}
+    </section>
+  );
+}
+
+/** True when a key event should not trigger page shortcuts: typing in a field, a modifier held, or a dialog open. */
+export function shortcutBlocked(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return true;
+  const el = e.target as HTMLElement | null;
+  if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return true;
+  return document.querySelector("dialog[open]") !== null;
+}
+
+/** Binds one real single-key shortcut while the component is mounted. */
+export function useShortcut(key: string, handler: () => void, enabled = true) {
+  const ref = useRef(handler);
+  ref.current = handler;
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (shortcutBlocked(e) || e.repeat) return;
+      if (e.key.toLowerCase() === key.toLowerCase()) { e.preventDefault(); ref.current(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [key, enabled]);
+}
+
 export function Diagnostics({ items }: { items: Diagnostic[] }) {
   if (items.length === 0) return <p className="muted">No problems found.</p>;
   return (
@@ -206,7 +286,7 @@ export function Diagnostics({ items }: { items: Diagnostic[] }) {
 export function PlannedPage({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="panel stack">
-      <div className="row"><h2>{name}</h2><Badge>Planned</Badge></div>
+      <div className="row"><h2>{name}</h2><Badge kind="locked"><Icon name="lock" size={12} />Planned</Badge></div>
       <div className="prose">{children}</div>
     </div>
   );
@@ -257,7 +337,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, danger = false,
 }
 
 // ---- toasts --------------------------------------------------------------------------------------------------
-interface Toast { id: number; kind: "success" | "error" | "info"; message: string }
+interface Toast { id: number; kind: "success" | "error" | "info" | "locked"; message: string }
 const ToastContext = createContext<(kind: Toast["kind"], message: string) => void>(() => undefined);
 
 export function useToast() {
@@ -280,7 +360,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className="toast" data-kind={t.kind} role={t.kind === "error" ? "alert" : "status"}>
-            <Icon name={t.kind === "success" ? "check" : t.kind === "error" ? "alert" : "info"} />
+            <Icon name={t.kind === "success" ? "check" : t.kind === "error" ? "alert" : t.kind === "locked" ? "lock" : "info"} />
             <span className="grow">{t.message}</span>
             <IconButton label="Dismiss notification" icon="x" onClick={() => dismiss(t.id)} />
           </div>

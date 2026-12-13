@@ -56,10 +56,10 @@ export default function PlaytestPage() {
           ) : null}
         </section>
         <section className="panel stack" aria-labelledby="check-title">
-          <h3 id="check-title">Game Check</h3>
+          <h3 id="check-title">Kiln Check</h3>
           {check ? (
             <>
-              <p className="secondary">When revision {project.current_revision} was generated, a scripted player in the real runtime completed {check.objectives.filter((o) => o.completed).length} of {check.objectives.length} objectives{check.sim_seconds !== null ? ` in ${Math.round(check.sim_seconds)} s of game time` : ""}.</p>
+              <p className="secondary">When revision {project.current_revision} was built, a scripted player in the real runtime completed {check.objectives.filter((o) => o.completed).length} of {check.objectives.length} objectives{check.sim_seconds !== null ? ` in ${Math.round(check.sim_seconds)} s of game time` : ""}.</p>
               <ul className="stack-sm">
                 {check.objectives.map((o) => (
                   <li key={o.id} className="row-tight">
@@ -71,8 +71,8 @@ export default function PlaytestPage() {
             </>
           ) : (
             <>
-              <p className="secondary">Game Check runs as part of generation: the runtime loads the package and a scripted player completes every objective. It has not run for revision {project.current_revision}.</p>
-              <div><LinkButton href={`${base}/game`} icon="spark">Generate in Game Studio</LinkButton></div>
+              <p className="secondary">Kiln Check runs as part of every build: the runtime loads the package and a scripted player completes every objective. It has not run for revision {project.current_revision}.</p>
+              <div><LinkButton href={`${base}/game`} icon="game">Open Game Studio</LinkButton></div>
             </>
           )}
         </section>

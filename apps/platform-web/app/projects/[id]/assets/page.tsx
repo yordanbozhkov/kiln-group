@@ -181,7 +181,7 @@ export default function AssetStudioPage() {
           <Notice kind="warning" title="External import is disabled in this pre-alpha">
             {caps.data?.asset_import.reason ?? "Isolated validation of untrusted files is not implemented."}
           </Notice>
-          <p className="secondary">Imported models, textures and audio are untrusted files. Until they can be inspected and converted in an isolated process, Quanta accepts none, so there is no upload control here.</p>
+          <p className="secondary">Imported models, textures and audio are untrusted files. Until they can be inspected and converted in an isolated process, Kiln accepts none, so there is no upload control here.</p>
           <p className="small muted">AI asset generation is also not available: there is no generation provider in local mode.</p>
         </section>
       </div>

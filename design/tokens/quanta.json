@@ -1,4 +1,5 @@
 {
+  "$superseded": "Superseded on 13 December 2026 by design/tokens/kiln.json (Kiln rebrand, DECISIONS.md D-029). Kept for history; do not use.",
   "color": {
     "background": "#10121A",
     "background-deep": "#0B0D11",

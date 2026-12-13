@@ -20,6 +20,9 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,
+  // Don't write agent instruction files (AGENTS.md) into the repository during dev or build.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   async headers() {
     return [
       {

@@ -51,7 +51,7 @@ export default function DiscoverPage() {
       {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
       {loaded.data && loaded.data.total === 0 ? (
         <Empty title="No games have been published locally" action={<LinkButton href="/create" variant="primary">Create a game</LinkButton>}>
-          Generate a game, then publish it from the project&apos;s Publish tab. The three showcase games are added by <code>scripts/setup.ps1</code>.
+          Build a game, then publish it from the project&apos;s Publish tab. The three showcase games are added by <code>scripts/setup.ps1</code>.
         </Empty>
       ) : null}
       {loaded.data && loaded.data.total > 0 && releases.length === 0 ? (

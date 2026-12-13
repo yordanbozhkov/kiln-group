@@ -44,14 +44,14 @@ export default function ProjectOverviewPage() {
             <dt>Players</dt><dd>{spec.session.max_players} (single-player)</dd>
           </dl>
           {project.current_build ? (
-            <Notice kind="success" title={`Revision ${project.current_revision} is generated`}
+            <Notice kind="success" title={`Revision ${project.current_revision} is built`}
               action={<LinkButton href={`${base}/game`} icon="play">Play</LinkButton>}>
-              {project.current_build.runtime_validated ? "It passed Game Check in the runtime." : "It was compiled but not checked in the runtime."}
+              {project.current_build.runtime_validated ? "It passed Kiln Check in the runtime." : "It was compiled but not checked in the runtime."}
             </Notice>
           ) : (
-            <Notice kind="info" title={`Revision ${project.current_revision} has not been generated`}
-              action={<LinkButton href={`${base}/game`} icon="spark">Generate</LinkButton>}>
-              Changes are saved, but a playable package is only built when you generate.
+            <Notice kind="info" title={`Revision ${project.current_revision} hasn't been built`}
+              action={<LinkButton href={`${base}/game`} icon="fire">Fire it</LinkButton>}>
+              Changes are saved. A playable package is built when you fire it in Game Studio.
             </Notice>
           )}
         </section>

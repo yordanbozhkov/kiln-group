@@ -9,7 +9,7 @@ const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 export function proxy(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").toLowerCase();
   if (!ALLOWED_HOSTS.has(host)) {
-    return new NextResponse("Quanta only answers on its local address.", { status: 403 });
+    return new NextResponse("Kiln only answers on its local address.", { status: 403 });
   }
   return NextResponse.next();
 }

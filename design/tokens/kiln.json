@@ -1,0 +1,51 @@
+{
+  "$description": "Kiln design tokens, Dusk theme (Title Screen direction). Authoritative; supersedes quanta.json. Source: docs/kiln/KILN_REBRAND_HANDOVER.md section 5.",
+  "color": {
+    "night-sky": "#13203A",
+    "night-well": "#0F1A30",
+    "panel": "#18294A",
+    "deepwater": "#1E3157",
+    "panel-raised": "#22385F",
+    "line": "#2B4170",
+    "line-strong": "#3A5283",
+    "line-control": "#6383B8",
+    "snow": "#EEF2F7",
+    "mist": "#C3CDDD",
+    "haze": "#A9B6CC",
+    "fire": "#FF8A4C",
+    "fire-hover": "#FFA36E",
+    "fire-shade": "#C2582A",
+    "lantern": "#FFC940",
+    "lantern-mid": "#E39A1C",
+    "lantern-shade": "#B8720E",
+    "meadow": "#8CD47E",
+    "rose": "#FF5C7A",
+    "sea": "#80A7FF",
+    "key-shade": "#A9B6CC"
+  },
+  "scene": { "water": "#3A64A8", "sand": "#F2D58A", "grass": "#8CD47E", "rock": "#C3CDDD", "trees": "#4E9A55" },
+  "spacing": [4, 8, 12, 16, 20, 24, 32, 48, 72],
+  "radius": { "key": 6, "control": 10, "card": 16, "frame": 22, "pill": 999 },
+  "border": { "width": 2 },
+  "press": { "fire": "inset 0 -4px 0 #C2582A", "panel": "inset 0 -4px 0 #0F1A30", "key": "inset 0 -3px 0 #A9B6CC" },
+  "font": {
+    "display": "Unbounded",
+    "ui": "Rubik",
+    "mono": "ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+  },
+  "type": {
+    "display-xl": { "family": "display", "size": 68, "lineHeight": 1.04, "weight": 800 },
+    "display-l": { "family": "display", "size": 46, "lineHeight": 1.08, "weight": 800 },
+    "title": { "family": "display", "size": 30, "lineHeight": 1.2, "weight": 700 },
+    "title-s": { "family": "display", "size": 19, "lineHeight": 1.3, "weight": 700 },
+    "label-display": { "family": "display", "size": 14, "lineHeight": 1.3, "weight": 700 },
+    "body-l": { "family": "ui", "size": 19, "lineHeight": 1.6, "weight": 400 },
+    "body": { "family": "ui", "size": 16, "lineHeight": 1.55, "weight": 400 },
+    "body-s": { "family": "ui", "size": 14, "lineHeight": 1.5, "weight": 400 },
+    "button": { "family": "ui", "size": 15, "lineHeight": 1.2, "weight": 700 },
+    "caption": { "family": "ui", "size": 12, "lineHeight": 1.4, "weight": 500 },
+    "keycap": { "family": "ui", "size": 12, "lineHeight": 1, "weight": 700 }
+  },
+  "layout": { "hotbarSlot": 72, "hierarchy": 240, "inspector": 300, "minDesktopWidth": 1280, "minDesktopHeight": 720 },
+  "motionMs": { "press": 100, "hover": 150, "panel": 200, "modal": 220 }
+}

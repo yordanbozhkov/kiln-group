@@ -18,9 +18,9 @@ function refuse(status: number, code: string, message: string) {
 
 async function relay(request: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const host = (request.headers.get("host") ?? "").toLowerCase();
-  if (!HOSTS.has(host)) return refuse(403, "forbidden.host", "Requests must be addressed to the local Quanta app");
+  if (!HOSTS.has(host)) return refuse(403, "forbidden.host", "Requests must be addressed to the local Kiln app");
   const origin = request.headers.get("origin");
-  if (origin !== null && !ORIGINS.has(origin)) return refuse(403, "forbidden.origin", "This origin may not use the Quanta app");
+  if (origin !== null && !ORIGINS.has(origin)) return refuse(403, "forbidden.origin", "This origin may not use the Kiln app");
   const site = request.headers.get("sec-fetch-site");
   if (site !== null && site !== "same-origin" && site !== "none") {
     return refuse(403, "forbidden.origin", "Cross-site requests are not accepted");
@@ -28,11 +28,11 @@ async function relay(request: NextRequest, ctx: { params: Promise<{ path: string
   if (request.method !== "GET") {
     // A custom header cannot be sent cross-site without a CORS preflight, which this app never grants.
     if (request.headers.get("x-quanta-client") !== "web" || origin === null) {
-      return refuse(403, "forbidden.origin", "State-changing requests must come from the Quanta app");
+      return refuse(403, "forbidden.origin", "State-changing requests must come from the Kiln app");
     }
   }
   if (TOKEN.length < 32) {
-    return refuse(503, "web.not_configured", "The web app was started without a session token. Start Quanta with scripts/dev.ps1.");
+    return refuse(503, "web.not_configured", "The web app was started without a session token. Start Kiln with scripts/dev.ps1.");
   }
   const { path } = await ctx.params;
   if (path.length === 0 || path.length > 8 || !path.every((s) => SEGMENT.test(s) && !s.includes(".."))) {
@@ -61,7 +61,7 @@ async function relay(request: NextRequest, ctx: { params: Promise<{ path: string
       },
     });
   } catch {
-    return refuse(502, "api.unreachable", "The local Quanta API is not running. Start it with scripts/dev.ps1, then retry.");
+    return refuse(502, "api.unreachable", "The local Kiln API is not running. Start it with scripts/dev.ps1, then retry.");
   }
 }
 
