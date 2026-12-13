@@ -30,6 +30,7 @@ from quanta_engine.worldgen import generate_cached
 from .bridge import BridgeError, RuntimeBridge
 from .config import Settings
 from .hosted_ai import HostedInterpreter
+from . import progress
 from .jobs import MAX_UNFINISHED_PER_OWNER, STAGES, JobRunner
 from .store import USAGE_PREFIX, Conflict, NotFound, Store
 
@@ -41,6 +42,36 @@ SETTINGS_SCHEMA = {
     "window_mode": ("windowed", "fullscreen"),
 }
 SETTINGS_DEFAULTS = {"reduced_motion": "system", "graphics_quality": "balanced", "window_mode": "windowed"}
+# Options menu (Spec 03, section 10). Choices are listed above; these are the settings that are not a choice from a list.
+SETTINGS_SCHEMA.update({"density": ("comfortable", "compact"), "ui_sounds": ("on", "off")})
+SETTINGS_DEFAULTS.update({"density": "comfortable", "ui_sounds": "on", "ui_volume": 40, "display_name": "", "shortcuts": {}})
+# Shortcuts a builder can rebind, with their default keys. The studio hotbar's 1 to 6 are fixed.
+SHORTCUT_DEFAULTS = {"new_game": "n", "search": "/", "play": "p", "director": "d", "notifications": "b", "shortcuts": "?"}
+SHORTCUT_RESERVED = tuple("123456789")
+
+
+def setting_error(key: str, value: object) -> str | None:
+    """Why a value cannot be stored for a setting, or None when it can."""
+    if key in SETTINGS_SCHEMA:
+        return None if value in SETTINGS_SCHEMA[key] else "must be one of %s" % ", ".join(SETTINGS_SCHEMA[key])
+    if key == "ui_volume":
+        return None if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100 else "must be a whole number from 0 to 100"
+    if key == "display_name":
+        ok = isinstance(value, str) and len(value) <= 40 and value == value.strip() and all(ch.isprintable() for ch in value)
+        return None if ok else "must be up to 40 characters with no leading or trailing spaces"
+    if key == "shortcuts":
+        if not isinstance(value, dict) or any(k not in SHORTCUT_DEFAULTS for k in value):
+            return "must map known actions to keys"
+        merged = dict(SHORTCUT_DEFAULTS, **value)
+        for action, combo in value.items():
+            if not isinstance(combo, str) or not re.fullmatch(r"[a-z0-9/?.,;'\[\]\\=`-]", combo):
+                return "%s must be a single letter, digit or punctuation key" % action
+            if combo in SHORTCUT_RESERVED:
+                return "%s is used to switch studios and pick cards" % combo
+        if len(set(merged.values())) != len(merged):
+            return "two actions cannot share a key"
+        return None
+    return "is not a setting"
 # Usage events a client may record (the server records the outcomes itself: created, blocked, wishes, checks).
 CLIENT_EVENT_KINDS = ("newgame.opened", "newgame.preset_chosen", "newgame.step_changed", "newgame.fired", "newgame.left")
 
@@ -250,6 +281,51 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         current_build = next((b for b in builds if b["revision"] == rev["revision"]), None)
         return dict(project, spec=rev["spec"], revision_created_at=rev["created_at"], history=store.history_state(owner, project_id),
                     current_build=current_build, builds=len(builds), new_game=new_game_of(project["origin"], rev["spec"]))
+
+    def dismissed_quests(owner: str) -> set[str]:
+        """Projects whose setup quests the builder has put away ("*" is everywhere). The latest choice wins."""
+        state: dict[str, bool] = {}
+        for e in store.events(owner, ("quest.dismissed", "quest.restored")):
+            state[e["project_id"] or "*"] = e["kind"] == "quest.dismissed"
+        return {k for k, v in state.items() if v}
+
+    def ready_biomes() -> list[str]:
+        return [o["value"] for o in presets.registry_view()["options"] if o["dimension"] == "biome" and o["status"] == "ready"]
+
+    def quests_view(owner: str, project_id: str) -> dict:
+        project = store.get_project(owner, project_id)
+        facts = store.progress_facts(owner, project_id)
+        builds = store.list_releases(owner, listed_only=False, project_id=project_id)
+        latest = max(builds, key=lambda b: b["revision"]) if builds else None
+        items = []
+        for q in progress.quest_state(facts, project_id):
+            href = "/projects/%s/%s" % (project_id, q["studio"])
+            if q["id"] == "play" and latest is not None:
+                href = "/games/" + latest["id"]
+            items.append({"id": q["id"], "title": q["title"], "description": q["description"], "done": q["done"],
+                          "done_at": q["done_at"], "action": {"label": q["action"], "href": href}})
+        # Kiln Check as objectives: the last finished build of the current revision, as the worker recorded it.
+        check = {"state": "none", "revision": project["current_revision"], "objectives": [], "message": None}
+        job = next((j for j in store.list_jobs(owner, project_id) if j["base_revision"] == project["current_revision"]
+                    and j["state"] in ("succeeded", "failed")), None)
+        result = None
+        if job is not None and job["state"] == "failed":
+            result = ((job.get("error") or {}).get("details") or {}).get("game_check")
+            check.update(state="failed", message=(job.get("error") or {}).get("message"))
+        elif job is not None:
+            build = next((b for b in builds if b["revision"] == project["current_revision"]), None)
+            result = (build or {}).get("summary", {}).get("game_check")
+            check.update(state="passed" if result and result.get("ok") else "not_run")
+        if result:
+            labels = {o["id"]: o["label"] for o in store.get_revision(owner, project_id)["spec"].get("objectives", [])}
+            for o in result.get("objectives", []):
+                oid = o.get("id") if isinstance(o, dict) else str(o)
+                done = bool(o.get("completed", o.get("ok", True))) if isinstance(o, dict) else True
+                check["objectives"].append({"id": oid, "label": labels.get(oid, oid), "ok": done})
+            check["errors"] = [str(e)[:200] for e in result.get("errors", [])][:5]
+        hidden = dismissed_quests(owner)
+        return {"project_id": project_id, "quests": items, "done": sum(1 for i in items if i["done"]), "total": len(items),
+                "dismissed": project_id in hidden or "*" in hidden, "check": check}
 
     def preset_from(value: object, path: str = "/preset") -> dict:
         if not isinstance(value, dict):
@@ -493,11 +569,27 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
     async def list_projects(request: Request):
         owner = request.state.owner
         out = []
+        builds: dict[str, list[dict]] = {}
+        for r in store.list_releases(owner, listed_only=False):
+            builds.setdefault(r["project_id"], []).append(r)
+        lib = {e["release_id"]: e for e in store.library(owner)}
+        hidden = dismissed_quests(owner)
         for p in store.list_projects(owner):
             spec = store.get_revision(owner, p["id"])["spec"]
             made_from = new_game_of(p["origin"])
+            mine = sorted(builds.get(p["id"], []), key=lambda r: r["revision"], reverse=True)
+            facts = store.progress_facts(owner, p["id"])
+            quests = progress.quest_state(facts, p["id"])
+            played = [lib[r["id"]]["last_played"] for r in mine if r["id"] in lib and lib[r["id"]]["last_played"]] + \
+                     [l["at"] for l in facts["launches"]]
+            latest = mine[0] if mine else None
             out.append(dict(p, title=spec["title"], genre=spec["genre"], biome=spec["world"]["biome"],
                             lighting=spec["world"]["lighting"], size_m=spec["world"]["size_m"],
+                            builds=len(mine), last_played=max(played) if played else None,
+                            latest_build={"id": latest["id"], "revision": latest["revision"], "capture": latest["capture"],
+                                          "current": latest["revision"] == p["current_revision"]} if latest else None,
+                            quests={"done": sum(1 for q in quests if q["done"]), "total": len(quests),
+                                    "dismissed": p["id"] in hidden or "*" in hidden},
                             new_game={"origin": made_from["origin"], "preset_id": (made_from["preset"] or {}).get("preset_id"),
                                       "title": (made_from["preset"] or {}).get("title"), "cover": (made_from["preset"] or {}).get("cover")}))
         return {"projects": out}
@@ -621,6 +713,31 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
     @app.get("/projects/{project_id}")
     async def get_project(project_id: str, request: Request):
         return project_view(request.state.owner, project_id)
+
+    @app.get("/projects/{project_id}/quests")
+    async def get_quests(project_id: str, request: Request):
+        return quests_view(request.state.owner, project_id)
+
+    @app.put("/projects/{project_id}/quests")
+    async def put_quests(project_id: str, request: Request):
+        """Put this project's setup quests away for good, or bring them back. They never block anything."""
+        owner = request.state.owner
+        body = await body_of(request)
+        only(body, "dismissed")
+        store.get_project(owner, project_id)
+        store.record_event(owner, "quest.dismissed" if field(body, "dismissed", bool) else "quest.restored", project_id)
+        return quests_view(owner, project_id)
+
+    @app.get("/profile")
+    async def get_profile(request: Request):
+        """Builder level, badges and counts, worked out from what this computer recorded (see progress.py)."""
+        owner = request.state.owner
+        out = progress.profile(store.progress_facts(owner), ready_biomes())
+        name = dict(SETTINGS_DEFAULTS, **store.get_settings(owner))["display_name"]
+        out.update(name=name or "Local builder", named=bool(name),
+                   counted_from="Build jobs, launches, revisions and published releases in the local Kiln database. "
+                                "Showcase games installed with Kiln are not counted.")
+        return out
 
     @app.patch("/projects/{project_id}")
     async def patch_project(project_id: str, request: Request):
@@ -929,6 +1046,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         replaced = [b["id"] for b in store.list_releases(owner, listed_only=True, project_id=project_id) if b["id"] != build["id"]]
         for other in replaced:
             store.set_release_flags(owner, other, listed=False)
+        if not build["listed"]:
+            store.record_event(owner, "release.published", project_id, build["id"], {"revision": build["revision"]})
         return dict(release_view(owner, store.set_release_flags(owner, build["id"], listed=True)), replaced=replaced)
 
     @app.get("/releases/{release_id}")
@@ -1084,16 +1203,18 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
     @app.get("/settings")
     async def get_settings(request: Request):
         return {"settings": dict(SETTINGS_DEFAULTS, **store.get_settings(request.state.owner)),
-                "options": {k: list(v) for k, v in SETTINGS_SCHEMA.items()}}
+                "options": {k: list(v) for k, v in SETTINGS_SCHEMA.items()},
+                "shortcut_defaults": dict(SHORTCUT_DEFAULTS), "shortcut_reserved": list(SHORTCUT_RESERVED)}
 
     @app.put("/settings")
     async def put_settings(request: Request):
         body = await body_of(request)
         for key, value in body.items():
-            if key not in SETTINGS_SCHEMA:
+            if key not in SETTINGS_DEFAULTS:
                 raise ApiError(400, "request.unknown_field", "Unknown setting %s" % key, "/" + key)
-            if value not in SETTINGS_SCHEMA[key]:
-                raise ApiError(422, "settings.invalid", "Setting %s must be one of %s" % (key, ", ".join(SETTINGS_SCHEMA[key])), "/" + key)
+            problem = setting_error(key, value)
+            if problem:
+                raise ApiError(422, "settings.invalid", "Setting %s %s" % (key, problem), "/" + key)
         return {"settings": dict(SETTINGS_DEFAULTS, **store.put_settings(request.state.owner, body))}
 
     @app.delete("/settings")

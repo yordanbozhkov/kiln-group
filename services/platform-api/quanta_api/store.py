@@ -542,6 +542,48 @@ class Store:
         with self.tx() as db:
             return db.execute("DELETE FROM events WHERE owner = ? AND kind LIKE ?", (owner, prefix + "%")).rowcount
 
+    def progress_facts(self, owner: str, project_id: str | None = None) -> dict:
+        """What builder progress is counted from (see progress.py): rows that were written when the thing happened.
+
+        Without a project, games Kiln installed itself (origin "showcase") are left out: the builder did not make
+        them. With a project, only that project's rows are returned, whatever its origin. Deleted projects still
+        count, because what was done in them was done.
+        """
+        own = {r["id"]: json.loads(r["origin"]).get("kind") for r in self._all("SELECT id, origin FROM projects WHERE owner = ?", (owner,))}
+
+        def keep(pid: str | None) -> bool:
+            if pid is None or pid not in own:
+                return False
+            return pid == project_id if project_id is not None else own[pid] != "showcase"
+        worlds, failed = [], []
+        for r in self._all("SELECT j.project_id, j.state, j.error, j.updated_at, j.base_revision, r.revision, r.runtime_validated, r.summary "
+                           "FROM jobs j LEFT JOIN releases r ON r.id = j.release_id WHERE j.owner = ? AND j.state IN ('succeeded','failed') "
+                           "ORDER BY j.updated_at", (owner,)):
+            if not keep(r["project_id"]):
+                continue
+            if r["state"] == "succeeded" and r["summary"] is not None:
+                worlds.append({"project_id": r["project_id"], "revision": r["revision"], "at": r["updated_at"],
+                               "checked": bool(r["runtime_validated"]), "biome": json.loads(r["summary"]).get("biome")})
+            elif r["state"] == "failed" and r["error"] and json.loads(r["error"]).get("code") == "game_check.failed":
+                failed.append({"project_id": r["project_id"], "revision": r["base_revision"], "at": r["updated_at"]})
+        published = [{"project_id": e["project_id"], "revision": e["data"].get("revision"), "at": e["created_at"]}
+                     for e in self.events(owner, ("release.published",)) if keep(e["project_id"])]
+        # Releases published before publishing was logged: the listed flag and its time are the record.
+        seen = {(p["project_id"], p["revision"]) for p in published}
+        for r in self._all("SELECT project_id, revision, listed_at FROM releases WHERE owner = ? AND listed = 1 AND listed_at IS NOT NULL", (owner,)):
+            if keep(r["project_id"]) and (r["project_id"], r["revision"]) not in seen:
+                published.append({"project_id": r["project_id"], "revision": r["revision"], "at": r["listed_at"]})
+        launches = []
+        for r in self._all("SELECT l.kind, COALESCE(l.project_id, r.project_id) AS project_id, l.started_at FROM launches l "
+                           "LEFT JOIN releases r ON r.id = l.release_id WHERE l.owner = ? AND l.kind IN ('play','playtest','editor') "
+                           "AND l.state IN ('running','exited')", (owner,)):
+            if keep(r["project_id"]):
+                launches.append({"kind": r["kind"], "project_id": r["project_id"], "at": r["started_at"]})
+        edits = [{"project_id": r["project_id"], "at": r["created_at"]} for r in self._all(
+            "SELECT v.project_id, v.created_at FROM revisions v JOIN projects p ON p.id = v.project_id "
+            "WHERE p.owner = ? AND v.kind = 'edit'", (owner,)) if keep(r["project_id"])]
+        return {"worlds": worlds, "failed": failed, "published": published, "launches": launches, "edits": edits}
+
     def counts(self, owner: str) -> dict:
         def n(sql: str) -> int:
             return self._one(sql, (owner,))[0]
