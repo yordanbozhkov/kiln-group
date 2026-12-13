@@ -20,7 +20,7 @@ const TOOLS := ["select", "move", "rotate", "scale"]
 const TOOL_KEYS := {KEY_Q: "select", KEY_W: "move", KEY_E: "rotate", KEY_R: "scale"}
 const TOOL_HINTS := {
 	"select": "Select (Q): click an object",
-	"move": "Move (W): drag the selected object along the ground",
+	"move": "Move (W): drag the object along the ground, or drag the X or Z handle to move along one axis",
 	"rotate": "Rotate (E): drag left or right to turn the selected object",
 	"scale": "Scale (R): drag up or down to resize the selected object",
 }
@@ -58,6 +58,11 @@ var _looking := false
 var _dragging := false
 var _drag_start := Vector2.ZERO
 var _drag_origin: Dictionary = {}
+var _drag_axis := ""              # "x" or "z" while dragging an axis handle; "" for a free ground drag
+var _drag_ground0 := Vector3.ZERO
+var axis_handles: Node3D
+var _placing := false             # the next click in the view places the chosen catalogue asset
+var place_click_button: Button
 var _pending := false            # inspector or drag preview differs from the saved revision
 
 # play-in-editor
@@ -281,6 +286,7 @@ func _load_package(dir_path: String) -> bool:
 	world = WorldBuilder.new()
 	world.build(world_holder, pkg, "balanced")
 	selection_ring = null
+	axis_handles = null
 	return true
 
 
@@ -386,6 +392,7 @@ func _footprint(e: Dictionary) -> float:
 
 func _update_ring() -> void:
 	var node: Node3D = world.entity_nodes.get(selected) if world != null and not selected.is_empty() else null
+	_update_handles(node)
 	if node == null:
 		if selection_ring != null:
 			selection_ring.visible = false
@@ -410,6 +417,96 @@ func _update_ring() -> void:
 	selection_ring.visible = true
 	selection_ring.position = node.position + Vector3(0, 0.08, 0)
 	selection_ring.scale = Vector3(radius, radius * 0.5, radius)
+
+
+## X and Z move handles on the selection (Move tool only). They keep a constant size on screen.
+func _make_handles() -> void:
+	axis_handles = Node3D.new()
+	axis_handles.name = "AxisHandles"
+	for axis: String in ["x", "z"]:
+		var color: Color = T.FIRE if axis == "x" else T.SEA
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = color
+		mat.no_depth_test = true
+		mat.render_priority = 2
+		var holder := Node3D.new()
+		holder.name = axis
+		var arm := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.04
+		cyl.bottom_radius = 0.04
+		cyl.height = 1.0
+		arm.mesh = cyl
+		arm.position = Vector3(0, 0.5, 0)
+		var tip := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.12
+		cone.height = 0.3
+		tip.mesh = cone
+		tip.position = Vector3(0, 1.15, 0)
+		for mi: MeshInstance3D in [arm, tip]:
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(mi)
+		var lab := Label3D.new()
+		lab.text = axis.to_upper()
+		lab.position = Vector3(0, 1.5, 0)
+		lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lab.no_depth_test = true
+		lab.modulate = color
+		lab.outline_modulate = T.NIGHT_WELL
+		lab.outline_size = 10
+		lab.font_size = 56
+		lab.pixel_size = 0.006
+		lab.font = T.font(false, 700)
+		holder.add_child(lab)
+		# The meshes point up (+Y); turn the holder so they point along +X or +Z.
+		holder.rotation_degrees = Vector3(0, 0, -90) if axis == "x" else Vector3(90, 0, 0)
+		axis_handles.add_child(holder)
+	world_holder.add_child(axis_handles)
+
+
+func _update_handles(node: Node3D) -> void:
+	if node == null or tool != "move" or _game != null:
+		if axis_handles != null:
+			axis_handles.visible = false
+		return
+	if axis_handles == null:
+		_make_handles()
+	axis_handles.visible = true
+	axis_handles.position = node.position + Vector3(0, 0.15, 0)
+	var s := clampf(cam.global_position.distance_to(node.position) * 0.16, 0.8, 20.0)
+	axis_handles.scale = Vector3(s, s, s)
+
+
+## The axis handle under the cursor ("x", "z" or ""), within 12 px of its drawn length.
+func _axis_under(screen: Vector2) -> String:
+	if axis_handles == null or not axis_handles.visible:
+		return ""
+	var best := ""
+	var best_d := 12.0
+	for axis: String in ["x", "z"]:
+		var a := axis_handles.position
+		var b := a + (Vector3.RIGHT if axis == "x" else Vector3.BACK) * 1.6 * axis_handles.scale.x
+		if cam.is_position_behind(a) or cam.is_position_behind(b):
+			continue
+		var d := Geometry2D.get_closest_point_to_segment(screen, cam.unproject_position(a), cam.unproject_position(b)).distance_to(screen)
+		if d < best_d:
+			best_d = d
+			best = axis
+	return best
+
+
+## Ground position for an axis drag: the original position moved by the ground delta along one axis only.
+func _axis_constrained(origin: Dictionary, g0: Vector3, g: Vector3, axis: String) -> Vector3:
+	var p := Vector3(float(origin["position"][0]), 0.0, float(origin["position"][2]))
+	if axis == "x":
+		p.x += g.x - g0.x
+	else:
+		p.z += g.z - g0.z
+	return p
 
 
 # ---- camera and picking -----------------------------------------------------------------------------
@@ -539,11 +636,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_LEFT and not _looking:
 			if mb.pressed and _over_viewport(mb.position):
 				get_viewport().gui_release_focus()
+				if _placing:
+					_set_placing(false)
+					_place_asset(mb.position)
+					get_viewport().set_input_as_handled()
+					return
+				var axis := _axis_under(mb.position) if tool == "move" and not selected.is_empty() and not _busy else ""
+				if not axis.is_empty():
+					var g: Variant = _ground_under(mb.position)
+					if g != null:
+						_dragging = true
+						_drag_axis = axis
+						_drag_ground0 = g
+						_drag_start = mb.position
+						_drag_origin = _entity(selected).duplicate(true)
+						return
 				var hit := _pick(mb.position)
 				if hit != selected:
 					_select(hit)
 				if tool != "select" and not selected.is_empty() and hit == selected and not _busy:
 					_dragging = true
+					_drag_axis = ""
 					_drag_start = mb.position
 					_drag_origin = _entity(selected).duplicate(true)
 			elif not mb.pressed and _dragging:
@@ -569,6 +682,8 @@ func _drag_preview(pos: Vector2) -> void:
 		if ground == null:
 			return
 		var p: Vector3 = ground
+		if not _drag_axis.is_empty():
+			p = _axis_constrained(_drag_origin, _drag_ground0, ground, _drag_axis)
 		var lim: float = world.size / 2.0 - 2.5
 		p.x = snappedf(clampf(p.x, -lim, lim), 0.1)
 		p.z = snappedf(clampf(p.z, -lim, lim), 0.1)
@@ -599,7 +714,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif key.ctrl_pressed and key.keycode == KEY_S:
 		_save_pending()
 	elif key.keycode == KEY_ESCAPE:
-		if _dragging or _pending:
+		if _placing:
+			_set_placing(false)
+		elif _dragging or _pending:
 			_revert_preview()
 			_set_saved()
 		elif director_panel.visible:
@@ -623,6 +740,7 @@ func _set_tool(name: String) -> void:
 	for t: String in tool_buttons:
 		(tool_buttons[t] as Button).button_pressed = t == name
 	hint_label.text = TOOL_HINTS[name]
+	_update_ring()
 
 
 func _node_transform(id: String) -> Dictionary:
@@ -672,17 +790,25 @@ func _delete_selected() -> void:
 		_select("")
 
 
-func _place_asset() -> bool:
+func _set_placing(on: bool) -> void:
+	_placing = on
+	if place_click_button != null:
+		place_click_button.button_pressed = on
+	hint_label.text = "Click on the ground in the view to place it. Esc cancels." if on else TOOL_HINTS[tool]
+
+
+## Places the chosen asset where `screen` meets the ground (the view centre when no point is given).
+func _place_asset(screen: Vector2 = Vector2(-1, -1)) -> bool:
 	var picked := asset_list.get_selected_items()
 	if picked.is_empty() or _busy:
 		return false
 	var asset: Dictionary = asset_list.get_item_metadata(picked[0])
 	var kind := place_kind.get_item_text(place_kind.selected) if place_kind.item_count > 0 else ""
 	var size := get_viewport().get_visible_rect().size
-	var centre := Vector2((LEFT_W + size.x - RIGHT_W) / 2.0, (TOP_H + size.y - BOTTOM_H) / 2.0)
-	var ground: Variant = _ground_under(centre)
+	var point := screen if screen.x >= 0.0 else Vector2((LEFT_W + size.x - RIGHT_W) / 2.0, (TOP_H + size.y - BOTTOM_H) / 2.0)
+	var ground: Variant = _ground_under(point)
 	if ground == null:
-		_log("Point the view at the ground to place an object", T.WARNING)
+		_log("Point at the ground to place an object", T.WARNING)
 		return false
 	var p: Vector3 = ground
 	var short := String(asset["id"]).replace("builtin.", "")
@@ -733,6 +859,7 @@ func _play() -> void:
 	world_holder = null
 	world = null
 	selection_ring = null
+	axis_handles = null
 	_looking = false
 	_hud = Hud.new()
 	add_child(_hud)
@@ -935,6 +1062,11 @@ func _build_ui() -> void:
 	place_button = _button("Place at view centre", "Adds the object where the middle of the view meets the ground", func() -> void: _place_asset())
 	place_button.disabled = true
 	assets_box.add_child(place_button)
+	place_click_button = _button("Place by clicking", "Then click on the ground in the view to place the object there (Esc cancels)",
+		func() -> void: _set_placing(not _placing))
+	place_click_button.toggle_mode = true
+	place_click_button.disabled = true
+	assets_box.add_child(place_click_button)
 
 	# right: inspector
 	var right := _panel(Control.PRESET_RIGHT_WIDE, -RIGHT_W, TOP_H, 0.0, -BOTTOM_H)
@@ -1108,6 +1240,9 @@ func _asset_chosen() -> void:
 		for k: Variant in asset_list.get_item_metadata(picked[0]).get("kinds", []):
 			place_kind.add_item(String(k))
 	place_button.disabled = picked.is_empty() or place_kind.item_count == 0
+	place_click_button.disabled = place_button.disabled
+	if place_click_button.disabled and _placing:
+		_set_placing(false)
 	_asset_kind_changed()
 
 
@@ -1247,6 +1382,13 @@ func _run_selftest() -> void:
 	_check("drag previews before saving", _pending and status_label.text.contains("Unsaved"))
 	var moved := await _commit_selected("Moved %s" % id)
 	var after := _entity(id)
+	_update_ring()
+	var hx := axis_handles.position + Vector3.RIGHT * axis_handles.scale.x * 0.8 if axis_handles != null else Vector3.ZERO
+	_check("move tool shows X and Z handles that the cursor can grab",
+		axis_handles != null and axis_handles.visible and _axis_under(cam.unproject_position(hx)) == "x")
+	var along_x := _axis_constrained(_entity(id), Vector3.ZERO, Vector3(2.0, 0.0, 3.0), "x")
+	_check("dragging the X handle moves along X only",
+		is_equal_approx(along_x.x, float(_entity(id)["position"][0]) + 2.0) and is_equal_approx(along_x.z, float(_entity(id)["position"][2])))
 	_check("move saved as a new revision", moved and revision == start + 1 and absf(float(after["position"][0]) - float(original["position"][0])) > 0.5,
 		"revision %d, x %.2f -> %.2f" % [revision, float(original["position"][0]), float(after["position"][0])])
 
@@ -1298,8 +1440,27 @@ func _run_selftest() -> void:
 		_focus_on(Vector3(float(s[0]) / 100.0 + 5.0, float(s[1]) / 100.0, float(s[2]) / 100.0 + 5.0), 12.0)
 		await get_tree().process_frame
 		var count: int = spec["entities"].size()
-		var placed := await _place_asset()
-		_check("placing a catalogue asset creates an object", placed and spec["entities"].size() == count + 1 and world.entity_nodes.has(selected),
+		# Click-to-place through real mouse events: toggle "Place by clicking", then click on the ground.
+		var vs := get_viewport().get_visible_rect().size
+		var click := Vector2((LEFT_W + vs.x - RIGHT_W) / 2.0 + 60.0, (TOP_H + vs.y - BOTTOM_H) / 2.0 + 40.0)
+		var aim: Variant = _ground_under(click)
+		_set_placing(true)
+		for pressed: bool in [true, false]:
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = pressed
+			ev.position = click
+			ev.global_position = click
+			Input.parse_input_event(ev)
+			await get_tree().process_frame
+		var waited := 0
+		while (spec["entities"].size() == count or _busy or String(_entity(selected).get("asset_id", "")) != "builtin.crate") and waited < 900:
+			await get_tree().process_frame
+			waited += 1
+		var placed: bool = spec["entities"].size() == count + 1 and world.entity_nodes.has(selected)
+		var at: Array = _entity(selected).get("position", [0, 0, 0])
+		_check("clicking on the ground places the catalogue asset there", placed and not _placing and aim != null
+			and Vector2(float(at[0]), float(at[2])).distance_to(Vector2((aim as Vector3).x, (aim as Vector3).z)) < 0.3,
 			"%s at revision %d" % [selected, revision])
 		await _shot("native-editor-03-placed")
 		if placed:
