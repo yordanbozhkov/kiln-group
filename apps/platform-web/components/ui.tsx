@@ -4,57 +4,42 @@ import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { Diagnostic } from "@/lib/types";
+import { KILN_ICONS } from "@/lib/kiln-icons";
 
-// ---- icons: one consistent 20px set, 2px stroke ----------------------------------------------------------
-const PATHS: Record<string, string> = {
-  lock: "M6 9V7a4 4 0 0 1 8 0v2M5 9h10v8H5ZM10 12.5v1.5",
-  fire: "M10 17a5 5 0 0 0 5-5c0-3-2.500-4.500-3.500-7.500C10 6.500 9 8 8.500 9.500 7.800 8.700 7.500 8 7.500 7 6 8.500 5 10.300 5 12a5 5 0 0 0 5 5Z",
-  keyboard: "M2.500 5.500h15v9h-15ZM5.500 8.500h1M8.500 8.500h1M11.500 8.500h1M14.500 8.500h0M6 11.500h8",
-  quest: "M5 3.500h10v13H5ZM8 7.500l1 1 2-2M8 12l1 1 2-2",
-  shield: "M10 2.500 16 5v5c0 3.500-2.500 6-6 7.500C6.500 16 4 13.500 4 10V5Z",
-  heart: "M10 16.500S3 12.500 3 7.800A3.300 3.300 0 0 1 10 6a3.300 3.300 0 0 1 7 1.800c0 4.700-7 8.700-7 8.700Z",
-  home: "M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1Z",
-  create: "M10 3v14M3 10h14",
-  projects: "M3 6a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z",
-  studios: "M3 3h6v6H3ZM11 3h6v6h-6ZM3 11h6v6H3ZM11 11h6v6h-6Z",
-  discover: "M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM12.8 7.2l-1.6 4-4 1.6 1.6-4Z",
+// ---- icons ---------------------------------------------------------------------------------------------
+// Kiln icons (assets/icons: 24 px grid, 2 px stroke, square caps) are used wherever one exists. ALIASES maps the
+// names the app has always used onto them. The few concepts with no Kiln icon yet keep a legacy 20 px path.
+const ALIASES: Record<string, string> = {
+  game: "studio-game", world: "studio-world", gameplay: "studio-gameplay", assets: "studio-assets",
+  characters: "studio-characters", sound: "studio-sound", create: "add", x: "close", chevron: "chevron-right",
+  trash: "delete", external: "external-link", spark: "director", shield: "kiln-check", heart: "favorite",
+  publish: "upload", keyboard: "controls",
+};
+const LEGACY: Record<string, string> = {
   library: "M5 3h10a1 1 0 0 1 1 1v13l-6-3.5L4 17V4a1 1 0 0 1 1-1Z",
-  settings: "M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4",
-  search: "M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM13.2 13.2 17 17",
-  play: "M6.5 4.5v11l9-5.5Z",
-  stop: "M5.5 5.5h9v9h-9Z",
-  check: "M4.5 10.5 8.3 14l7.2-8",
-  alert: "M10 3 2.5 16h15ZM10 8v4M10 14.2v.3",
-  info: "M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM10 9v5M10 6.2v.3",
-  x: "M5 5l10 10M15 5 5 15",
-  undo: "M7 5 3.5 8.5 7 12M3.5 8.5H12a4.5 4.5 0 0 1 0 9H9",
-  redo: "M13 5l3.5 3.5L13 12M16.500 8.5H8a4.5 4.5 0 0 0 0 9h3",
-  chevron: "M7.5 4.5 13 10l-5.500 5.5",
-  trash: "M4 6h12M8 6V4h4v2M6 6l.7 10a1 1 0 0 0 1 1h4.600a1 1 0 0 0 1-1L14 6",
-  copy: "M7 7h9v9H7ZM4 13V4h9",
-  world: "M10 2.500a7.500 7.500 0 1 0 0 15 7.500 7.500 0 0 0 0-15ZM2.500 10h15M10 2.500c2.500 2.500 2.500 12.500 0 15M10 2.500c-2.500 2.500-2.500 12.500 0 15",
-  gameplay: "M4 6h7M15 6h1M4 10h2M10 10h6M4 14h8M16 14h0M13 4.500v3M8 8.500v3M14 12.500v3",
-  assets: "M10 2.500 16.500 6v8L10 17.500 3.500 14V6ZM3.500 6 10 9.500 16.500 6M10 9.500v8",
-  characters: "M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM4 17c.500-3.500 3-5 6-5s5.500 1.500 6 5",
-  sound: "M4 8v4M7 5.500v9M10 3.500v13M13 6.500v7M16 8.500v3",
-  publish: "M10 13V3.500M6 7.500l4-4 4 4M4 13v3h12v-3",
   playtest: "M7.500 3h5M8.500 3v5L4 15.500A1 1 0 0 0 4.900 17h10.200a1 1 0 0 0 .900-1.500L11.500 8V3",
   usage: "M5 3h10v14l-2.500-1.500L10 17l-2.500-1.500L5 17ZM8 7h4M8 10h4",
   docs: "M5 3h7l3 3v11H5ZM12 3v3h3M8 10h4M8 13h4",
-  download: "M10 3v9.500M6 8.500l4 4 4-4M4 14v3h12v-3",
-  menu: "M3 6h14M3 10h14M3 14h14",
-  spark: "M10 2.500 11.800 8.200 17.500 10l-5.700 1.800L10 17.500l-1.800-5.700L2.500 10l5.700-1.800Z",
-  edit: "M4 16l.600-3.400L13.200 4a1.400 1.400 0 0 1 2 0l.800.800a1.400 1.400 0 0 1 0 2L7.400 15.400Z",
-  game: "M6 7h8a4 4 0 0 1 4 4v1.500a2.500 2.500 0 0 1-4.600 1.400L13 13H7l-.400.900A2.500 2.500 0 0 1 2 12.500V11a4 4 0 0 1 4-4ZM6.500 9.500v3M5 11h3M13.500 10.500h0M15 12h0",
-  external: "M8 4H4v12h12v-4M11 3h6v6M17 3l-7.500 7.500",
-  refresh: "M16 10a6 6 0 1 1-1.800-4.300M16 3.500v3h-3",
+  studios: "M3 3h6v6H3ZM11 3h6v6h-6ZM3 11h6v6H3ZM11 11h6v6h-6Z",
 };
 
+export function hasIcon(name: string): boolean {
+  return (ALIASES[name] ?? name) in KILN_ICONS || name in LEGACY;
+}
+
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
+  const kiln = KILN_ICONS[ALIASES[name] ?? name];
+  if (kiln !== undefined) {
+    // The markup comes from the generated module (our own files, checked at generation), never from user input.
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+        strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: kiln }} />
+    );
+  }
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d={PATHS[name] ?? PATHS.info} />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true" focusable="false">
+      <path d={LEGACY[name] ?? ""} />
     </svg>
   );
 }
@@ -72,15 +57,18 @@ export function Mark({ size = 28, ground = "var(--night-sky)", title }: { size?:
   );
 }
 
-/** Kiln lockup: the mark with the KILN wordmark in Unbounded 800, +0.04em tracking. */
+/** Kiln lockup, drawn from assets/brand/logo/kiln-lockup-snow.svg: the wordmark is outlined, so it never waits for a font. */
+const WORDMARK = "M122.0176181640625 90.0V43.5H136.35192431640624V78.65406811523438L132.63194323730468 75.61609082031251L157.35764086914062 43.5H172.52274475097656L135.08713037109374 90.0ZM144.30041589355469 68.21317578125 154.87754248046875 59.69441967773437 173.1551455078125 90.0H156.79965222167968Z M179.18161816406248 43.5H193.61512280273436V90.0H179.18161816406248Z M218.53912280273437 43.5V83.61404162597657L212.0539659423828 77.15368627929688H246.73677124023436V90.0H204.1056181640625V43.5Z M297.5396181640625 79.68328173828125 293.3980302734375 80.60087341308594V43.5H307.3851379394531V90.0H289.28125524902345L264.30753869628904 52.948725830078125L268.4367258300781 52.031134155273435V90.0H254.44961816406249V43.5H273.09909631347654Z";
 export function Logo({ height = 28 }: { height?: number }) {
   return (
-    <span className="row-tight" style={{ gap: Math.round(height * 0.3), flexWrap: "nowrap" }} role="img" aria-label="Kiln">
-      <Mark size={height} />
-      <span aria-hidden="true" style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: Math.round(height * 0.62), letterSpacing: "0.04em", lineHeight: 1, color: "var(--snow)" }}>
-        KILN
-      </span>
-    </span>
+    <svg height={height} viewBox="0 0 323 100" role="img" aria-label="Kiln" focusable="false" style={{ display: "block", flex: "none" }}>
+      <path d="M16 90 V50 A34 34 0 0 1 84 50 V90 Z" fill="#FF8A4C" />
+      <path d="M34 90 V64 A16 16 0 0 1 66 64 V90 Z" fill="var(--night-sky)" />
+      <polygon points="50,65 57.79,69.5 50,74 42.21,69.5" fill="#FFC940" />
+      <polygon points="42.21,69.5 50,74 50,83 42.21,78.5" fill="#E39A1C" />
+      <polygon points="50,74 57.79,69.5 57.79,78.5 50,83" fill="#B8720E" />
+      <path d={WORDMARK} fill="var(--snow)" />
+    </svg>
   );
 }
 

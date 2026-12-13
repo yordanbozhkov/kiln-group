@@ -39,11 +39,19 @@ At most one fire word per screen, and never in errors, costs, permissions or des
 
 ## Logo
 
-Files in `assets/brand/`: `kiln-mark.svg` (fire arch with a lantern voxel), `kiln-mark-snow.svg` and
-`kiln-mark-night.svg` (one-colour), `kiln-lockup-snow.svg` and `kiln-lockup-night.svg` (mark plus KILN in Unbounded
-800), `kiln-app-icon.svg`, `kiln.ico` (16 to 256 px) and `app-icon-512.png`. Clear space is a quarter of the mark's
-height; minimum size 16 px for the mark and 96 px for the lockup. Never stretch, recolour, outline, add glow or a
-gradient. The Quanta files are in `assets/brand/archive-quanta/` for history only.
+Files in `assets/brand/`, from the Kiln starter pack. Every wordmark is outlined, so no font is needed.
+
+| Folder | Files |
+|---|---|
+| `logo/` | `kiln-mark-color.svg` (fire arch with a lantern voxel), `kiln-mark-snow.svg` and `kiln-mark-night.svg` (one colour), `kiln-lockup-snow.svg`, `kiln-lockup-night.svg`, `kiln-lockup-color-on-light.svg`, `kiln-wordmark-snow.svg`, `kiln-wordmark-night.svg`, each with a 1024 px PNG |
+| `app-icons/` | `kiln-app-icon.svg`, PNGs from 32 to 1024 px, `kiln-app-icon.ico` (16 to 256 px), `godot-icon.png` |
+| `web/` | `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-image.png` (1200 x 630) |
+| top level | `logo-horizontal.svg`, `symbol-*.svg`, `app-icon.svg`: copies under the pre-rebrand names so old references keep working |
+
+Clear space is a quarter of the mark's height; minimum size 16 px for the mark and 96 px for the lockup. Never
+stretch, recolour, add an outline, glow or gradient. Icons: `assets/icons/` (74 icons, 24 px grid, 2 px stroke; rules
+in its README). `scripts/sync_assets.py` copies all of this into the web app and the Godot project. Superseded files
+are in `archive-quanta/` and `archive-kiln-phase1/` for history only.
 
 ## Imagery
 

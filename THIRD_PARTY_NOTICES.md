@@ -10,12 +10,12 @@ lockfiles by `scripts/inventory.py`. Licences were read from package metadata an
 | Component | Where it is used | Licence | Source |
 |---|---|---|---|
 | Godot Engine 4.7.2 | Native runtime and editor executable (downloaded by `scripts/setup.ps1`, not committed) | MIT; bundles third-party components listed in Godot's own `COPYRIGHT.txt` | https://godotengine.org |
-| Unbounded and Rubik (Latin subsets, variable weight) | Native runtime and Kiln Studio text, bundled in `apps/game-runtime/assets/fonts/` with their licence files | SIL Open Font License 1.1 | Fontsource 5.3.0 packages, unmodified |
+| Unbounded and Rubik (variable TTFs from the Google Fonts sources) | Native runtime and Kiln Studio text, bundled in `apps/game-runtime/assets/fonts/` with `Unbounded-OFL.txt` and `Rubik-OFL.txt` | SIL Open Font License 1.1 | Kiln starter pack `fonts/`, unmodified; source of truth `assets/fonts/` |
 | Godot default UI font (Open Sans) | Fallback only, if a bundled font cannot be read | SIL Open Font License 1.1 | Bundled with Godot |
 | Jolt Physics | Physics engine selected in the Godot project (bundled with Godot) | MIT | Bundled with Godot |
 | Next.js, React, React DOM | Web application | MIT | npm |
-| Rubik Variable (`@fontsource-variable/rubik`) | Web interface text | SIL Open Font License 1.1 | npm, self-hosted from the package |
-| Unbounded Variable (`@fontsource-variable/unbounded`) | Web display headings and the KILN wordmark | SIL Open Font License 1.1 | npm, self-hosted from the package |
+| Rubik (variable `.woff2`: Latin, Latin Extended, Cyrillic, Latin italic) | Web interface text, self-hosted from `public/fonts/` | SIL Open Font License 1.1 (`assets/fonts/rubik/OFL.txt`) | Fontsource 5.3.1 builds from the Kiln starter pack, unmodified |
+| Unbounded (variable `.woff2`: Latin, Latin Extended, Cyrillic) | Web display headings, self-hosted from `public/fonts/` | SIL Open Font License 1.1 (`assets/fonts/unbounded/OFL.txt`) | Fontsource 5.3.1 builds from the Kiln starter pack, unmodified |
 | Anthropic Python SDK (`anthropic` 2.17.0) and its dependencies | Optional hosted interpreter, installed only with `uv sync --group hosted-ai` and used only when the owner turns it on | MIT (see inventory) | PyPI |
 | FastAPI, Starlette, Pydantic, Uvicorn and their dependencies | Local platform API | MIT / BSD-3-Clause (see inventory) | PyPI |
 | jsonschema, referencing, rpds-py | Contract validation | MIT | PyPI |

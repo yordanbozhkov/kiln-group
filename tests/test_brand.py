@@ -97,14 +97,19 @@ def test_godot_theme_mirrors_the_dusk_tokens():
 
 def test_fonts_are_bundled_with_licences():
     fonts = RUNTIME / "assets" / "fonts"
-    for f in ("Unbounded-latin-wght.woff2", "Rubik-latin-wght.woff2", "Unbounded-OFL.txt", "Rubik-OFL.txt"):
+    for f in ("Unbounded-Variable.ttf", "Rubik-Variable.ttf", "Unbounded-OFL.txt", "Rubik-OFL.txt"):
         assert (fonts / f).is_file(), f
     for lic in ("Unbounded-OFL.txt", "Rubik-OFL.txt"):
         assert "SIL Open Font License" in (fonts / lic).read_text(encoding="utf-8")
     preset = (RUNTIME / "export_presets.cfg").read_text(encoding="utf-8")
     assert "assets/fonts/*" in preset
-    pkg = json.loads((WEB / "package.json").read_text(encoding="utf-8"))
-    assert {"@fontsource-variable/unbounded", "@fontsource-variable/rubik"} <= set(pkg["dependencies"])
+    # The web serves the fonts itself: every @font-face file exists under public/fonts, and no font package is fetched.
+    css = (WEB / "app" / "globals.css").read_text(encoding="utf-8")
+    served = re.findall(r'url\("/fonts/([^"]+)"\)', css)
+    assert len(served) == 7 and all((WEB / "public" / "fonts" / f).is_file() for f in served), served
+    assert "http" not in "".join(re.findall(r"@font-face \{[^}]*\}", css))
+    for family in ("unbounded", "rubik"):
+        assert "SIL Open Font License" in (ROOT / "assets" / "fonts" / family / "OFL.txt").read_text(encoding="utf-8")
 
 
 def test_page_title_template_and_wordmark():

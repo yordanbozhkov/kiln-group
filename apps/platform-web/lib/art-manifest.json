@@ -1,0 +1,873 @@
+{
+ "version": "0.1.0",
+ "note": "Every item is a placeholder. Code references art by id. Replace files and set status to final with a complete source.",
+ "items": [
+  {
+   "id": "cover.co-op-island-survival",
+   "file": "placeholder/covers/co-op-island-survival.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Co-op island: island diorama at dynamic, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.coastal-beacon",
+   "file": "placeholder/covers/coastal-beacon.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Coastal beacon: island diorama at day, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.deep-woods-hunt",
+   "file": "placeholder/covers/deep-woods-hunt.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Deep woods: forest diorama at day, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.forest-camp-survival",
+   "file": "placeholder/covers/forest-camp-survival.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Forest camp: forest diorama at dusk, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.foundry-escape",
+   "file": "placeholder/covers/foundry-escape.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Foundry escape: industrial diorama at dusk, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.frontier-shooter",
+   "file": "placeholder/covers/frontier-shooter.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Frontier shooter: desert diorama at dusk, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.harbour-settlement",
+   "file": "placeholder/covers/harbour-settlement.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Harbour town: island diorama at day, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.haunted-forest-rpg",
+   "file": "placeholder/covers/haunted-forest-rpg.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Haunted forest RPG: forest diorama at night, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.island-rescue",
+   "file": "placeholder/covers/island-rescue.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Island rescue: island diorama at overcast, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.pixel-cave-platformer",
+   "file": "placeholder/covers/pixel-cave-platformer.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Pixel caves: dungeon diorama at dynamic, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.salvage-island",
+   "file": "placeholder/covers/salvage-island.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Salvage island: island diorama at dusk, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "cover.scrapyard-scavenge",
+   "file": "placeholder/covers/scrapyard-scavenge.png",
+   "kind": "preset_cover",
+   "status": "placeholder",
+   "alt": "Scrapyard run: industrial diorama at overcast, concept art",
+   "size": [
+    1280,
+    720
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.forest",
+   "file": "placeholder/options/biome-forest.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Forest biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.island",
+   "file": "placeholder/options/biome-island.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Island biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.industrial",
+   "file": "placeholder/options/biome-industrial.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Industrial biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.desert",
+   "file": "placeholder/options/biome-desert.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Desert biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.dungeon",
+   "file": "placeholder/options/biome-dungeon.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Dungeon biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.snow",
+   "file": "placeholder/options/biome-snow.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Snow biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.swamp",
+   "file": "placeholder/options/biome-swamp.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Swamp biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.city",
+   "file": "placeholder/options/biome-city.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "City biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.biome.space",
+   "file": "placeholder/options/biome-space.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Space biome",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.time_of_day.day",
+   "file": "placeholder/options/time-day.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Forest at day",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.time_of_day.overcast",
+   "file": "placeholder/options/time-overcast.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Forest at overcast",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.time_of_day.dusk",
+   "file": "placeholder/options/time-dusk.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Forest at dusk",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.time_of_day.night",
+   "file": "placeholder/options/time-night.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Forest at night",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.time_of_day.dynamic",
+   "file": "placeholder/options/time-dynamic.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Forest at dynamic",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.camera.first_person",
+   "file": "placeholder/options/camera-first_person.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "First Person camera diagram",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.camera.third_person",
+   "file": "placeholder/options/camera-third_person.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Third Person camera diagram",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.camera.top_down",
+   "file": "placeholder/options/camera-top_down.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Top Down camera diagram",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.camera.isometric",
+   "file": "placeholder/options/camera-isometric.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Isometric camera diagram",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "option.camera.side_view",
+   "file": "placeholder/options/camera-side_view.svg",
+   "kind": "option_illustration",
+   "status": "placeholder",
+   "alt": "Side View camera diagram",
+   "size": [
+    320,
+    200
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "firing.describe",
+   "file": "placeholder/firing/describe.svg",
+   "kind": "firing_frame",
+   "status": "placeholder",
+   "alt": "Kiln mouth, describe stage",
+   "size": [
+    160,
+    160
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "firing.firing",
+   "file": "placeholder/firing/firing.svg",
+   "kind": "firing_frame",
+   "status": "placeholder",
+   "alt": "Kiln mouth, firing stage",
+   "size": [
+    160,
+    160
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "firing.ready",
+   "file": "placeholder/firing/ready.svg",
+   "kind": "firing_frame",
+   "status": "placeholder",
+   "alt": "Kiln mouth, ready stage",
+   "size": [
+    160,
+    160
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "firing.failed",
+   "file": "placeholder/firing/failed.svg",
+   "kind": "firing_frame",
+   "status": "placeholder",
+   "alt": "Kiln mouth, failed stage",
+   "size": [
+    160,
+    160
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "firing.cancelled",
+   "file": "placeholder/firing/cancelled.svg",
+   "kind": "firing_frame",
+   "status": "placeholder",
+   "alt": "Kiln mouth, cancelled stage",
+   "size": [
+    160,
+    160
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "scene.empty-projects",
+   "file": "placeholder/scenes/empty-projects.svg",
+   "kind": "scene",
+   "status": "placeholder",
+   "alt": "Small forest diorama with a kiln",
+   "size": [
+    640,
+    400
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "scene.empty-inventory",
+   "file": "placeholder/scenes/empty-inventory.svg",
+   "kind": "scene",
+   "status": "placeholder",
+   "alt": "Small island diorama with a kiln",
+   "size": [
+    640,
+    400
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "scene.offline",
+   "file": "placeholder/scenes/offline.svg",
+   "kind": "scene",
+   "status": "placeholder",
+   "alt": "Small industrial diorama with a kiln",
+   "size": [
+    640,
+    400
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "scene.service-down",
+   "file": "placeholder/scenes/service-down.svg",
+   "kind": "scene",
+   "status": "placeholder",
+   "alt": "Small dungeon diorama with a kiln",
+   "size": [
+    640,
+    400
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "scene.not-found",
+   "file": "placeholder/scenes/not-found.svg",
+   "kind": "scene",
+   "status": "placeholder",
+   "alt": "Small desert diorama with a kiln",
+   "size": [
+    640,
+    400
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "scene.generic-error",
+   "file": "placeholder/scenes/generic-error.svg",
+   "kind": "scene",
+   "status": "placeholder",
+   "alt": "Small snow diorama with a kiln",
+   "size": [
+    640,
+    400
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "badge.first-fire",
+   "file": "placeholder/badges/first-fire.svg",
+   "kind": "badge",
+   "status": "placeholder",
+   "alt": "First fire badge",
+   "size": [
+    96,
+    96
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "badge.first-release",
+   "file": "placeholder/badges/first-release.svg",
+   "kind": "badge",
+   "status": "placeholder",
+   "alt": "First release badge",
+   "size": [
+    96,
+    96
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "badge.five-worlds",
+   "file": "placeholder/badges/five-worlds.svg",
+   "kind": "badge",
+   "status": "placeholder",
+   "alt": "Five worlds badge",
+   "size": [
+    96,
+    96
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "badge.every-biome",
+   "file": "placeholder/badges/every-biome.svg",
+   "kind": "badge",
+   "status": "placeholder",
+   "alt": "Every biome badge",
+   "size": [
+    96,
+    96
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "badge.check-perfect",
+   "file": "placeholder/badges/check-perfect.svg",
+   "kind": "badge",
+   "status": "placeholder",
+   "alt": "Check perfect badge",
+   "size": [
+    96,
+    96
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "director.idle",
+   "file": "placeholder/director/idle.svg",
+   "kind": "director_avatar",
+   "status": "placeholder",
+   "alt": "Kiln Director, idle",
+   "size": [
+    128,
+    128
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "director.thinking",
+   "file": "placeholder/director/thinking.svg",
+   "kind": "director_avatar",
+   "status": "placeholder",
+   "alt": "Kiln Director, thinking",
+   "size": [
+    128,
+    128
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "director.building",
+   "file": "placeholder/director/building.svg",
+   "kind": "director_avatar",
+   "status": "placeholder",
+   "alt": "Kiln Director, building",
+   "size": [
+    128,
+    128
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  },
+  {
+   "id": "director.cant",
+   "file": "placeholder/director/cant.svg",
+   "kind": "director_avatar",
+   "status": "placeholder",
+   "alt": "Kiln Director, cant",
+   "size": [
+    128,
+    128
+   ],
+   "source": {
+    "type": "generated_in_house",
+    "by": "Claude (procedural SVG)",
+    "date": "2026-12-13",
+    "licence": "Kiln-owned placeholder"
+   }
+  }
+ ]
+}

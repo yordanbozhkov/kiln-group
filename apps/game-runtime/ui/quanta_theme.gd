@@ -43,8 +43,11 @@ const INFORMATION := SEA
 const BORDER_WIDTH := 2
 # Imported FontFile resources: preloading them (rather than reading the .woff2 bytes at run time) is what makes them
 # part of an exported build, where the original font files are not packed.
-const DISPLAY_FONT: FontFile = preload("res://assets/fonts/Unbounded-latin-wght.woff2")
-const UI_FONT: FontFile = preload("res://assets/fonts/Rubik-latin-wght.woff2")
+const DISPLAY_FONT: FontFile = preload("res://assets/fonts/Unbounded-Variable.ttf")
+const UI_FONT: FontFile = preload("res://assets/fonts/Rubik-Variable.ttf")
+
+# MSDF is deliberately off: the variable fonts have overlapping contours, which Godot's MSDF generator renders with
+# holes (seen on "A" and "e" at 46 px). Dynamic rasterisation draws each size on its own, so large titles are crisp.
 
 static var _fonts: Dictionary = {}
 

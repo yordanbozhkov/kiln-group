@@ -25,7 +25,7 @@ No gradients, no glow, no purple. Colour is never the only signal.
 
 Unbounded 700 to 800 for display (`display-xl` 68; the web title screen caps it at 60 so the headline fits its column in four lines, `display-l` 46, `title` 30, `title-s` 19, `label-display` 14).
 Rubik 400 to 700 for the interface (`body-l` 19, `body` 16, `body-s` 14, `button` 15, `caption` 12, `keycap` 12).
-Monospace: `ui-monospace, "Cascadia Mono", Consolas`. Fonts are self-hosted (web: Fontsource packages; native:
+Monospace: `ui-monospace, "Cascadia Mono", Consolas`. Fonts are self-hosted from `assets/fonts/` (web: `.woff2` subsets in `public/fonts/`; native: variable TTFs in
 `apps/game-runtime/assets/fonts/`), both under the SIL Open Font License.
 
 ## Shape and motion

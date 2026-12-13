@@ -1,0 +1,380 @@
+{
+  "name": "Kiln icons",
+  "version": "1.0.0",
+  "grid": 24,
+  "stroke": 2,
+  "linecap": "square",
+  "color": "currentColor",
+  "icons": [
+    {
+      "name": "studio-game",
+      "group": "Studios",
+      "file": "svg/studio-game.svg"
+    },
+    {
+      "name": "studio-world",
+      "group": "Studios",
+      "file": "svg/studio-world.svg"
+    },
+    {
+      "name": "studio-gameplay",
+      "group": "Studios",
+      "file": "svg/studio-gameplay.svg"
+    },
+    {
+      "name": "studio-assets",
+      "group": "Studios",
+      "file": "svg/studio-assets.svg"
+    },
+    {
+      "name": "studio-characters",
+      "group": "Studios",
+      "file": "svg/studio-characters.svg"
+    },
+    {
+      "name": "studio-sound",
+      "group": "Studios",
+      "file": "svg/studio-sound.svg"
+    },
+    {
+      "name": "home",
+      "group": "Navigation",
+      "file": "svg/home.svg"
+    },
+    {
+      "name": "discover",
+      "group": "Navigation",
+      "file": "svg/discover.svg"
+    },
+    {
+      "name": "projects",
+      "group": "Navigation",
+      "file": "svg/projects.svg"
+    },
+    {
+      "name": "map",
+      "group": "Navigation",
+      "file": "svg/map.svg"
+    },
+    {
+      "name": "search",
+      "group": "Navigation",
+      "file": "svg/search.svg"
+    },
+    {
+      "name": "settings",
+      "group": "Navigation",
+      "file": "svg/settings.svg"
+    },
+    {
+      "name": "notifications",
+      "group": "Navigation",
+      "file": "svg/notifications.svg"
+    },
+    {
+      "name": "player-card",
+      "group": "Navigation",
+      "file": "svg/player-card.svg"
+    },
+    {
+      "name": "menu",
+      "group": "Navigation",
+      "file": "svg/menu.svg"
+    },
+    {
+      "name": "chevron-right",
+      "group": "Navigation",
+      "file": "svg/chevron-right.svg"
+    },
+    {
+      "name": "chevron-left",
+      "group": "Navigation",
+      "file": "svg/chevron-left.svg"
+    },
+    {
+      "name": "chevron-down",
+      "group": "Navigation",
+      "file": "svg/chevron-down.svg"
+    },
+    {
+      "name": "chevron-up",
+      "group": "Navigation",
+      "file": "svg/chevron-up.svg"
+    },
+    {
+      "name": "arrow-left",
+      "group": "Navigation",
+      "file": "svg/arrow-left.svg"
+    },
+    {
+      "name": "external-link",
+      "group": "Navigation",
+      "file": "svg/external-link.svg"
+    },
+    {
+      "name": "logout",
+      "group": "Navigation",
+      "file": "svg/logout.svg"
+    },
+    {
+      "name": "play",
+      "group": "Actions",
+      "file": "svg/play.svg"
+    },
+    {
+      "name": "pause",
+      "group": "Actions",
+      "file": "svg/pause.svg"
+    },
+    {
+      "name": "stop",
+      "group": "Actions",
+      "file": "svg/stop.svg"
+    },
+    {
+      "name": "add",
+      "group": "Actions",
+      "file": "svg/add.svg"
+    },
+    {
+      "name": "close",
+      "group": "Actions",
+      "file": "svg/close.svg"
+    },
+    {
+      "name": "check",
+      "group": "Actions",
+      "file": "svg/check.svg"
+    },
+    {
+      "name": "undo",
+      "group": "Actions",
+      "file": "svg/undo.svg"
+    },
+    {
+      "name": "redo",
+      "group": "Actions",
+      "file": "svg/redo.svg"
+    },
+    {
+      "name": "save",
+      "group": "Actions",
+      "file": "svg/save.svg"
+    },
+    {
+      "name": "delete",
+      "group": "Actions",
+      "file": "svg/delete.svg"
+    },
+    {
+      "name": "edit",
+      "group": "Actions",
+      "file": "svg/edit.svg"
+    },
+    {
+      "name": "copy",
+      "group": "Actions",
+      "file": "svg/copy.svg"
+    },
+    {
+      "name": "download",
+      "group": "Actions",
+      "file": "svg/download.svg"
+    },
+    {
+      "name": "upload",
+      "group": "Actions",
+      "file": "svg/upload.svg"
+    },
+    {
+      "name": "share",
+      "group": "Actions",
+      "file": "svg/share.svg"
+    },
+    {
+      "name": "link",
+      "group": "Actions",
+      "file": "svg/link.svg"
+    },
+    {
+      "name": "refresh",
+      "group": "Actions",
+      "file": "svg/refresh.svg"
+    },
+    {
+      "name": "filter",
+      "group": "Actions",
+      "file": "svg/filter.svg"
+    },
+    {
+      "name": "more",
+      "group": "Actions",
+      "file": "svg/more.svg"
+    },
+    {
+      "name": "view-grid",
+      "group": "Actions",
+      "file": "svg/view-grid.svg"
+    },
+    {
+      "name": "view-list",
+      "group": "Actions",
+      "file": "svg/view-list.svg"
+    },
+    {
+      "name": "show",
+      "group": "Actions",
+      "file": "svg/show.svg"
+    },
+    {
+      "name": "lock",
+      "group": "Actions",
+      "file": "svg/lock.svg"
+    },
+    {
+      "name": "unlock",
+      "group": "Actions",
+      "file": "svg/unlock.svg"
+    },
+    {
+      "name": "code",
+      "group": "Actions",
+      "file": "svg/code.svg"
+    },
+    {
+      "name": "alert",
+      "group": "Status",
+      "file": "svg/alert.svg"
+    },
+    {
+      "name": "info",
+      "group": "Status",
+      "file": "svg/info.svg"
+    },
+    {
+      "name": "help",
+      "group": "Status",
+      "file": "svg/help.svg"
+    },
+    {
+      "name": "clock",
+      "group": "Status",
+      "file": "svg/clock.svg"
+    },
+    {
+      "name": "sound-off",
+      "group": "Status",
+      "file": "svg/sound-off.svg"
+    },
+    {
+      "name": "kiln",
+      "group": "Kiln",
+      "file": "svg/kiln.svg"
+    },
+    {
+      "name": "fire",
+      "group": "Kiln",
+      "file": "svg/fire.svg"
+    },
+    {
+      "name": "director",
+      "group": "Kiln",
+      "file": "svg/director.svg"
+    },
+    {
+      "name": "kiln-check",
+      "group": "Kiln",
+      "file": "svg/kiln-check.svg"
+    },
+    {
+      "name": "quest",
+      "group": "Kiln",
+      "file": "svg/quest.svg"
+    },
+    {
+      "name": "inventory",
+      "group": "Kiln",
+      "file": "svg/inventory.svg"
+    },
+    {
+      "name": "release",
+      "group": "Kiln",
+      "file": "svg/release.svg"
+    },
+    {
+      "name": "build",
+      "group": "Kiln",
+      "file": "svg/build.svg"
+    },
+    {
+      "name": "combat",
+      "group": "Kiln",
+      "file": "svg/combat.svg"
+    },
+    {
+      "name": "controls",
+      "group": "Kiln",
+      "file": "svg/controls.svg"
+    },
+    {
+      "name": "camera",
+      "group": "Kiln",
+      "file": "svg/camera.svg"
+    },
+    {
+      "name": "lighting",
+      "group": "Kiln",
+      "file": "svg/lighting.svg"
+    },
+    {
+      "name": "weather",
+      "group": "Kiln",
+      "file": "svg/weather.svg"
+    },
+    {
+      "name": "nature",
+      "group": "Kiln",
+      "file": "svg/nature.svg"
+    },
+    {
+      "name": "terrain",
+      "group": "Kiln",
+      "file": "svg/terrain.svg"
+    },
+    {
+      "name": "layers",
+      "group": "Kiln",
+      "file": "svg/layers.svg"
+    },
+    {
+      "name": "badge",
+      "group": "Kiln",
+      "file": "svg/badge.svg"
+    },
+    {
+      "name": "favorite",
+      "group": "Kiln",
+      "file": "svg/favorite.svg"
+    },
+    {
+      "name": "co-op",
+      "group": "Kiln",
+      "file": "svg/co-op.svg"
+    },
+    {
+      "name": "platform",
+      "group": "Kiln",
+      "file": "svg/platform.svg"
+    },
+    {
+      "name": "kiln-cloud",
+      "group": "Kiln",
+      "file": "svg/kiln-cloud.svg"
+    },
+    {
+      "name": "gpu",
+      "group": "Kiln",
+      "file": "svg/gpu.svg"
+    }
+  ]
+}
