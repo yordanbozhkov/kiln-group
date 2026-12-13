@@ -125,14 +125,15 @@ class RuntimeBridge:
                     return launch_id
         return None
 
-    def launch(self, owner: str, kind: str, package: Path, user_args: list[str], release_id: str | None = None,
+    def launch(self, owner: str, kind: str, package: Path | None, user_args: list[str], release_id: str | None = None,
                project_id: str | None = None, with_token: bool = False) -> dict:
+        """Starts one runtime window. `package` is None only for New game in Kiln Studio, which has no game yet."""
         if not self.available():
             raise BridgeError("runtime.unavailable", "The Godot runtime is not installed. Run scripts/setup.ps1.")
         if self.active_launch() is not None:
             raise BridgeError("launch.already_running", "A Kiln runtime window is already open. Close it before starting another.")
         launch = self.store.create_launch(owner, kind, release_id, project_id)
-        argv = self._argv(self.settings.godot_exe, [], ["--package=" + package.as_posix(), *user_args])
+        argv = self._argv(self.settings.godot_exe, [], [*(["--package=" + package.as_posix()] if package is not None else []), *user_args])
         try:
             proc = subprocess.Popen(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     env=self._env(with_token), cwd=str(self.settings.data_dir), text=True, encoding="utf-8",

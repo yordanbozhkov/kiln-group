@@ -133,3 +133,97 @@ def test_native_editor_refuses_to_run_without_the_local_api_contract(live_api, t
     proc = run_editor(base, settings, project["id"], package, out, headless=True)
     report = json.loads(out.read_text(encoding="utf-8"))
     assert proc.returncode == 4 and report["ok"] is False and "hash" in (report.get("error", "") + proc.stdout).lower()
+
+
+def run_new_game(base, settings, result, headless, extra=(), token=TOKEN):
+    """New game in Kiln Studio, started as the launch bridge starts it (POST /studio/new-game) plus --selftest."""
+    exe, console = godot_paths()
+    argv = [str(console if headless else exe), *(["--headless"] if headless else []), "--path", str(settings.runtime_project), "--",
+            "--mode=newgame", "--api=" + base, "--drafts=" + (settings.data_dir / "drafts").as_posix(),
+            "--selftest=1", "--result=" + result.as_posix(), *extra]
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("QUANTA_")}
+    env["QUANTA_TOKEN"] = token
+    return subprocess.run(argv, shell=False, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=env, timeout=420)
+
+
+def test_native_new_game_uses_the_same_registry_and_builds_a_game(live_api, tmp_path):
+    """Spec 02: the native studio mirrors New game with the same registry and presets. The self-test picks cards,
+    is blocked by a Coming choice, keeps it as a wish, fires a real build and opens the result in the editor."""
+    client, base, settings = live_api
+    headless = os.environ.get("QUANTA_SKIP_WINDOWED") == "1"
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    result_path = tmp_path / "newgame-result.json"
+    proc = run_new_game(base, settings, result_path, headless, extra=["--shots-dir=" + SHOTS.as_posix(), "--selftest-title=Studio new game"])
+    assert result_path.is_file(), "New game wrote no result\n" + proc.stdout[-3000:] + proc.stderr[-3000:]
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    (EVIDENCE / "native-new-game-selftest.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    failed = [c for c in result["checks"] if not c["ok"]]
+    assert result["ok"] and not failed and proc.returncode == 0, json.dumps(failed or result, indent=1) + proc.stdout[-2000:]
+    assert len(result["checks"]) >= 18
+    assert TOKEN not in proc.stdout and TOKEN not in proc.stderr          # the token is never printed
+    assert "SCRIPT ERROR" not in proc.stdout + proc.stderr
+
+    # The same registry the web app reads, and what the server itself recorded about the game that was fired.
+    registry = client.get("/capabilities/registry", params={"engine": "godot"}).json()
+    assert result["registry_version"] == registry["registry_version"]
+    project = client.get("/projects/" + result["project"]).json()
+    assert project["name"] == "Studio new game" and project["origin"]["kind"] == "preset"
+    new_game = project["new_game"]
+    assert new_game["preset"]["preset_id"] == "custom" and new_game["preset"]["camera"] == "first_person"
+    assert new_game["preset"]["mood"]["time_of_day"] == "day" and project["spec"]["world"]["lighting"] == "day"
+    assert [(w["dimension"], w["value"]) for w in new_game["wishes"]] == [("camera", "third_person")]   # wished for, never built
+    job = client.get("/jobs/" + result["job"]).json()
+    assert job["state"] == "succeeded" and any(s["name"] == "runtime_validation" and s["state"] == "succeeded" for s in job["stages"])
+    release = project["current_build"]
+    assert release and release["runtime_validated"] is True
+    summary = client.get("/events/summary").json()
+    assert summary["counts"].get("world.fired") == 1 and summary["counts"].get("newgame.opened", 0) >= 1
+    assert {"subject": "camera.third_person", "count": 1} in summary["wishes"]
+    if not headless:
+        shots = sorted(p.name for p in SHOTS.glob("newgame-*.png"))
+        assert len(shots) >= 6 and all((SHOTS / s).stat().st_size > 20_000 for s in shots), shots
+
+
+def test_native_new_game_refuses_a_remote_api_and_reports_a_service_it_cannot_reach(live_api, tmp_path):
+    client, base, settings = live_api
+    out = tmp_path / "remote.json"
+    proc = run_new_game("http://example.invalid:80", settings, out, headless=True)
+    assert proc.returncode == 4 and json.loads(out.read_text(encoding="utf-8"))["ok"] is False
+    # A wrong token loads nothing: the screen shows the failure state and creates nothing.
+    out = tmp_path / "token.json"
+    proc = run_new_game(base, settings, out, headless=True, token="x" * 40)
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert proc.returncode == 4 and report["ok"] is False
+    assert client.get("/projects").json()["projects"] == [] or all(p["origin"]["kind"] != "preset" for p in client.get("/projects").json()["projects"])
+
+
+def test_new_game_in_kiln_studio_is_opened_through_the_launch_bridge(live_api):
+    """POST /studio/new-game starts the runtime in newgame mode with the API address and the token in the environment."""
+    client, _base, settings = live_api
+    seen = {}
+
+    class FakeProc:
+        stdout = iter(())
+        def poll(self):
+            return 0
+        def wait(self):
+            return 0
+        def terminate(self):
+            pass
+
+    import quanta_api.bridge as bridge_module
+    real = bridge_module.subprocess.Popen
+
+    def fake_popen(argv, **kwargs):
+        seen["argv"], seen["env"], seen["shell"] = argv, kwargs.get("env", {}), kwargs.get("shell")
+        return FakeProc()
+    bridge_module.subprocess.Popen = fake_popen
+    try:
+        res = client.post("/studio/new-game", json={}, headers={"Idempotency-Key": "studio-newgame-1"})
+    finally:
+        bridge_module.subprocess.Popen = real
+    assert res.status_code == 202 and res.json()["kind"] == "newgame"
+    assert "--mode=newgame" in seen["argv"] and ("--api=http://127.0.0.1:%d" % settings.port) in seen["argv"]
+    assert not any(a.startswith("--package=") for a in seen["argv"]) and seen["shell"] is False
+    assert seen["env"].get("QUANTA_TOKEN") == TOKEN and TOKEN not in " ".join(seen["argv"])   # token in the environment, never in arguments

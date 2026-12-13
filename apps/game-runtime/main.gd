@@ -8,6 +8,7 @@ extends Node
 ##   --mode=unit      run domain unit tests, write --result
 ##   --mode=inputtest drive an interactive session with real key and mouse events, write --result
 ##   --mode=edit      native studio for a draft package (requires --api and QUANTA_TOKEN)
+##   --mode=newgame   New game in the native studio (requires --api, --drafts and QUANTA_TOKEN; no package)
 ## Packages are data only and are verified (allowlist, sizes, SHA-256, schema, semantics) before use.
 
 const PlayerSettings = preload("res://core/player_settings.gd")
@@ -82,6 +83,16 @@ func _ready() -> void:
 		var studio: Node = studio_script.new()
 		studio.args = args
 		add_child(studio)
+		return
+	if mode == "newgame":
+		var new_game_script := load("res://studio/new_game.gd") as GDScript
+		if new_game_script == null or not new_game_script.can_instantiate():
+			_emit_status({"state": "error", "code": "runtime.studio"})
+			_finish(EXIT_BAD_ARGS, {"ok": false, "error_code": "runtime.studio"})
+			return
+		var new_game: Node = new_game_script.new()
+		new_game.args = args
+		add_child(new_game)
 		return
 	hud = Hud.new()
 	add_child(hud)

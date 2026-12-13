@@ -1040,6 +1040,16 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                                project_id=project_id, with_token=True)
         return _json(202, launch)
 
+    @app.post("/studio/new-game")
+    async def open_new_game(request: Request):
+        """Opens New game in Kiln Studio: the same registry and presets as the web app, read back through this API."""
+        owner = request.state.owner
+        idem_key(request, await body_of(request))
+        launch = bridge.launch(owner, "newgame", None, ["--mode=newgame", "--api=http://127.0.0.1:%d" % settings.port,
+                                                        "--drafts=" + (settings.data_dir / "drafts").as_posix()],
+                               with_token=True)
+        return _json(202, launch)
+
     @app.post("/projects/{project_id}/draft")
     async def compile_draft(project_id: str, request: Request):
         """Used by the native studio after an edit: compiles the current revision and returns its package reference."""

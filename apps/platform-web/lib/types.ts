@@ -81,7 +81,7 @@ export interface Job {
   release_id: string | null; created_at: string; updated_at: string; provider?: string; estimated?: number; actual?: number;
 }
 export interface Launch {
-  id: string; kind: "play" | "playtest" | "editor"; release_id: string | null; project_id: string | null;
+  id: string; kind: "play" | "playtest" | "editor" | "newgame"; release_id: string | null; project_id: string | null;
   state: "starting" | "running" | "exited" | "failed" | "rejected"; message: string | null; exit_code: number | null;
   started_at: string; ended_at: string | null; output?: string[];
 }

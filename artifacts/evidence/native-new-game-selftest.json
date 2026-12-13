@@ -1,0 +1,118 @@
+{
+  "checks": [
+    {
+      "detail": "67 options, 12 gallery presets",
+      "name": "registry and presets loaded from the API",
+      "ok": true
+    },
+    {
+      "detail": "0.2.0",
+      "name": "packed registry copy matches the service",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "blank game starts at Camera with the defaults",
+      "ok": true
+    },
+    {
+      "detail": "5 cards",
+      "name": "one card per registry option",
+      "ok": true
+    },
+    {
+      "detail": "Third person, coming",
+      "name": "the status is part of a card's name",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "number keys pick the n-th card",
+      "ok": true
+    },
+    {
+      "detail": "1 choice isn't built yet.",
+      "name": "a Coming choice blocks the build",
+      "ok": true
+    },
+    {
+      "detail": "Consoles: Through third-party porting partners only",
+      "name": "an unavailable option can't be picked",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "a loop can be added",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "and removed again",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Fire it is disabled with the reason",
+      "ok": true
+    },
+    {
+      "detail": "[{\"dimension\":\"camera\",\"value\":\"third_person\"}]",
+      "name": "Use what's ready keeps the Coming choice as a wish",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the request is the builder's own selection",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the gallery has the forest camp preset",
+      "ok": true
+    },
+    {
+      "detail": "Forest camp",
+      "name": "a gallery preset opens Review with its title",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "an unchanged preset keeps its gallery origin",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Randomise picks Ready options only",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "Fire it created the project",
+      "ok": true
+    },
+    {
+      "detail": "succeeded null",
+      "name": "the build ran to the end",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the loader shows the stages the worker recorded",
+      "ok": true
+    },
+    {
+      "detail": "",
+      "name": "the new project opens in the editor",
+      "ok": true
+    }
+  ],
+  "godot": "4.7.2-stable (official)",
+  "headless": true,
+  "job": "j-2346d7df088d494a",
+  "job_state": "succeeded",
+  "ok": true,
+  "project": "p-93a8cac5705d",
+  "registry_version": "0.2.0",
+  "screenshots": [],
+  "shot_firing": true
+}

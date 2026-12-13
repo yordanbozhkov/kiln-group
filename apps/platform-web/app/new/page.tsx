@@ -7,10 +7,13 @@ import type { PresetEntry } from "@/lib/newgame";
 import { useNewGame } from "@/components/NewGameProvider";
 import { PresetCard } from "@/components/newgame";
 import { Button, ConfirmDialog, ErrorState, Icon, Key, Loading, Notice, useToast } from "@/components/ui";
+import { LaunchStatus, useLaunch } from "@/components/launch";
+import { FiringLoader } from "@/components/kiln";
 
 export default function StartPage() {
   const ng = useNewGame();
   const toast = useToast();
+  const studio = useLaunch();
   const [removing, setRemoving] = useState<PresetEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const list = ng.presets.data;
@@ -74,6 +77,18 @@ export default function StartPage() {
           </div>
         </section>
       ) : null}
+
+      <section className="panel stack-sm" aria-labelledby="studio-title">
+        <h3 id="studio-title" className="title-s">Prefer the desktop app?</h3>
+        <p className="small secondary">Kiln Studio has the same steps, options and presets. A game you start there appears in Projects here.</p>
+        <div><Button icon="external" loading={studio.starting} disabled={studio.active} onClick={() => void studio.start("/studio/new-game")}>Open New game in Kiln Studio</Button></div>
+        {studio.error ? <LaunchStatus state={studio} /> : null}
+        {!studio.error && studio.launch?.state === "starting" ? <FiringLoader size="small" stage="firing" title="Opening Kiln Studio" /> : null}
+        {!studio.error && studio.launch?.state === "running" ? (
+          <div className="row"><FiringLoader size="small" stage="ready" title="New game is open in the Kiln Studio window" /><Button icon="stop" onClick={() => void studio.stop()}>Close it</Button></div>
+        ) : null}
+        {!studio.error && studio.launch && (studio.launch.state === "failed" || studio.launch.state === "rejected") ? <Notice kind="error" title="Kiln Studio stopped unexpectedly">{studio.launch.message}</Notice> : null}
+      </section>
 
       <ConfirmDialog open={removing !== null} danger busy={busy} title={`Remove “${removing?.preset.title ?? ""}”?`} confirmLabel="Remove preset"
         onClose={() => setRemoving(null)} onConfirm={remove}

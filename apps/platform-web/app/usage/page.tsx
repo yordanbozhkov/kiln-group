@@ -46,7 +46,7 @@ function NewGameNotes() {
       summary.reload();
     } catch (err) { toast("error", errorMessage(err)); } finally { setBusy(false); }
   };
-  const option = (subject: string) => titleCase(subject.includes(":") ? subject.split(":")[1] : subject);
+  const option = (subject: string) => titleCase(subject.includes(".") ? subject.slice(subject.indexOf(".") + 1) : subject);   // "camera.third_person"
   return (
     <section className="panel stack" aria-labelledby="newgame-notes">
       <div className="row"><h2 id="newgame-notes">New game notes</h2>{data ? <Badge>{data.events} recorded</Badge> : null}</div>
