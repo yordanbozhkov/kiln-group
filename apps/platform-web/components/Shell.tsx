@@ -178,18 +178,18 @@ function Hotbar({ pathname, onShortcuts }: { pathname: string; onShortcuts: () =
         <nav className="hotbar" aria-label="Studios">
           {STUDIOS.map((studio, i) => studio.planned ? (
             <button key={studio.id} type="button" className="slot" aria-disabled="true" aria-keyshortcuts={String(i + 1)}
-              title={`${studio.name} is planned`} aria-label={`${studio.short}, planned, not available`} onClick={() => activate(i)}>
+              title={`${studio.name} is planned`} onClick={() => activate(i)}>
               <span className="slot-num" aria-hidden="true">{i + 1}</span>
               <span className="slot-lock" aria-hidden="true"><Icon name="lock" size={12} /></span>
               <span className="slot-icon" aria-hidden="true"><Icon name={studio.id} size={26} /></span>
-              <span aria-hidden="true">{studio.short}</span>
+              <span>{studio.short}</span><span className="sr-only">, planned, not available</span>
             </button>
           ) : (
             <Link key={studio.id} href={hrefFor(studio.id)} className="slot" aria-keyshortcuts={String(i + 1)}
-              aria-current={activeStudio === studio.id ? "page" : undefined} aria-label={`${studio.short} studio`}>
+              aria-current={activeStudio === studio.id ? "page" : undefined}>
               <span className="slot-num" aria-hidden="true">{i + 1}</span>
               <span className="slot-icon" aria-hidden="true"><Icon name={studio.id} size={26} /></span>
-              <span aria-hidden="true">{studio.short}</span>
+              <span>{studio.short}</span><span className="sr-only"> studio</span>
             </Link>
           ))}
         </nav>
@@ -287,7 +287,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <IconButton className="menu-button" label={menuOpen ? "Close navigation" : "Open navigation"} icon={menuOpen ? "x" : "menu"}
             aria-expanded={menuOpen} aria-controls="mobile-nav" onClick={() => setMenuOpen((v) => !v)} />
         </div>
-        <nav id="mobile-nav" className="mobile-nav" data-open={menuOpen} aria-label="Mobile">
+        <nav id="mobile-nav" className="mobile-nav" data-open={menuOpen} aria-label="Primary">
           {[...NAV, ...MORE].map((item) => (
             <Link key={item.href} href={item.href} aria-current={isCurrent(pathname, item.href) ? "page" : undefined}><Icon name={item.icon} />{item.label}</Link>
           ))}

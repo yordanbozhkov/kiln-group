@@ -6,7 +6,7 @@
       "ok": true
     },
     {
-      "detail": "4.50 m in one second",
+      "detail": "4.43 m in one second",
       "name": "W moves the player forward",
       "ok": true
     },
@@ -16,22 +16,22 @@
       "ok": true
     },
     {
-      "detail": "yaw changed 3.14 rad, pitch 0.17 -> 0.02",
+      "detail": "yaw changed 3.14 rad, pitch 0.00 -> -0.14",
       "name": "mouse movement turns the view",
       "ok": true
     },
     {
-      "detail": "pitch 0.17 -> 0.36, yaw 0.480 rad",
+      "detail": "pitch 0.00 -> 0.19, yaw 0.480 rad",
       "name": "look settings apply (invert, sensitivity)",
       "ok": true
     },
     {
-      "detail": "7.63 m sprinting against 4.50 m walking",
+      "detail": "7.64 m sprinting against 4.43 m walking",
       "name": "Shift+W sprints",
       "ok": true
     },
     {
-      "detail": "2.25 m and -2.25 m",
+      "detail": "2.25 m and -2.17 m",
       "name": "D and A strafe right and left",
       "ok": true
     },

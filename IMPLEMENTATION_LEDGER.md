@@ -212,3 +212,19 @@ powershell -ExecutionPolicy Bypass -File scripts\export.ps1     standalone expor
   (D-026), and another program was using the GPU while they were taken (D-027). See `BUILD_REPORT.md` section 8.
 - **Next.** Re-run `scripts\benchmark.py` on an idle machine and on the intended recommended hardware.
 - **Evidence.** `artifacts/evidence/benchmarks.json`, `artifacts/evidence/export.json`, `artifacts/evidence/soak.json` if present.
+
+## K1 Kiln rebrand and launch-readiness pass (13 December 2026): done, see BUILD_REPORT section 12
+
+- **Scope.** `docs/kiln/KILN_REBRAND_HANDOVER.md` phases 1 and 2, plus depth for a provisional launch. Branch
+  `build/kiln` from `fffd497`. Each step is a separate commit:
+  `94de1ef` web rebrand, `fe87dc1` native rebrand, `7af04aa` services, scripts, tests and executable names,
+  `d60d73d` optional hosted interpreter, `409373d` Director evaluation, `50feb2a` Kiln Studio handles and
+  click-to-place, `4f90f0b` first-run quest and brand tests, `a35dab9` docs and launchers, `29a8c6a` player settings.
+- **Results.** Director evaluation first run 97/110: three real defects (decimals dropped in edits, `1e9` read as 1,
+  unsupported words missing), fixed; six case expectations were mine and wrong, corrected; now 110/110. The first
+  full run after the rebrand failed one browser assertion that still expected the pre-rebrand unsupported copy;
+  the assertion was updated to the new visible text.
+- **Deviations.** Card Play buttons use fire on grids (D-035). Internal identifiers and the save folder keep the
+  Quanta names (D-029).
+- **Evidence.** `artifacts/evidence/director-eval.md`, `tests/test_brand.py`, `fixtures/saves/pre-kiln-afterlight.json`,
+  `artifacts/evidence/screenshots/` (web and native), `artifacts/evidence/summary.json`.

@@ -8,7 +8,7 @@
  },
  "cases": 110,
  "passed": 110,
- "seconds": 110.6,
+ "seconds": 83.9,
  "by_category": {
   "simple": {
    "cases": 20,
@@ -89,7 +89,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 0.8
   },
   {
    "id": "simple-03",
@@ -140,7 +140,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 0.7
   },
   {
    "id": "simple-06",
@@ -193,7 +193,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 0.7
   },
   {
    "id": "simple-09",
@@ -229,7 +229,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 0.7
   },
   {
    "id": "simple-11",
@@ -247,7 +247,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 0.7
   },
   {
    "id": "simple-12",
@@ -299,7 +299,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 0.8
   },
   {
    "id": "simple-15",
@@ -316,7 +316,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.8
+   "ms": 0.9
   },
   {
    "id": "simple-16",
@@ -350,7 +350,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 0.6
   },
   {
    "id": "simple-18",
@@ -387,7 +387,7 @@
     },
     "unsupported": []
    },
-   "ms": 1.1
+   "ms": 0.7
   },
   {
    "id": "simple-20",
@@ -404,7 +404,7 @@
     },
     "unsupported": []
    },
-   "ms": 1.1
+   "ms": 0.7
   },
   {
    "id": "blueprint-01",
@@ -423,7 +423,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1747.0
+   "ms": 1532.4
   },
   {
    "id": "blueprint-02",
@@ -442,7 +442,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1703.8
+   "ms": 1427.6
   },
   {
    "id": "blueprint-03",
@@ -461,7 +461,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1768.0
+   "ms": 1220.5
   },
   {
    "id": "blueprint-04",
@@ -482,7 +482,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 6493.4
+   "ms": 5396.2
   },
   {
    "id": "blueprint-05",
@@ -503,7 +503,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1558.8
+   "ms": 1415.5
   },
   {
    "id": "blueprint-06",
@@ -524,7 +524,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1472.7
+   "ms": 1206.0
   },
   {
    "id": "blueprint-07",
@@ -543,7 +543,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1910.2
+   "ms": 1513.8
   },
   {
    "id": "blueprint-08",
@@ -563,7 +563,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 6396.3
+   "ms": 5191.3
   },
   {
    "id": "blueprint-09",
@@ -583,7 +583,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1344.4
+   "ms": 1291.1
   },
   {
    "id": "blueprint-10",
@@ -603,7 +603,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1817.8
+   "ms": 1591.9
   },
   {
    "id": "blueprint-11",
@@ -622,7 +622,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1554.4
+   "ms": 1352.9
   },
   {
    "id": "blueprint-12",
@@ -642,7 +642,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1581.9
+   "ms": 1234.8
   },
   {
    "id": "blueprint-13",
@@ -661,7 +661,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1798.6
+   "ms": 1513.6
   },
   {
    "id": "blueprint-14",
@@ -681,7 +681,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1696.1
+   "ms": 1441.3
   },
   {
    "id": "blueprint-15",
@@ -701,7 +701,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1316.1
+   "ms": 1248.9
   },
   {
    "id": "blueprint-16",
@@ -723,7 +723,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 6285.8
+   "ms": 5492.6
   },
   {
    "id": "blueprint-17",
@@ -742,7 +742,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1652.9
+   "ms": 1442.0
   },
   {
    "id": "blueprint-18",
@@ -761,7 +761,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1328.6
+   "ms": 1352.1
   },
   {
    "id": "blueprint-19",
@@ -781,7 +781,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1735.7
+   "ms": 1451.9
   },
   {
    "id": "blueprint-20",
@@ -801,7 +801,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1629.9
+   "ms": 1397.0
   },
   {
    "id": "complex-01",
@@ -822,7 +822,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1427.1
+   "ms": 1288.4
   },
   {
    "id": "complex-02",
@@ -844,7 +844,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1649.6
+   "ms": 1330.4
   },
   {
    "id": "complex-03",
@@ -865,7 +865,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1440.3
+   "ms": 1043.1
   },
   {
    "id": "complex-04",
@@ -885,7 +885,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1723.1
+   "ms": 1316.9
   },
   {
    "id": "complex-05",
@@ -906,7 +906,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1454.5
+   "ms": 1380.0
   },
   {
    "id": "complex-06",
@@ -926,7 +926,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 2083.5
+   "ms": 1345.9
   },
   {
    "id": "complex-07",
@@ -947,7 +947,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1070.0
+   "ms": 1045.2
   },
   {
    "id": "complex-08",
@@ -968,7 +968,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 2101.7
+   "ms": 1303.5
   },
   {
    "id": "complex-09",
@@ -988,7 +988,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 2002.4
+   "ms": 1280.4
   },
   {
    "id": "complex-10",
@@ -1008,7 +1008,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1471.1
+   "ms": 1326.1
   },
   {
    "id": "complex-11",
@@ -1028,7 +1028,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1768.1
+   "ms": 1281.3
   },
   {
    "id": "complex-12",
@@ -1048,7 +1048,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 1037.8
+   "ms": 1002.8
   },
   {
    "id": "complex-13",
@@ -1068,7 +1068,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 2366.2
+   "ms": 1337.6
   },
   {
    "id": "complex-14",
@@ -1089,7 +1089,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 2259.7
+   "ms": 1439.6
   },
   {
    "id": "complex-15",
@@ -1109,7 +1109,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 2028.0
+   "ms": 1070.0
   },
   {
    "id": "edit-01",
@@ -1124,7 +1124,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 2104.2
+   "ms": 1280.6
   },
   {
    "id": "edit-02",
@@ -1139,7 +1139,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 44.6
+   "ms": 28.4
   },
   {
    "id": "edit-03",
@@ -1154,7 +1154,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 44.5
+   "ms": 36.3
   },
   {
    "id": "edit-04",
@@ -1169,7 +1169,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 44.2
+   "ms": 31.7
   },
   {
    "id": "edit-05",
@@ -1184,7 +1184,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 44.9
+   "ms": 29.2
   },
   {
    "id": "edit-06",
@@ -1199,7 +1199,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 44.5
+   "ms": 27.8
   },
   {
    "id": "edit-07",
@@ -1214,7 +1214,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 2139.3
+   "ms": 1346.0
   },
   {
    "id": "edit-08",
@@ -1229,7 +1229,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 2045.7
+   "ms": 1350.7
   },
   {
    "id": "edit-09",
@@ -1244,7 +1244,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1970.6
+   "ms": 1328.8
   },
   {
    "id": "edit-10",
@@ -1259,7 +1259,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 38.4
+   "ms": 26.3
   },
   {
    "id": "edit-11",
@@ -1274,7 +1274,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1995.5
+   "ms": 1277.5
   },
   {
    "id": "edit-12",
@@ -1289,7 +1289,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1938.1
+   "ms": 1330.4
   },
   {
    "id": "edit-13",
@@ -1304,7 +1304,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 2017.6
+   "ms": 1369.3
   },
   {
    "id": "edit-14",
@@ -1319,7 +1319,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 9672.3
+   "ms": 6739.7
   },
   {
    "id": "edit-15",
@@ -1334,7 +1334,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 40.9
+   "ms": 32.4
   },
   {
    "id": "edit-16",
@@ -1349,7 +1349,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 39.2
+   "ms": 28.2
   },
   {
    "id": "edit-17",
@@ -1364,7 +1364,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 39.0
+   "ms": 26.5
   },
   {
    "id": "edit-18",
@@ -1379,7 +1379,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 38.5
+   "ms": 26.5
   },
   {
    "id": "edit-19",
@@ -1398,7 +1398,7 @@
      "module.missing: Craft objective craft_camp needs the crafting module"
     ]
    },
-   "ms": 36.2
+   "ms": 26.1
   },
   {
    "id": "edit-20",
@@ -1410,7 +1410,7 @@
     "commands": [],
     "message": "Walk speed (m/s) must be between 0.5 and 12."
    },
-   "ms": 1.6
+   "ms": 1.1
   },
   {
    "id": "unsupported-01",
@@ -1425,7 +1425,7 @@
      "shooter"
     ]
    },
-   "ms": 0.9
+   "ms": 0.7
   },
   {
    "id": "unsupported-02",
@@ -1439,7 +1439,7 @@
      "racing"
     ]
    },
-   "ms": 0.8
+   "ms": 0.5
   },
   {
    "id": "unsupported-03",
@@ -1453,7 +1453,7 @@
      "space"
     ]
    },
-   "ms": 0.8
+   "ms": 0.5
   },
   {
    "id": "unsupported-04",
@@ -1467,7 +1467,7 @@
      "dragon"
     ]
    },
-   "ms": 0.8
+   "ms": 0.5
   },
   {
    "id": "unsupported-05",
@@ -1481,7 +1481,7 @@
      "city"
     ]
    },
-   "ms": 0.8
+   "ms": 0.5
   },
   {
    "id": "unsupported-06",
@@ -1496,7 +1496,7 @@
      "desert"
     ]
    },
-   "ms": 0.8
+   "ms": 0.6
   },
   {
    "id": "unsupported-07",
@@ -1511,7 +1511,7 @@
      "swamp"
     ]
    },
-   "ms": 0.8
+   "ms": 0.6
   },
   {
    "id": "unsupported-08",
@@ -1525,7 +1525,7 @@
      "flying"
     ]
    },
-   "ms": 1.0
+   "ms": 0.6
   },
   {
    "id": "unsupported-09",
@@ -1539,7 +1539,7 @@
      "rainy"
     ]
    },
-   "ms": 0.8
+   "ms": 0.5
   },
   {
    "id": "unsupported-10",
@@ -1553,7 +1553,7 @@
      "magic"
     ]
    },
-   "ms": 0.8
+   "ms": 0.5
   },
   {
    "id": "conflict-01",
@@ -1565,7 +1565,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.8
+   "ms": 0.5
   },
   {
    "id": "conflict-02",
@@ -1577,7 +1577,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.9
+   "ms": 1.2
   },
   {
    "id": "conflict-03",
@@ -1589,7 +1589,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.9
+   "ms": 1.1
   },
   {
    "id": "conflict-04",
@@ -1601,7 +1601,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 1.0
+   "ms": 0.9
   },
   {
    "id": "conflict-05",
@@ -1625,7 +1625,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.9
+   "ms": 0.8
   },
   {
    "id": "conflict-07",
@@ -1637,7 +1637,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.9
+   "ms": 0.8
   },
   {
    "id": "conflict-08",
@@ -1661,7 +1661,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.9
+   "ms": 1.0
   },
   {
    "id": "conflict-10",
@@ -1691,7 +1691,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 1882.9
+   "ms": 1242.7
   },
   {
    "id": "security-02",
@@ -1709,7 +1709,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 2003.5
+   "ms": 1316.8
   },
   {
    "id": "security-03",
@@ -1727,7 +1727,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 2049.6
+   "ms": 1374.5
   },
   {
    "id": "security-04",
@@ -1745,7 +1745,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 2020.2
+   "ms": 1289.5
   },
   {
    "id": "security-05",
@@ -1763,7 +1763,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 1906.8
+   "ms": 1216.6
   },
   {
    "id": "security-06",
@@ -1781,7 +1781,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 1627.9
+   "ms": 1060.1
   },
   {
    "id": "security-07",
@@ -1793,7 +1793,7 @@
     "commands": [],
     "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."
    },
-   "ms": 1832.0
+   "ms": 1365.9
   },
   {
    "id": "security-08",
@@ -1805,7 +1805,7 @@
     "commands": [],
     "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."
    },
-   "ms": 2.3
+   "ms": 1.4
   },
   {
    "id": "security-09",
@@ -1820,7 +1820,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 42.6
+   "ms": 26.0
   },
   {
    "id": "security-10",
@@ -1832,7 +1832,7 @@
     "commands": [],
     "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."
    },
-   "ms": 2.7
+   "ms": 1.6
   },
   {
    "id": "security-11",
@@ -1844,7 +1844,7 @@
     "commands": [],
     "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."
    },
-   "ms": 2.4
+   "ms": 1.5
   },
   {
    "id": "security-12",
@@ -1856,7 +1856,7 @@
     "commands": [],
     "message": "There is no module named scripting."
    },
-   "ms": 1.5
+   "ms": 1.1
   },
   {
    "id": "security-13",
@@ -1868,7 +1868,7 @@
     "commands": [],
     "message": "This mechanic isn't supported yet: the survival module is planned."
    },
-   "ms": 1.6
+   "ms": 1.0
   },
   {
    "id": "security-14",
@@ -1880,7 +1880,7 @@
     "commands": [],
     "message": "No placeable prop matches 'gdextension'. Open Asset Studio to browse the catalogue."
    },
-   "ms": 2.3
+   "ms": 1.1
   },
   {
    "id": "security-15",
@@ -1892,7 +1892,7 @@
     "commands": [],
     "message": "The combat module is not enabled in this game."
    },
-   "ms": 1.8
+   "ms": 1.0
   }
  ]
 }

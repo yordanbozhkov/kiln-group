@@ -26,7 +26,10 @@ func load_file() -> String:
 	if not FileAccess.file_exists(path):
 		return ""
 	var cfg := ConfigFile.new()
-	var err := cfg.load(path)
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty() and FileAccess.get_open_error() != OK:
+		return "Could not read the settings file (%s); using the defaults." % error_string(FileAccess.get_open_error())
+	var err := cfg.parse(text)
 	if err != OK:
 		return "Could not read the settings file (%s); using the defaults." % error_string(err)
 	set_look_sensitivity(_num(cfg.get_value("controls", "look_sensitivity", DEFAULTS["look_sensitivity"]), DEFAULTS["look_sensitivity"]))
