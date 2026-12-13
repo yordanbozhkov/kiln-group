@@ -49,6 +49,19 @@ move down 2px; nothing moves under reduced motion. Icons use a 2px stroke.
 Native equivalents: `ui/quanta_theme.gd` (`pressable`, `keycap`, `key_hint`, `heading`, `make_primary`,
 `make_danger`) and `ui/firing.gd`. Kiln Studio's move handles use fire for X and sea for Z.
 
+## Platform art
+
+Covers, option illustrations, scenes, firing frames, badges and the Director avatar live in `assets/art/` and are listed
+in `assets/art/manifest.json`. Code names a picture by its id and never by a file path:
+
+- Web: `art("cover.forest-camp-survival")` from `lib/art.ts`, or `<Art id="scene.empty-projects" />`.
+- Kiln Studio: `Art.view("cover.forest-camp-survival", Vector2(320, 180))` from `ui/art.gd`.
+
+Every item is a placeholder today, so every picture carries a "Concept art" tag. To replace one, put the final file under
+`assets/art/final/`, change the item's `file`, set `status` to `final`, fill in `source`, and run
+`python scripts/sync_assets.py`. `tests/test_assets.py` refuses a final item without a complete source, a file whose size
+does not match, and any art file the manifest does not list.
+
 ## Accessibility and states
 
 WCAG 2.2 AA: text contrast checked by `tests/test_brand.py`, axe scans in the browser tests, keyboard-only flows,

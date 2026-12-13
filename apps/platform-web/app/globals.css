@@ -319,6 +319,13 @@ input[type="range"] { flex: 1 1 120px; accent-color: var(--fire); height: 24px; 
 @keyframes ember { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 
+/* ---- platform art by id (components/Art.tsx) ------------------------------------------------------------------------ */
+.art { position: relative; display: block; overflow: hidden; }
+.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.art-contain img { object-fit: contain; }
+.art-tag { position: absolute; top: 8px; right: 8px; z-index: 1; font: 500 12px/1.3 var(--font-ui); color: var(--snow); background: var(--night-sky); padding: 3px 8px; border-radius: var(--radius-key); pointer-events: none; white-space: nowrap; }
+.art-tag-inline { position: static; display: inline-block; border: var(--bw) solid var(--line); }
+
 /* ---- cards and grids ----------------------------------------------------------------------------------------------- */
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .grid-wide { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }

@@ -555,3 +555,29 @@ func test_player_settings_ignore_damaged_values() -> void:
 	check(not reason.is_empty(), "an unreadable file reports why (got \"%s\", file: %s)" % [reason, FileAccess.get_file_as_string(path).c_escape()])
 	eq(t.fov, 75.0, "an unreadable file leaves the defaults")
 
+
+
+func test_platform_art_is_named_by_id_and_tagged_while_a_placeholder() -> void:
+	var Art: GDScript = load("res://ui/art.gd")
+	var ArtIndex: GDScript = load("res://ui/art_index.gd")
+	check(ArtIndex.ITEMS.size() > 0, "the art index lists items")
+	for id: String in ArtIndex.ITEMS.keys():
+		var tex: Texture2D = ArtIndex.texture(id)
+		check(tex != null, "art %s loads" % id)
+		if tex != null:
+			check(tex.get_width() > 0 and tex.get_height() > 0, "art %s has a size" % id)
+	var unknown := "cover." + "no-such-art"
+	eq(ArtIndex.texture(unknown), null, "an unknown id gives no texture")
+	eq(Art.alt(unknown), "", "an unknown id has no alt text")
+	var id := "cover.forest-camp-survival"
+	check(Art.is_placeholder(id), "the starter covers are placeholders")
+	var tagged: Control = Art.view(id, Vector2(320, 180))
+	var tag_text := ""
+	for child: Node in tagged.get_children():
+		if child is PanelContainer:
+			tag_text = (child.get_child(0) as Label).text
+	eq(tag_text, "Concept art", "a placeholder picture carries the Concept art tag")
+	tagged.free()
+	var bare: Control = Art.view(id, Vector2(20, 20), false)
+	eq(bare.get_child_count(), 1, "the tag can be left to the caller for very small pictures")
+	bare.free()

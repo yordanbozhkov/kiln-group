@@ -102,6 +102,11 @@
     },
     {
       "failures": [],
+      "name": "test_platform_art_is_named_by_id_and_tagged_while_a_placeholder",
+      "ok": true
+    },
+    {
+      "failures": [],
       "name": "test_player_settings_ignore_damaged_values",
       "ok": true
     },
@@ -163,5 +168,5 @@
   ],
   "failed": 0,
   "ok": true,
-  "passed": 32
+  "passed": 33
 }
