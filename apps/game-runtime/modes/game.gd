@@ -171,12 +171,12 @@ func _prompt_for(id: String) -> String:
 	var ent: Dictionary = session.entities[id]
 	match ent["def"]["kind"]:
 		"resource":
-			return "E   Gather %s  (%d left)" % [session.items[ent["def"]["item_id"]]["name"], int(ent["remaining"])]
+			return "E|Gather %s  (%d left)" % [session.items[ent["def"]["item_id"]]["name"], int(ent["remaining"])]
 		"loot":
-			return "E   Take %d %s" % [int(ent["remaining"]), session.items[ent["def"]["item_id"]]["name"]]
+			return "E|Take %d %s" % [int(ent["remaining"]), session.items[ent["def"]["item_id"]]["name"]]
 		"npc":
 			if session.combat != null:
-				return "Left click   Attack  (%d health)" % int(session.attributes.health(id))
+				return "Left click|Attack  (%d health)" % int(session.attributes.health(id))
 	return ""
 
 

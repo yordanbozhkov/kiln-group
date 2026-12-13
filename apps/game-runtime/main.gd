@@ -65,7 +65,7 @@ func _finish(code: int, data: Dictionary = {}) -> void:
 func _ready() -> void:
 	_parse_args()
 	var mode: String = args.get("mode", "play")
-	get_window().title = "Quanta"
+	get_window().title = "Kiln"
 	if mode == "unit":
 		var tests: RefCounted = load("res://tests/unit_tests.gd").new()
 		tests.tmp_dir = String(args.get("tmp-dir", "")).replace("\\", "/")
@@ -86,7 +86,7 @@ func _ready() -> void:
 	add_child(hud)
 	var package_dir: String = args.get("package", "")
 	if package_dir.is_empty():
-		hud.show_fatal("No game package was provided", "Launch games from Quanta (Discover, Library or a project page).")
+		hud.show_fatal("No game package was provided", "Launch games from Kiln: Discover, Play or a project page.")
 		_emit_status({"state": "error", "code": "args.package_missing"})
 		if mode != "play":
 			_finish(EXIT_BAD_ARGS, {"ok": false, "error_code": "args.package_missing"})
@@ -105,11 +105,17 @@ func _ready() -> void:
 		_finish(EXIT_OK, {"ok": true, "release_id": pkg.manifest["release_id"], "verify_ms": verify_ms,
 			"files": pkg.manifest["files"].size()})
 		return
-	get_window().title = "Quanta - %s" % pkg.game["title"]
+	get_window().title = "%s · Kiln" % pkg.game["title"]
 	if args.get("window", "windowed") == "fullscreen" and (mode == "play" or mode == "playtest"):
 		get_window().mode = Window.MODE_FULLSCREEN
-	hud.set_loading("Building world")
+	hud.set_loading("Shaping the world", "firing", String(pkg.game["title"]))
 	await get_tree().process_frame
+	var shots := String(args.get("shots-dir", "")).replace("\\", "/")
+	if mode == "inputtest" and not shots.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var loading_img := get_viewport().get_texture().get_image()
+		if loading_img != null:
+			loading_img.save_png(shots.path_join("01_loading.png"))
 	var err := _start_game(mode)
 	if not err.is_empty():
 		_emit_status({"state": "rejected", "code": "runtime.assembly", "message": err})
@@ -137,6 +143,7 @@ func _ready() -> void:
 	elif mode == "inputtest":
 		var probe: Node = InputProbe.new()
 		probe.game = game
+		probe.shots_dir = String(args.get("shots-dir", "")).replace("\\", "/")
 		probe.finished.connect(func(result: Dictionary) -> void:
 			result["release_id"] = pkg.manifest["release_id"]
 			result["game_id"] = pkg.game["id"]

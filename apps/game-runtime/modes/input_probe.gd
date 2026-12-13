@@ -1,7 +1,7 @@
 extends Node
 ## Input probe (--mode=inputtest): drives an interactive session with real input events.
 ##
-## The scripted player used by Game Check sets movement intents directly, so it does not prove that the keyboard
+## The scripted player used by Kiln Check sets movement intents directly, so it does not prove that the keyboard
 ## and mouse handling a person uses works. This probe sends key and mouse events through Godot's input system
 ## (Input.parse_input_event), exactly where OS events arrive, and checks what the player sees happen.
 
@@ -9,6 +9,16 @@ signal finished(result: Dictionary)
 
 var game: Node3D
 var result: Dictionary = {"ok": true, "checks": []}
+var shots_dir := ""                                     # optional: real screenshots of the HUD and menus
+
+
+func _shot(label: String) -> void:
+	if shots_dir.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if img != null:
+		img.save_png(shots_dir.path_join(label + ".png"))
 
 
 func _ready() -> void:
@@ -57,6 +67,7 @@ func _run() -> void:
 	var session: RefCounted = game.session
 	await _frames(45)                                   # land and settle
 	result["mouse_captured_at_start"] = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	await _shot("02_hud")
 	_check("session starts with the mouse captured and input enabled", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and p.input_enabled)
 
 	# W walks forward
@@ -134,6 +145,7 @@ func _run() -> void:
 		await _tap(KEY_TAB)
 		var opened: bool = game.hud.inventory_panel != null and game.hud.inventory_panel.visible and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 		var frozen: bool = not p.input_enabled
+		await _shot("03_inventory")
 		await _tap(KEY_TAB)
 		_check("Tab opens the inventory, frees the mouse and pauses movement input; Tab closes it",
 			opened and frozen and not game.hud.inventory_panel.visible and p.input_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
@@ -141,6 +153,7 @@ func _run() -> void:
 	# Esc pauses and resumes
 	await _tap(KEY_ESCAPE)
 	var paused: bool = game._paused and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+	await _shot("04_pause")
 	var held := p.global_position
 	_key(KEY_W, true)
 	await _frames(20)
@@ -174,8 +187,10 @@ func _run() -> void:
 		var item: String = session.entities[target]["def"]["item_id"]
 		var before: int = session.inventory.count(item)
 		var aimed: bool = game.target_id == target
+		await _shot("05_interaction_prompt")
 		await _tap(KEY_E)
 		await _frames(10)
+		await _shot("06_after_gather")
 		var after: int = session.inventory.count(item)
 		_check("E gathers from the object in front of the player", aimed and after > before, "%s: %d -> %d" % [item, before, after])
 	else:

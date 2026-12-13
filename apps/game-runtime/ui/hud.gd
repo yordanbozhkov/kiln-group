@@ -9,12 +9,14 @@ signal retry_requested
 signal craft_requested(recipe_id: String)
 
 const T = preload("res://ui/quanta_theme.gd")
+const Firing = preload("res://ui/firing.gd")
 
 var session: RefCounted
 var root: Control
 var objective_box: VBoxContainer
 var prompt_panel: PanelContainer
 var prompt_label: Label
+var prompt_key: PanelContainer
 var health_bar: ProgressBar
 var health_label: Label
 var toast_box: VBoxContainer
@@ -23,6 +25,7 @@ var inventory_list: VBoxContainer
 var craft_list: VBoxContainer
 var weight_label: Label
 var pause_panel: PanelContainer
+var dim: ColorRect
 var end_panel: PanelContainer
 var end_title: Label
 var end_body: Label
@@ -32,7 +35,10 @@ var end_quit: Button
 var pause_resume: Button
 var loading_panel: PanelContainer
 var loading_label: Label
+var loading_title: Label
+var loading_firing: Control
 var status_label: Label
+var status_chip: PanelContainer
 var _dirty := true
 
 
@@ -59,28 +65,44 @@ func _panel(anchor: int, min_size: Vector2, offset: Vector2) -> PanelContainer:
 func _build_loading() -> void:
 	loading_panel = PanelContainer.new()
 	loading_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	loading_panel.add_theme_stylebox_override("panel", T.box(T.BACKGROUND, T.BACKGROUND, 0, 0, 48))
+	loading_panel.add_theme_stylebox_override("panel", T.box(T.NIGHT_SKY, T.NIGHT_SKY, 0, 0, 48))
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 12)
-	var title := T.label("Quanta", 40)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	loading_label = T.label("Verifying package", 16, T.TEXT_SECONDARY)
+	box.add_theme_constant_override("separation", 16)
+	loading_firing = Firing.new()
+	loading_firing.ground = T.NIGHT_SKY
+	loading_firing.custom_minimum_size = Vector2(120, 120)
+	loading_firing.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	loading_firing.stage = "describe"
+	loading_title = T.heading("Fire up a world.", 40, T.SNOW, 800)
+	loading_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_label = T.label("Verifying the package", 17, T.MIST)
 	loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
+	loading_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	loading_label.custom_minimum_size = Vector2(560, 0)
+	loading_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(loading_firing)
+	box.add_child(loading_title)
 	box.add_child(loading_label)
 	loading_panel.add_child(box)
 	root.add_child(loading_panel)
 
 
-func set_loading(text: String) -> void:
+## Loading text and firing stage come from the real start-up steps in main.gd.
+func set_loading(text: String, stage: String = "firing", title: String = "") -> void:
 	loading_label.text = text
+	loading_firing.stage = stage
+	if not title.is_empty():
+		loading_title.text = title
 
 
 func show_fatal(title: String, detail: String) -> void:
 	loading_panel.visible = true
-	loading_label.text = title + "\n\n" + detail + "\n\nClose this window and return to Quanta."
-	loading_label.add_theme_color_override("font_color", T.ERROR)
+	loading_firing.stage = "failed"
+	loading_title.text = title
+	loading_title.add_theme_color_override("font_color", T.ROSE)
+	loading_title.add_theme_font_size_override("font_size", 28)
+	loading_label.text = detail + "\n\nClose this window and return to Kiln."
 
 
 func bind(p_session: RefCounted) -> void:
@@ -93,11 +115,12 @@ func bind(p_session: RefCounted) -> void:
 
 func _build_game_ui() -> void:
 	# Objectives (top-left)
-	var obj_panel := _panel(Control.PRESET_TOP_LEFT, Vector2(300, 0), Vector2.ZERO)
+	var obj_panel := _panel(Control.PRESET_TOP_LEFT, Vector2(320, 0), Vector2.ZERO)
+	obj_panel.add_theme_stylebox_override("panel", T.box(Color(T.PANEL, 0.94), T.LINE, 16, 2, 16))
 	var obj_v := VBoxContainer.new()
-	obj_v.add_theme_constant_override("separation", 6)
-	obj_v.add_child(T.label(String(session.spec["title"]), 18))
-	obj_v.add_child(T.label("OBJECTIVES", 11, T.TEXT_MUTED))
+	obj_v.add_theme_constant_override("separation", 8)
+	obj_v.add_child(T.heading(String(session.spec["title"]), 16))
+	obj_v.add_child(T.label("Quest", 12, T.HAZE, 600))
 	objective_box = VBoxContainer.new()
 	objective_box.add_theme_constant_override("separation", 4)
 	obj_v.add_child(objective_box)
@@ -111,18 +134,27 @@ func _build_game_ui() -> void:
 	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(cross)
 
-	# Interaction prompt (bottom centre)
-	prompt_panel = _panel(Control.PRESET_CENTER_BOTTOM, Vector2(0, 0), Vector2(0, -90))
-	prompt_label = T.label("", 16)
-	prompt_panel.add_child(prompt_label)
+	# Interaction prompt (bottom centre): keycap + action, e.g. [E] Gather wood
+	prompt_panel = _panel(Control.PRESET_CENTER_BOTTOM, Vector2(0, 0), Vector2(0, -96))
+	prompt_panel.add_theme_stylebox_override("panel", T.box(Color(T.NIGHT_WELL, 0.94), T.LINE_CONTROL, 12, 2, 10))
+	var prompt_row := HBoxContainer.new()
+	prompt_row.add_theme_constant_override("separation", 10)
+	prompt_key = T.keycap("E", 14)
+	prompt_row.add_child(prompt_key)
+	prompt_label = T.label("", 16, T.SNOW, 500)
+	prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt_row.add_child(prompt_label)
+	prompt_panel.add_child(prompt_row)
 	prompt_panel.visible = false
 	prompt_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	prompt_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 	# Health (bottom-left) only when the attributes module is enabled
 	if session.attributes != null:
 		var hp := _panel(Control.PRESET_BOTTOM_LEFT, Vector2(240, 0), Vector2.ZERO)
+		hp.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		var hv := VBoxContainer.new()
-		health_label = T.label("Health", 12, T.TEXT_SECONDARY)
+		health_label = T.label("Health", 13, T.MIST, 600)
 		health_bar = ProgressBar.new()
 		health_bar.show_percentage = false
 		health_bar.custom_minimum_size = Vector2(0, 10)
@@ -130,17 +162,32 @@ func _build_game_ui() -> void:
 		hv.add_child(health_bar)
 		hp.add_child(hv)
 
-	# Controls hint (bottom-right)
-	var hints := "WASD move   Shift sprint   Space jump   Ctrl crouch\nE interact"
-	if session.inventory != null:
-		hints += "   Tab inventory" + (" and crafting" if session.crafting != null else "")
-	if session.combat != null:
-		hints += "   Left click attack"
-	hints += "   Esc pause"
+	# Controls hint (bottom-right): keycaps for the controls this game really has
 	var hint_panel := _panel(Control.PRESET_BOTTOM_RIGHT, Vector2.ZERO, Vector2.ZERO)
-	var hint_label := T.label(hints, 12, T.TEXT_SECONDARY)
-	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hint_panel.add_child(hint_label)
+	hint_panel.add_theme_stylebox_override("panel", T.box(Color(T.NIGHT_WELL, 0.86), T.LINE, 12, 2, 10))
+	var hint_v := VBoxContainer.new()
+	hint_v.add_theme_constant_override("separation", 6)
+	hint_v.add_child(T.key_hint(["W", "A", "S", "D"], "Move"))
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 14)
+	row2.add_child(T.key_hint(["Shift"], "Sprint"))
+	row2.add_child(T.key_hint(["Space"], "Jump"))
+	row2.add_child(T.key_hint(["Ctrl"], "Crouch"))
+	hint_v.add_child(row2)
+	var row3 := HBoxContainer.new()
+	row3.add_theme_constant_override("separation", 14)
+	row3.add_child(T.key_hint(["E"], "Interact"))
+	if session.inventory != null:
+		row3.add_child(T.key_hint(["Tab"], "Inventory" + (" and crafting" if session.crafting != null else "")))
+	hint_v.add_child(row3)
+	var row4 := HBoxContainer.new()
+	row4.add_theme_constant_override("separation", 14)
+	if session.combat != null:
+		row4.add_child(T.key_hint(["Left click"], "Attack"))
+	row4.add_child(T.key_hint(["F5"], "Save"))
+	row4.add_child(T.key_hint(["Esc"], "Pause"))
+	hint_v.add_child(row4)
+	hint_panel.add_child(hint_v)
 	hint_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
@@ -151,11 +198,22 @@ func _build_game_ui() -> void:
 	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(toast_box)
 
-	status_label = T.label("", 11, T.TEXT_MUTED)
-	status_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
-	status_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	root.add_child(status_label)
+	status_chip = PanelContainer.new()
+	status_chip.add_theme_stylebox_override("panel", T.box(Color(T.NIGHT_WELL, 0.94), T.LINE_CONTROL, 6, 2, 6))
+	status_chip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	status_chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	status_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_label = T.label("", 13, T.SNOW, 500)
+	status_chip.add_child(status_label)
+	status_chip.visible = false
+	root.add_child(status_chip)
 
+	dim = ColorRect.new()
+	dim.color = Color(T.NIGHT_WELL, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.visible = false
+	root.add_child(dim)
 	if session.inventory != null:
 		_build_inventory()
 	_build_pause()
@@ -164,25 +222,30 @@ func _build_game_ui() -> void:
 
 func _build_inventory() -> void:
 	inventory_panel = PanelContainer.new()
-	inventory_panel.custom_minimum_size = Vector2(420, 360)
+	inventory_panel.custom_minimum_size = Vector2(440, 360)
+	inventory_panel.add_theme_stylebox_override("panel", T.box(T.PANEL, T.LINE_CONTROL, 16, 2, 20))
 	inventory_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	inventory_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	inventory_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	inventory_panel.visible = false
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
-	v.add_child(T.label("Inventory", 18))
-	weight_label = T.label("", 12, T.TEXT_SECONDARY)
+	v.add_child(T.heading("Inventory", 19))
+	weight_label = T.label("", 13, T.MIST)
 	v.add_child(weight_label)
 	inventory_list = VBoxContainer.new()
 	v.add_child(inventory_list)
 	if session.crafting != null:
 		v.add_child(HSeparator.new())
-		v.add_child(T.label("Crafting", 18))
+		v.add_child(T.heading("Crafting", 16))
 		craft_list = VBoxContainer.new()
 		craft_list.add_theme_constant_override("separation", 6)
 		v.add_child(craft_list)
-	v.add_child(T.label("Tab or Esc to close", 11, T.TEXT_MUTED))
+	var close_row := HBoxContainer.new()
+	close_row.add_theme_constant_override("separation", 14)
+	close_row.add_child(T.key_hint(["Tab"], "Close"))
+	close_row.add_child(T.key_hint(["Esc"], "Close"))
+	v.add_child(close_row)
 	inventory_panel.add_child(v)
 	root.add_child(inventory_panel)
 
@@ -190,7 +253,7 @@ func _build_inventory() -> void:
 func _menu_button(text: String, primary: bool, handler: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(260, 44 if primary else 36)
+	b.custom_minimum_size = Vector2(280, 48 if primary else 42)
 	if primary:
 		T.make_primary(b)
 	b.pressed.connect(handler)
@@ -203,16 +266,17 @@ func _build_pause() -> void:
 	pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	pause_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pause_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	pause_panel.add_theme_stylebox_override("panel", T.box(T.SURFACE, T.BORDER, 16, 1, 24))
+	pause_panel.add_theme_stylebox_override("panel", T.box(T.PANEL, T.LINE_CONTROL, 16, 2, 24))
 	pause_panel.visible = false
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(T.label("Paused", 22))
-	v.add_child(T.label("%s  revision %d\nRelease %s  runtime 0.1.0" % [session.spec["title"], int(session.spec["revision"]), session.release_id], 12, T.TEXT_MUTED))
+	v.add_child(T.heading("Paused", 30, T.SNOW, 800))
+	v.add_child(T.label("%s · revision %d\nRelease %s · Kiln runtime 0.1.0" % [session.spec["title"], int(session.spec["revision"]), session.release_id], 13, T.HAZE))
 	pause_resume = _menu_button("Resume", true, func() -> void: resume_requested.emit())
 	v.add_child(pause_resume)
 	v.add_child(_menu_button("Save game", false, func() -> void: save_requested.emit()))
-	v.add_child(_menu_button("Save and quit to Quanta", false, func() -> void: quit_requested.emit()))
+	v.add_child(_menu_button("Save and quit to Kiln", false, func() -> void: quit_requested.emit()))
+	v.add_child(T.key_hint(["Esc"], "Resume", T.HAZE))
 	pause_panel.add_child(v)
 	root.add_child(pause_panel)
 
@@ -223,12 +287,12 @@ func _build_end() -> void:
 	end_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	end_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	end_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	end_panel.add_theme_stylebox_override("panel", T.box(T.SURFACE, T.BORDER, 16, 1, 24))
+	end_panel.add_theme_stylebox_override("panel", T.box(T.PANEL, T.LINE_CONTROL, 16, 2, 24))
 	end_panel.visible = false
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	end_title = T.label("", 22)
-	end_body = T.label("", 14, T.TEXT_SECONDARY)
+	end_title = T.heading("", 30, T.SNOW, 800)
+	end_body = T.label("", 15, T.MIST)
 	end_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(end_title)
 	v.add_child(end_body)
@@ -236,7 +300,7 @@ func _build_end() -> void:
 	end_retry = _menu_button("Retry from last save", true, func() -> void: retry_requested.emit())
 	v.add_child(end_retry)
 	v.add_child(end_continue)
-	end_quit = _menu_button("Quit to Quanta", false, func() -> void: quit_requested.emit())
+	end_quit = _menu_button("Quit to Kiln", false, func() -> void: quit_requested.emit())
 	v.add_child(end_quit)
 	end_panel.add_child(v)
 	root.add_child(end_panel)
@@ -244,6 +308,7 @@ func _build_end() -> void:
 
 func show_end(kind: String) -> void:
 	end_panel.visible = true
+	dim.visible = true
 	pause_panel.visible = false
 	if kind == "failed":
 		end_title.text = "You were defeated"
@@ -252,7 +317,7 @@ func show_end(kind: String) -> void:
 		end_continue.visible = false
 		end_retry.grab_focus()
 	else:
-		end_title.text = "Objectives complete"
+		end_title.text = "Quest complete"
 		end_body.text = "Every objective in %s is done. Your save has been updated." % session.spec["title"]
 		end_retry.visible = false
 		end_continue.visible = kind == "completed"
@@ -261,6 +326,7 @@ func show_end(kind: String) -> void:
 
 func hide_overlays() -> void:
 	pause_panel.visible = false
+	dim.visible = false
 	end_panel.visible = false
 	if inventory_panel != null:
 		inventory_panel.visible = false
@@ -268,6 +334,7 @@ func hide_overlays() -> void:
 
 func show_pause() -> void:
 	pause_panel.visible = true
+	dim.visible = true
 	pause_resume.grab_focus()
 
 
@@ -279,22 +346,36 @@ func toggle_inventory() -> bool:
 	return inventory_panel.visible
 
 
+## `text` is "KEY|action", e.g. "E|Gather Wood  (3 left)". The key is shown as a keycap.
 func set_prompt(text: String) -> void:
 	prompt_panel.visible = not text.is_empty()
-	prompt_label.text = text
+	if text.is_empty():
+		return
+	var parts := text.split("|", true, 1)
+	var key := parts[0] if parts.size() == 2 else "E"
+	var action := parts[1] if parts.size() == 2 else text
+	(prompt_key.get_child(0) as Label).text = key
+	prompt_label.text = action
 
 
 func set_status(text: String) -> void:
 	if status_label != null:
 		status_label.text = text
+		status_chip.visible = not text.is_empty()
 
 
+## Toasts: success (meadow) and danger (rose) are solid with night-sky text; everything else is a panel.
 func toast(message: String, color: Color = T.TEXT_PRIMARY) -> void:
 	if toast_box == null:
 		return
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", T.box(Color(T.SURFACE_ELEVATED, 0.96), T.BORDER, 10, 1, 10))
-	p.add_child(T.label(message, 14, color))
+	var solid := color == T.MEADOW or color == T.ROSE
+	if solid:
+		p.add_theme_stylebox_override("panel", T.box(color, color, 10, 2, 10))
+		p.add_child(T.label(message, 15, T.NIGHT_SKY, 600))
+	else:
+		p.add_theme_stylebox_override("panel", T.box(Color(T.PANEL_RAISED, 0.97), T.LINE_CONTROL, 10, 2, 10))
+		p.add_child(T.label(message, 15, color if color != T.TEXT_PRIMARY else T.SNOW, 600))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_box.add_child(p)
 	while toast_box.get_child_count() > 4:
@@ -335,16 +416,27 @@ func refresh() -> void:
 	var active_id: String = session.objectives.active().get("id", "") if session.objectives != null else ""
 	for o: Dictionary in session.spec["objectives"]:
 		var done: bool = session.objectives.completed.has(o["id"])
+		var active: bool = o["id"] == active_id
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var state := "Done" if done else ("Now" if o["id"] == active_id else "Next")
-		var tag := T.label(state, 11, T.SUCCESS if done else (T.ACCENT if o["id"] == active_id else T.TEXT_MUTED))
-		tag.custom_minimum_size = Vector2(34, 0)
-		row.add_child(tag)
+		row.add_theme_constant_override("separation", 10)
+		# Quest box: meadow and ticked when done, fire outline on the active step.
+		var tick := PanelContainer.new()
+		tick.custom_minimum_size = Vector2(18, 18)
+		tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tick.add_theme_stylebox_override("panel", T.box(T.MEADOW if done else Color(0, 0, 0, 0), T.MEADOW if done else (T.FIRE if active else T.HAZE), 4, 2, 0))
+		if done:
+			var mark := T.label("✓", 12, T.NIGHT_SKY, 700)
+			mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			tick.add_child(mark)
+		row.add_child(tick)
 		var text := String(o["label"])
 		if int(o["quantity"]) > 1:
 			text += "  %d/%d" % [session.objectives.progress(o), int(o["quantity"])]
-		row.add_child(T.label(text, 14, T.TEXT_MUTED if done else (T.TEXT_PRIMARY if o["id"] == active_id else T.TEXT_SECONDARY)))
+		var l := T.label(text, 14, T.HAZE if done else (T.SNOW if active else T.MIST), 600 if active else 400)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(260, 0)
+		row.add_child(l)
 		objective_box.add_child(row)
 	if health_bar != null:
 		health_bar.max_value = session.attributes.max_health("player")

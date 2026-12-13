@@ -1,5 +1,5 @@
 extends Node
-## Quanta native studio (--mode=edit).
+## Kiln Studio, the native editor (--mode=edit).
 ##
 ## Edits one project through the local platform API. The editor never writes project files itself: every
 ## committed change is a typed authoring command sent with the revision it was based on, validated by the
@@ -100,7 +100,7 @@ var selftest: Dictionary = {}
 
 # ---- lifecycle --------------------------------------------------------------------------------------
 func _ready() -> void:
-	get_window().title = "Quanta Studio"
+	get_window().title = "Kiln Studio"
 	_api = String(args.get("api", ""))
 	_project_id = String(args.get("project", ""))
 	_drafts = String(args.get("drafts", "")).replace("\\", "/")
@@ -125,7 +125,7 @@ func _ready() -> void:
 		return
 	var res := await _call(HTTPClient.METHOD_GET, "/projects/" + _project_id)
 	if not res["ok"]:
-		_fatal("Could not load the project from the local Quanta API: %s" % _message(res))
+		_fatal("Could not load the project from the local Kiln API: %s" % _message(res))
 		_status_line({"state": "error", "code": "api.unreachable"})
 		if args.has("selftest"):
 			_finish_selftest(false, _message(res))
@@ -147,9 +147,9 @@ func _ready() -> void:
 func _check_args() -> String:
 	# The editor only ever talks to the loopback API it was started by.
 	if not (_api.begins_with("http://127.0.0.1:") and _api.substr(17).is_valid_int()):
-		return "Open the editor from Quanta (project > Playtest > Open native editor)."
+		return "Open the editor from Kiln (project > Playtest > Open Kiln Studio)."
 	if _token.length() < 32 or _project_id.is_empty() or _drafts.is_empty():
-		return "Open the editor from Quanta (project > Playtest > Open native editor)."
+		return "Open the editor from Kiln (project > Playtest > Open Kiln Studio)."
 	return ""
 
 
@@ -195,7 +195,7 @@ func _call(method: int, path: String, body: Variant = null) -> Dictionary:
 		payload = JSON.stringify(_ints(body if body != null else {}))
 	if http.request(_api + path, headers, method, payload) != OK:
 		http.queue_free()
-		return {"ok": false, "status": 0, "data": {"code": "network.offline", "message": "The local Quanta API is not reachable"}}
+		return {"ok": false, "status": 0, "data": {"code": "network.offline", "message": "The local Kiln API is not reachable"}}
 	var res: Array = await http.request_completed
 	http.queue_free()
 	var parser := JSON.new()
@@ -203,7 +203,7 @@ func _call(method: int, path: String, body: Variant = null) -> Dictionary:
 	if parser.parse((res[3] as PackedByteArray).get_string_from_utf8()) == OK and typeof(parser.data) == TYPE_DICTIONARY:
 		data = parser.data
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
-		data = {"code": "network.offline", "message": "The local Quanta API is not reachable"}
+		data = {"code": "network.offline", "message": "The local Kiln API is not reachable"}
 	return {"ok": res[0] == HTTPRequest.RESULT_SUCCESS and int(res[1]) >= 200 and int(res[1]) < 300, "status": int(res[1]), "data": data}
 
 
@@ -766,7 +766,7 @@ func _stop_play() -> void:
 	_set_saved()
 
 
-# ---- Game Director ------------------------------------------------------------------------------------
+# ---- Kiln Director ------------------------------------------------------------------------------------
 func _director_ask() -> void:
 	var text := director_input.text.strip_edges()
 	if text.is_empty() or _busy:
@@ -811,7 +811,7 @@ func _director_apply() -> void:
 		director_body.add_child(_wrap(T.label("The project changed since this proposal. Ask again.", 13, T.WARNING)))
 		return
 	for c: Dictionary in proposal.get("commands", []):
-		if not await _command(String(c["command"]), c["parameters"], "Game Director: %s" % proposal.get("summary", c["command"])):
+		if not await _command(String(c["command"]), c["parameters"], "Kiln Director: %s" % proposal.get("summary", c["command"])):
 			director_body.add_child(_wrap(T.label("The change was not applied. See the output panel.", 13, T.ERROR)))
 			return
 	director_body.add_child(_wrap(T.label("Applied as revision %d. Ctrl+Z undoes it." % revision, 13, T.SUCCESS)))
@@ -872,7 +872,7 @@ func _build_ui() -> void:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8)
 	top.add_child(bar)
-	bar.add_child(T.label("Quanta Studio", 15, T.ACCENT))
+	bar.add_child(T.heading("Kiln Studio", 15, T.SNOW))
 	crumb_label = T.label("Projects  /  ...", 14, T.TEXT_SECONDARY)
 	bar.add_child(crumb_label)
 	status_label = T.label("", 13, T.TEXT_MUTED)
@@ -892,7 +892,7 @@ func _build_ui() -> void:
 	bar.add_child(undo_button)
 	bar.add_child(redo_button)
 	bar.add_child(_button("Validate", "Check the current revision for problems", func() -> void: _validate()))
-	bar.add_child(_button("Game Director", "Describe a change and review the proposal", func() -> void:
+	bar.add_child(_button("Kiln Director", "Describe a change and review the proposal", func() -> void:
 		director_panel.visible = not director_panel.visible
 		if director_panel.visible:
 			director_input.grab_focus()))
@@ -997,7 +997,7 @@ func _build_ui() -> void:
 	diag_list.add_theme_stylebox_override("panel", T.box(T.BACKGROUND_DEEP, T.BORDER, 6, 1, 4))
 	bottom_box.add_child(diag_list)
 
-	# Game Director drawer (over the right edge of the viewport)
+	# Kiln Director drawer (over the right edge of the viewport)
 	director_panel = PanelContainer.new()
 	director_panel.add_theme_stylebox_override("panel", T.box(T.SURFACE_ELEVATED, T.BORDER, 10, 1, 14))
 	director_panel.visible = false
@@ -1010,7 +1010,7 @@ func _build_ui() -> void:
 	var dbox := VBoxContainer.new()
 	dbox.add_theme_constant_override("separation", 8)
 	director_panel.add_child(dbox)
-	dbox.add_child(T.label("Game Director", 16))
+	dbox.add_child(T.heading("Kiln Director", 14))
 	dbox.add_child(_wrap(T.label("Deterministic development provider, not AI. It proposes typed changes; nothing is applied until you approve.", 12, T.TEXT_MUTED)))
 	director_input = LineEdit.new()
 	director_input.placeholder_text = "For example: make it dusk"
@@ -1311,11 +1311,11 @@ func _run_selftest() -> void:
 	_check("validation runs and the project is still valid", not report.is_empty() and bool(report.get("releasable", false)),
 		"%d errors, %d warnings" % [int(report.get("errors", -1)), int(report.get("warnings", -1))])
 
-	# Game Director proposal, approved
+	# Kiln Director proposal, approved
 	director_panel.visible = true
 	director_input.text = "set walk speed to 6"
 	await _director_ask()
-	_check("Game Director returns a proposal before anything changes", not _director_proposal.is_empty())
+	_check("Kiln Director returns a proposal before anything changes", not _director_proposal.is_empty())
 	await _shot("native-editor-04-director")
 	var before_director := revision
 	await _director_apply()

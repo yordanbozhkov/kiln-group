@@ -1,5 +1,5 @@
 extends RefCounted
-## Minimal JSON Schema (draft 2020-12 subset) interpreter for the Quanta contracts.
+## Minimal JSON Schema (draft 2020-12 subset) interpreter for the Kiln contracts.
 ## Supports exactly the keywords the contracts use: type, enum, const, properties, required,
 ## additionalProperties:false, items, minItems/maxItems, minLength/maxLength, pattern, minimum/maximum,
 ## exclusiveMinimum, oneOf and $ref to sibling schema files. Unknown keywords fail closed.
