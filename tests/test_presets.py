@@ -184,7 +184,9 @@ def test_first_description_adds_only_what_the_choices_leave_open():
     read = director.with_preset(text, compiled["params"], director.interpret(text, {"biome": "forest", "genre": "survival", "lighting": "dusk"}))
     assert read["params"] == {"vegetation_density": 0.85, "elevation_m": 22}
     assert {c["field"] for c in read["conflicts"]} == {"biome", "lighting", "size_m", "loops"}
-    assert all("your choices" in c["message"] for c in read["conflicts"])
+    # The notice never blames the builder for a choice the matcher may have made: it names "the choices on this page".
+    assert all("the choices on this page" in c["message"] and "your choices" not in c["message"] for c in read["conflicts"])
+    assert read["understanding"] == "partial" and {u["field"] for u in read["understood"]} == {"vegetation_density", "elevation_m"}
     assert any("Night" in u["message"] for u in read["unsupported"])
     quiet = "Gather wood and craft a camp"                                  # everyday verbs are not a genre conflict
     assert director.with_preset(quiet, dict(compiled["params"], genre="exploration"), director.interpret(quiet, {}))["conflicts"] == []

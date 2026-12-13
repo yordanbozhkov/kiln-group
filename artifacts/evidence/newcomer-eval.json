@@ -1,0 +1,1228 @@
+{
+  "provider": {
+    "id": "local-deterministic",
+    "label": "Deterministic development provider",
+    "ai": false,
+    "cost_per_job": 0,
+    "note": "Keyword and template matching only. No model is called."
+  },
+  "cases": 57,
+  "sets": {
+    "development": {
+      "cases": 17,
+      "strict": 17,
+      "met": 47,
+      "expectations": 47,
+      "strict_rate": 1.0,
+      "expectation_rate": 1.0
+    },
+    "fresh": {
+      "cases": 40,
+      "strict": 38,
+      "met": 104,
+      "expectations": 106,
+      "strict_rate": 0.95,
+      "expectation_rate": 0.981
+    }
+  },
+  "results": [
+    {
+      "id": "dev-01",
+      "set": "development",
+      "prompt": "a peaceful island walk with no enemies",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day",
+        "peaceful": true
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "dev-02",
+      "set": "development",
+      "prompt": "somthing fun",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [],
+      "unrecognised": [
+        "somthing"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "dev-03",
+      "set": "development",
+      "prompt": "Un juego de supervivencia en un bosque donde recoges madera",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": [
+        "language"
+      ]
+    },
+    {
+      "id": "dev-04",
+      "set": "development",
+      "prompt": "a forrest survivel game with crafing",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "forest",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "dev-05",
+      "set": "development",
+      "prompt": "survival, not a forest, set among old factories",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "industrial",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "dev-06",
+      "set": "development",
+      "prompt": "huge 2 km map, 50 enemies, 10 recipes",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "partial",
+      "params": {
+        "size_m": 512,
+        "hostile": true
+      },
+      "unsupported": [
+        "2 km",
+        "50 enemies",
+        "10 recipes"
+      ],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "dev-07",
+      "set": "development",
+      "prompt": "chop trees in the woods, make tools",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "forest",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "dev-08",
+      "set": "development",
+      "prompt": "Get off a deserted isle by fixing a radio",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "fixing"
+      ],
+      "notes": []
+    },
+    {
+      "id": "dev-09",
+      "set": "development",
+      "prompt": "cozy gardening game with my cat",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {
+        "peaceful": true
+      },
+      "unsupported": [
+        "gardening",
+        "cat"
+      ],
+      "unrecognised": [],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "dev-10",
+      "set": "development",
+      "prompt": "small dark forest, hunt deer, build a cabin",
+      "strict": true,
+      "met": 5,
+      "expectations": 5,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "forest",
+        "genre": "survival",
+        "lighting": "day",
+        "size_m": 256
+      },
+      "unsupported": [
+        "dark",
+        "hunt",
+        "deer",
+        "build a cabin"
+      ],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "dev-11",
+      "set": "development",
+      "prompt": "Scavenge a foggy factory guarded by drones",
+      "strict": true,
+      "met": 4,
+      "expectations": 4,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "industrial",
+        "genre": "scavenging",
+        "lighting": "overcast",
+        "hostile": true
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "dev-12",
+      "set": "development",
+      "prompt": "Игра за оцеляване в гора",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": [
+        "language"
+      ]
+    },
+    {
+      "id": "dev-13",
+      "set": "development",
+      "prompt": "dinosaurs dating sim with lava and flowers",
+      "strict": true,
+      "met": 5,
+      "expectations": 5,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [
+        "dinosaurs",
+        "dating sim",
+        "lava",
+        "flowers"
+      ],
+      "unrecognised": [],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "dev-14",
+      "set": "development",
+      "prompt": "things explode on an island",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "explode"
+      ],
+      "notes": []
+    },
+    {
+      "id": "dev-15",
+      "set": "development",
+      "prompt": "an open level in a power plant",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "industrial",
+        "genre": "scavenging",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "open"
+      ],
+      "notes": []
+    },
+    {
+      "id": "dev-16",
+      "set": "development",
+      "prompt": "a garden with plants and a pond",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [
+        "garden"
+      ],
+      "unrecognised": [
+        "pond"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "dev-17",
+      "set": "development",
+      "prompt": "island survival with boats and sharks",
+      "strict": true,
+      "met": 4,
+      "expectations": 4,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [
+        "boats"
+      ],
+      "unrecognised": [
+        "sharks"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-01",
+      "set": "fresh",
+      "prompt": "I want to make a game where you're stuck on an island and have to find a way off",
+      "strict": true,
+      "met": 1,
+      "expectations": 1,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "youre",
+        "stuck"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-02",
+      "set": "fresh",
+      "prompt": "zombie apocalypse in a city",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [
+        "zombie",
+        "city"
+      ],
+      "unrecognised": [
+        "apocalypse"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "fresh-03",
+      "set": "fresh",
+      "prompt": "a calm walk through the woods at sunset",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "forest",
+        "lighting": "dusk",
+        "genre": "survival",
+        "peaceful": true
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-04",
+      "set": "fresh",
+      "prompt": "minecraft but in a factory",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "industrial",
+        "genre": "scavenging",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "minecraft"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-05",
+      "set": "fresh",
+      "prompt": "treasure hunt on a tropical beach",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day"
+      },
+      "unsupported": [
+        "hunt"
+      ],
+      "unrecognised": [
+        "treasure"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-06",
+      "set": "fresh",
+      "prompt": "scary game in an abandoned warehouse at night",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "industrial",
+        "genre": "scavenging",
+        "lighting": "day"
+      },
+      "unsupported": [
+        "night"
+      ],
+      "unrecognised": [
+        "scary"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-07",
+      "set": "fresh",
+      "prompt": "collect scrap metal from a junkyard and escape before the guards catch you",
+      "strict": false,
+      "met": 2,
+      "expectations": 3,
+      "missed": [
+        "genre='scavenging' (a default), expected 'scavenging' read from the words"
+      ],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "industrial",
+        "genre": "scavenging",
+        "lighting": "day",
+        "hostile": true
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "escape",
+        "catch"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-08",
+      "set": "fresh",
+      "prompt": "pokemon style monster catching",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [
+        "monster"
+      ],
+      "unrecognised": [
+        "pokemon",
+        "catching"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "fresh-09",
+      "set": "fresh",
+      "prompt": "a big open world with mountains and rivers",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "partial",
+      "params": {
+        "size_m": 512,
+        "elevation_m": 22
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "open",
+        "rivers"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-10",
+      "set": "fresh",
+      "prompt": "survive 10 days in the wilderness",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "forest",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [
+        "10 days"
+      ],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-11",
+      "set": "fresh",
+      "prompt": "exploring a foggy island looking for a lost radio tower",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "overcast"
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-12",
+      "set": "fresh",
+      "prompt": "racing game with fast cars",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [
+        "racing",
+        "cars"
+      ],
+      "unrecognised": [
+        "fast"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "fresh-13",
+      "set": "fresh",
+      "prompt": "build a base and defend it from waves of enemies",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "partial",
+      "params": {
+        "hostile": true
+      },
+      "unsupported": [
+        "build a base"
+      ],
+      "unrecognised": [
+        "defend",
+        "waves"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-14",
+      "set": "fresh",
+      "prompt": "my kid wants a game with a puppy in a garden",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [
+        "garden"
+      ],
+      "unrecognised": [
+        "kid",
+        "puppy"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "fresh-15",
+      "set": "fresh",
+      "prompt": "factory",
+      "strict": true,
+      "met": 1,
+      "expectations": 1,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "industrial",
+        "genre": "scavenging",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-16",
+      "set": "fresh",
+      "prompt": "sunny forest survival, small map, no fighting",
+      "strict": true,
+      "met": 5,
+      "expectations": 5,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "forest",
+        "genre": "survival",
+        "lighting": "day",
+        "size_m": 256,
+        "peaceful": true
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-17",
+      "set": "fresh",
+      "prompt": "Ein Überlebensspiel im Wald",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": [
+        "language"
+      ]
+    },
+    {
+      "id": "fresh-18",
+      "set": "fresh",
+      "prompt": "森でサバイバルするゲーム",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": [
+        "language"
+      ]
+    },
+    {
+      "id": "fresh-19",
+      "set": "fresh",
+      "prompt": "island exploration with pirates and a ship I can sail",
+      "strict": true,
+      "met": 4,
+      "expectations": 4,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day"
+      },
+      "unsupported": [
+        "pirates",
+        "ship"
+      ],
+      "unrecognised": [
+        "sail"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-20",
+      "set": "fresh",
+      "prompt": "loot an old refinery at dusk, avoid the drones",
+      "strict": true,
+      "met": 4,
+      "expectations": 4,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "industrial",
+        "genre": "scavenging",
+        "lighting": "dusk",
+        "hostile": true
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "avoid"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-21",
+      "set": "fresh",
+      "prompt": "FOREST SURVIVAL!!!",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "forest",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-22",
+      "set": "fresh",
+      "prompt": "a game like the one my friend made",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [],
+      "unrecognised": [
+        "friend"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "fresh-23",
+      "set": "fresh",
+      "prompt": "woodland camping trip, gather sticks, make a fire",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "forest",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "camping",
+        "trip",
+        "sticks",
+        "fire"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-24",
+      "set": "fresh",
+      "prompt": "explore a beech forest",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "forest",
+        "genre": "exploration",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "beech"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-25",
+      "set": "fresh",
+      "prompt": "industrial area but with lots of trees",
+      "strict": true,
+      "met": 1,
+      "expectations": 1,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "industrial",
+        "genre": "scavenging",
+        "lighting": "day",
+        "vegetation_density": 0.85
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-26",
+      "set": "fresh",
+      "prompt": "no forest, I want an island",
+      "strict": true,
+      "met": 1,
+      "expectations": 1,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-27",
+      "set": "fresh",
+      "prompt": "survival on an island with no trees",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "no trees"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-28",
+      "set": "fresh",
+      "prompt": "hilly coastal map, overcast, scavenging run",
+      "strict": true,
+      "met": 4,
+      "expectations": 4,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "island",
+        "genre": "scavenging",
+        "lighting": "overcast",
+        "elevation_m": 22
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-29",
+      "set": "fresh",
+      "prompt": "space station survival",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "genre": "survival",
+        "biome": "forest",
+        "lighting": "day"
+      },
+      "unsupported": [
+        "space"
+      ],
+      "unrecognised": [
+        "station"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-30",
+      "set": "fresh",
+      "prompt": "make it look realistic with good graphics",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [],
+      "unrecognised": [
+        "realistic",
+        "graphics"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "fresh-31",
+      "set": "fresh",
+      "prompt": "a short game for my little brother, nothing scary, just collecting things on a beach",
+      "strict": true,
+      "met": 1,
+      "expectations": 1,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "brother",
+        "no scary"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-32",
+      "set": "fresh",
+      "prompt": "stealth mission in a guarded depot at twilight",
+      "strict": true,
+      "met": 4,
+      "expectations": 4,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "industrial",
+        "lighting": "dusk",
+        "genre": "scavenging",
+        "hostile": true
+      },
+      "unsupported": [
+        "stealth"
+      ],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-33",
+      "set": "fresh",
+      "prompt": "fishing on a quiet lake",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [
+        "fishing"
+      ],
+      "unrecognised": [
+        "lake"
+      ],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "fresh-34",
+      "set": "fresh",
+      "prompt": "desert survival with camels",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "genre": "survival",
+        "biome": "forest",
+        "lighting": "day"
+      },
+      "unsupported": [
+        "desert"
+      ],
+      "unrecognised": [
+        "camels"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-35",
+      "set": "fresh",
+      "prompt": "exploration game, huge island, dense jungle, hills",
+      "strict": true,
+      "met": 6,
+      "expectations": 6,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "exploration",
+        "lighting": "day",
+        "size_m": 512,
+        "vegetation_density": 0.85,
+        "elevation_m": 22
+      },
+      "unsupported": [
+        "jungle"
+      ],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-36",
+      "set": "fresh",
+      "prompt": "scavange a wearhouse",
+      "strict": false,
+      "met": 1,
+      "expectations": 2,
+      "missed": [
+        "biome='industrial' (a default), expected 'industrial' read from the words"
+      ],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "genre": "scavenging",
+        "biome": "industrial",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [
+        "wearhouse"
+      ],
+      "notes": []
+    },
+    {
+      "id": "fresh-37",
+      "set": "fresh",
+      "prompt": "a survivl game in the forrest",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "ok",
+      "understanding": "full",
+      "params": {
+        "biome": "forest",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-38",
+      "set": "fresh",
+      "prompt": "something with dragons",
+      "strict": true,
+      "met": 2,
+      "expectations": 2,
+      "missed": [],
+      "status": "choice_required",
+      "understanding": "none",
+      "params": {},
+      "unsupported": [
+        "dragons"
+      ],
+      "unrecognised": [],
+      "notes": [
+        "nothing_matched"
+      ]
+    },
+    {
+      "id": "fresh-39",
+      "set": "fresh",
+      "prompt": "2 player co-op island survival",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "island",
+        "genre": "survival",
+        "lighting": "day"
+      },
+      "unsupported": [
+        "co-op"
+      ],
+      "unrecognised": [],
+      "notes": []
+    },
+    {
+      "id": "fresh-40",
+      "set": "fresh",
+      "prompt": "craft weapons and fight robots in a factory",
+      "strict": true,
+      "met": 3,
+      "expectations": 3,
+      "missed": [],
+      "status": "ok",
+      "understanding": "partial",
+      "params": {
+        "biome": "industrial",
+        "genre": "survival",
+        "lighting": "day",
+        "hostile": true
+      },
+      "unsupported": [
+        "robots"
+      ],
+      "unrecognised": [
+        "weapons"
+      ],
+      "notes": []
+    }
+  ],
+  "method": "deterministic checks of interpret() output; no model called, no model grading"
+}

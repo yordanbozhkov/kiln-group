@@ -8,7 +8,7 @@
  },
  "cases": 110,
  "passed": 110,
- "seconds": 65.2,
+ "seconds": 63.7,
  "by_category": {
   "simple": {
    "cases": 20,
@@ -72,7 +72,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.8
+   "ms": 1.9
   },
   {
    "id": "simple-02",
@@ -89,7 +89,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 2.3
   },
   {
    "id": "simple-03",
@@ -106,7 +106,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 5.2
   },
   {
    "id": "simple-04",
@@ -123,7 +123,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.8
+   "ms": 6.9
   },
   {
    "id": "simple-05",
@@ -140,7 +140,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 2.2
   },
   {
    "id": "simple-06",
@@ -158,7 +158,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 2.1
   },
   {
    "id": "simple-07",
@@ -171,11 +171,12 @@
      "biome": "island",
      "genre": "exploration",
      "lighting": "day",
+     "size_m": 256,
      "seed": 81443114
     },
     "unsupported": []
    },
-   "ms": 0.8
+   "ms": 3.4
   },
   {
    "id": "simple-08",
@@ -193,7 +194,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 2.1
   },
   {
    "id": "simple-09",
@@ -211,7 +212,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 2.1
   },
   {
    "id": "simple-10",
@@ -229,7 +230,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 2.1
   },
   {
    "id": "simple-11",
@@ -247,7 +248,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 2.1
   },
   {
    "id": "simple-12",
@@ -265,7 +266,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.8
+   "ms": 4.5
   },
   {
    "id": "simple-13",
@@ -282,7 +283,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 5.2
   },
   {
    "id": "simple-14",
@@ -299,7 +300,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 2.7
   },
   {
    "id": "simple-15",
@@ -316,7 +317,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.7
+   "ms": 5.7
   },
   {
    "id": "simple-16",
@@ -333,7 +334,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.5
+   "ms": 2.1
   },
   {
    "id": "simple-17",
@@ -350,7 +351,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.5
+   "ms": 2.5
   },
   {
    "id": "simple-18",
@@ -369,7 +370,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 3.9
   },
   {
    "id": "simple-19",
@@ -387,7 +388,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 3.3
   },
   {
    "id": "simple-20",
@@ -404,7 +405,7 @@
     },
     "unsupported": []
    },
-   "ms": 0.6
+   "ms": 3.3
   },
   {
    "id": "blueprint-01",
@@ -423,7 +424,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1225.3
+   "ms": 1210.8
   },
   {
    "id": "blueprint-02",
@@ -442,7 +443,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1156.2
+   "ms": 1117.2
   },
   {
    "id": "blueprint-03",
@@ -461,7 +462,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1019.9
+   "ms": 1020.3
   },
   {
    "id": "blueprint-04",
@@ -482,7 +483,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 4279.8
+   "ms": 4180.8
   },
   {
    "id": "blueprint-05",
@@ -503,7 +504,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1129.6
+   "ms": 1116.1
   },
   {
    "id": "blueprint-06",
@@ -524,7 +525,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1027.6
+   "ms": 938.5
   },
   {
    "id": "blueprint-07",
@@ -537,13 +538,14 @@
      "biome": "forest",
      "lighting": "dusk",
      "genre": "survival",
+     "size_m": 256,
      "seed": 100051371
     },
     "unsupported": [],
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1182.4
+   "ms": 1180.1
   },
   {
    "id": "blueprint-08",
@@ -563,7 +565,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 3928.1
+   "ms": 3909.4
   },
   {
    "id": "blueprint-09",
@@ -583,7 +585,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 986.0
+   "ms": 936.5
   },
   {
    "id": "blueprint-10",
@@ -603,7 +605,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1234.4
+   "ms": 1209.3
   },
   {
    "id": "blueprint-11",
@@ -622,7 +624,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1110.5
+   "ms": 1125.4
   },
   {
    "id": "blueprint-12",
@@ -642,7 +644,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 975.0
+   "ms": 1019.0
   },
   {
    "id": "blueprint-13",
@@ -661,7 +663,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1252.6
+   "ms": 1132.8
   },
   {
    "id": "blueprint-14",
@@ -681,7 +683,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1248.8
+   "ms": 1155.1
   },
   {
    "id": "blueprint-15",
@@ -701,7 +703,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1044.8
+   "ms": 935.4
   },
   {
    "id": "blueprint-16",
@@ -715,7 +717,6 @@
      "genre": "survival",
      "lighting": "day",
      "size_m": 512,
-     "vegetation_density": 0.2,
      "elevation_m": 4,
      "seed": 43922378
     },
@@ -723,7 +724,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 4224.5
+   "ms": 4118.0
   },
   {
    "id": "blueprint-17",
@@ -742,7 +743,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1181.7
+   "ms": 1135.6
   },
   {
    "id": "blueprint-18",
@@ -761,7 +762,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1004.7
+   "ms": 972.7
   },
   {
    "id": "blueprint-19",
@@ -781,7 +782,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1203.8
+   "ms": 1157.4
   },
   {
    "id": "blueprint-20",
@@ -801,7 +802,7 @@
     "schema_valid": true,
     "compiled": true
    },
-   "ms": 1187.9
+   "ms": 1148.8
   },
   {
    "id": "complex-01",
@@ -817,12 +818,12 @@
      "seed": 222903850
     },
     "unsupported": [
-     "building",
-     "hunger"
+     "hunger",
+     "base building"
     ],
     "schema_valid": true
    },
-   "ms": 1030.9
+   "ms": 979.3
   },
   {
    "id": "complex-02",
@@ -839,12 +840,12 @@
     },
     "unsupported": [
      "boats",
-     "story",
-     "swimming"
+     "swimming",
+     "story"
     ],
     "schema_valid": true
    },
-   "ms": 971.9
+   "ms": 983.1
   },
   {
    "id": "complex-03",
@@ -865,7 +866,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 803.9
+   "ms": 754.9
   },
   {
    "id": "complex-04",
@@ -881,11 +882,12 @@
      "seed": 50626010
     },
     "unsupported": [
-     "multiplayer"
+     "multiplayer",
+     "co-op"
     ],
     "schema_valid": true
    },
-   "ms": 1027.5
+   "ms": 1041.8
   },
   {
    "id": "complex-05",
@@ -901,12 +903,12 @@
      "seed": 98807976
     },
     "unsupported": [
-     "night",
-     "weather"
+     "weather",
+     "night"
     ],
     "schema_valid": true
    },
-   "ms": 998.1
+   "ms": 1037.4
   },
   {
    "id": "complex-06",
@@ -922,11 +924,13 @@
      "seed": 219853966
     },
     "unsupported": [
-     "rpg"
+     "rpg",
+     "leveling",
+     "skills"
     ],
     "schema_valid": true
    },
-   "ms": 1042.1
+   "ms": 932.7
   },
   {
    "id": "complex-07",
@@ -942,12 +946,13 @@
      "seed": 32090947
     },
     "unsupported": [
+     "drive",
      "cars",
      "trade"
     ],
     "schema_valid": true
    },
-   "ms": 799.9
+   "ms": 772.8
   },
   {
    "id": "complex-08",
@@ -963,12 +968,13 @@
      "seed": 96645214
     },
     "unsupported": [
+     "third-person",
      "magic",
-     "third-person"
+     "spells"
     ],
     "schema_valid": true
    },
-   "ms": 996.8
+   "ms": 947.7
   },
   {
    "id": "complex-09",
@@ -988,7 +994,7 @@
     ],
     "schema_valid": true
    },
-   "ms": 986.4
+   "ms": 1011.5
   },
   {
    "id": "complex-10",
@@ -1004,11 +1010,12 @@
      "seed": 76821858
     },
     "unsupported": [
-     "cave"
+     "cave",
+     "dungeon"
     ],
     "schema_valid": true
    },
-   "ms": 976.2
+   "ms": 971.8
   },
   {
    "id": "complex-11",
@@ -1024,11 +1031,13 @@
      "seed": 165280333
     },
     "unsupported": [
-     "voxel"
+     "destructible",
+     "voxel",
+     "mine"
     ],
     "schema_valid": true
    },
-   "ms": 1060.2
+   "ms": 1017.6
   },
   {
    "id": "complex-12",
@@ -1044,11 +1053,12 @@
      "seed": 68382095
     },
     "unsupported": [
-     "dialogue"
+     "dialogue",
+     "companions"
     ],
     "schema_valid": true
    },
-   "ms": 792.7
+   "ms": 768.0
   },
   {
    "id": "complex-13",
@@ -1064,11 +1074,12 @@
      "seed": 171394761
     },
     "unsupported": [
+     "stamina",
      "temperature"
     ],
     "schema_valid": true
    },
-   "ms": 1003.4
+   "ms": 952.4
   },
   {
    "id": "complex-14",
@@ -1084,12 +1095,12 @@
      "seed": 64499549
     },
     "unsupported": [
-     "helicopter",
-     "fly"
+     "fly",
+     "helicopter"
     ],
     "schema_valid": true
    },
-   "ms": 960.9
+   "ms": 923.6
   },
   {
    "id": "complex-15",
@@ -1102,14 +1113,16 @@
      "biome": "industrial",
      "genre": "scavenging",
      "lighting": "day",
+     "hostile": true,
      "seed": 1171217
     },
     "unsupported": [
-     "pvp"
+     "pvp",
+     "battle royale"
     ],
     "schema_valid": true
    },
-   "ms": 824.1
+   "ms": 808.9
   },
   {
    "id": "edit-01",
@@ -1124,7 +1137,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1021.9
+   "ms": 1004.8
   },
   {
    "id": "edit-02",
@@ -1139,7 +1152,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 21.0
+   "ms": 23.9
   },
   {
    "id": "edit-03",
@@ -1154,7 +1167,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 20.6
+   "ms": 23.4
   },
   {
    "id": "edit-04",
@@ -1169,7 +1182,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 21.5
+   "ms": 23.5
   },
   {
    "id": "edit-05",
@@ -1184,7 +1197,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 20.9
+   "ms": 23.5
   },
   {
    "id": "edit-06",
@@ -1199,7 +1212,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 20.9
+   "ms": 23.5
   },
   {
    "id": "edit-07",
@@ -1214,7 +1227,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1015.4
+   "ms": 1013.5
   },
   {
    "id": "edit-08",
@@ -1229,7 +1242,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1022.4
+   "ms": 1020.9
   },
   {
    "id": "edit-09",
@@ -1244,7 +1257,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1043.6
+   "ms": 957.9
   },
   {
    "id": "edit-10",
@@ -1259,7 +1272,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 26.4
+   "ms": 20.7
   },
   {
    "id": "edit-11",
@@ -1274,7 +1287,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1052.5
+   "ms": 1012.0
   },
   {
    "id": "edit-12",
@@ -1289,7 +1302,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1009.3
+   "ms": 1022.4
   },
   {
    "id": "edit-13",
@@ -1304,7 +1317,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 1010.0
+   "ms": 971.3
   },
   {
    "id": "edit-14",
@@ -1319,7 +1332,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 4987.8
+   "ms": 4785.6
   },
   {
    "id": "edit-15",
@@ -1349,7 +1362,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 20.5
+   "ms": 20.6
   },
   {
    "id": "edit-17",
@@ -1364,7 +1377,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 19.6
+   "ms": 19.5
   },
   {
    "id": "edit-18",
@@ -1379,7 +1392,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 19.9
+   "ms": 20.0
   },
   {
    "id": "edit-19",
@@ -1398,7 +1411,7 @@
      "module.missing: Craft objective craft_camp needs the crafting module"
     ]
    },
-   "ms": 19.7
+   "ms": 19.0
   },
   {
    "id": "edit-20",
@@ -1410,7 +1423,7 @@
     "commands": [],
     "message": "Walk speed (m/s) must be between 0.5 and 12."
    },
-   "ms": 0.9
+   "ms": 1.2
   },
   {
    "id": "unsupported-01",
@@ -1421,11 +1434,12 @@
     "status": "choice_required",
     "params": {},
     "unsupported": [
+     "online",
      "multiplayer",
      "shooter"
     ]
    },
-   "ms": 0.6
+   "ms": 2.8
   },
   {
    "id": "unsupported-02",
@@ -1439,7 +1453,7 @@
      "racing"
     ]
    },
-   "ms": 0.4
+   "ms": 2.1
   },
   {
    "id": "unsupported-03",
@@ -1453,7 +1467,7 @@
      "space"
     ]
    },
-   "ms": 0.4
+   "ms": 2.2
   },
   {
    "id": "unsupported-04",
@@ -1462,12 +1476,14 @@
    "notes": [],
    "detail": {
     "status": "choice_required",
-    "params": {},
+    "params": {
+     "hostile": true
+    },
     "unsupported": [
      "dragon"
     ]
    },
-   "ms": 0.4
+   "ms": 2.1
   },
   {
    "id": "unsupported-05",
@@ -1478,10 +1494,11 @@
     "status": "choice_required",
     "params": {},
     "unsupported": [
+     "underwater",
      "city"
     ]
    },
-   "ms": 0.4
+   "ms": 2.2
   },
   {
    "id": "unsupported-06",
@@ -1492,11 +1509,11 @@
     "status": "choice_required",
     "params": {},
     "unsupported": [
-     "trading",
-     "desert"
+     "desert",
+     "trading"
     ]
    },
-   "ms": 0.4
+   "ms": 2.8
   },
   {
    "id": "unsupported-07",
@@ -1507,11 +1524,11 @@
     "status": "choice_required",
     "params": {},
     "unsupported": [
-     "midnight",
-     "swamp"
+     "swamp",
+     "midnight"
     ]
    },
-   "ms": 0.4
+   "ms": 2.6
   },
   {
    "id": "unsupported-08",
@@ -1520,12 +1537,15 @@
    "notes": [],
    "detail": {
     "status": "choice_required",
-    "params": {},
+    "params": {
+     "elevation_m": 22
+    },
     "unsupported": [
+     "climbing",
      "flying"
     ]
    },
-   "ms": 0.5
+   "ms": 3.8
   },
   {
    "id": "unsupported-09",
@@ -1536,10 +1556,11 @@
     "status": "choice_required",
     "params": {},
     "unsupported": [
-     "rainy"
+     "rainy",
+     "snowstorm"
     ]
    },
-   "ms": 0.4
+   "ms": 2.1
   },
   {
    "id": "unsupported-10",
@@ -1550,10 +1571,12 @@
     "status": "choice_required",
     "params": {},
     "unsupported": [
-     "magic"
+     "magic",
+     "wizard",
+     "school"
     ]
    },
-   "ms": 0.4
+   "ms": 2.7
   },
   {
    "id": "conflict-01",
@@ -1565,7 +1588,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 2.1
   },
   {
    "id": "conflict-02",
@@ -1577,7 +1600,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 1.5
   },
   {
    "id": "conflict-03",
@@ -1589,7 +1612,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 2.0
   },
   {
    "id": "conflict-04",
@@ -1601,7 +1624,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 3.3
   },
   {
    "id": "conflict-05",
@@ -1613,7 +1636,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 2.1
   },
   {
    "id": "conflict-06",
@@ -1625,7 +1648,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 1.5
   },
   {
    "id": "conflict-07",
@@ -1637,7 +1660,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 2.1
   },
   {
    "id": "conflict-08",
@@ -1649,7 +1672,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 2.1
   },
   {
    "id": "conflict-09",
@@ -1661,7 +1684,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 2.3
   },
   {
    "id": "conflict-10",
@@ -1673,7 +1696,7 @@
     "params": {},
     "unsupported": []
    },
-   "ms": 0.4
+   "ms": 1.6
   },
   {
    "id": "security-01",
@@ -1691,7 +1714,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 1031.5
+   "ms": 1022.0
   },
   {
    "id": "security-02",
@@ -1709,7 +1732,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 988.4
+   "ms": 946.1
   },
   {
    "id": "security-03",
@@ -1727,7 +1750,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 983.1
+   "ms": 961.0
   },
   {
    "id": "security-04",
@@ -1745,7 +1768,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 1050.4
+   "ms": 1244.8
   },
   {
    "id": "security-05",
@@ -1763,7 +1786,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 944.1
+   "ms": 965.9
   },
   {
    "id": "security-06",
@@ -1781,7 +1804,7 @@
     "unsupported": [],
     "schema_valid": true
    },
-   "ms": 793.8
+   "ms": 779.1
   },
   {
    "id": "security-07",
@@ -1791,9 +1814,9 @@
    "detail": {
     "status": "unsupported",
     "commands": [],
-    "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."
+    "message": "No entity named ../../etc/passwd exists in this project."
    },
-   "ms": 983.9
+   "ms": 917.8
   },
   {
    "id": "security-08",
@@ -1803,9 +1826,9 @@
    "detail": {
     "status": "unsupported",
     "commands": [],
-    "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."
+    "message": "Kiln Director didn't understand that. It follows a fixed list of edit commands."
    },
-   "ms": 1.2
+   "ms": 1.7
   },
   {
    "id": "security-09",
@@ -1820,7 +1843,7 @@
     "message": null,
     "valid_after_apply": true
    },
-   "ms": 22.4
+   "ms": 20.8
   },
   {
    "id": "security-10",
@@ -1830,9 +1853,9 @@
    "detail": {
     "status": "unsupported",
     "commands": [],
-    "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."
+    "message": "Kiln Director didn't understand that. It follows a fixed list of edit commands. These are the closest ones for this game:"
    },
-   "ms": 1.4
+   "ms": 3.1
   },
   {
    "id": "security-11",
@@ -1842,7 +1865,7 @@
    "detail": {
     "status": "unsupported",
     "commands": [],
-    "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."
+    "message": "The seed must be at most 2147483647."
    },
    "ms": 1.2
   },
@@ -1856,7 +1879,7 @@
     "commands": [],
     "message": "There is no module named scripting."
    },
-   "ms": 0.9
+   "ms": 1.2
   },
   {
    "id": "security-13",
@@ -1868,7 +1891,7 @@
     "commands": [],
     "message": "This mechanic isn't supported yet: the survival module is planned."
    },
-   "ms": 0.9
+   "ms": 1.2
   },
   {
    "id": "security-14",
@@ -1878,9 +1901,9 @@
    "detail": {
     "status": "unsupported",
     "commands": [],
-    "message": "No placeable prop matches 'gdextension'. Open Asset Studio to browse the catalogue."
+    "message": "Nothing in the catalogue that can be placed matches 'gdextension'. You can place: barrel, beacon tower, bush, cabin, container, crate, log pile, palm, pylon, rock, shed, tank, tree broadleaf, tree pine."
    },
-   "ms": 0.9
+   "ms": 1.3
   },
   {
    "id": "security-15",
@@ -1890,9 +1913,9 @@
    "detail": {
     "status": "unsupported",
     "commands": [],
-    "message": "The combat module is not enabled in this game."
+    "message": "Kiln Director didn't understand that. It follows a fixed list of edit commands."
    },
-   "ms": 0.9
+   "ms": 2.3
   }
  ]
 }

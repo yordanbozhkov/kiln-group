@@ -11,51 +11,80 @@ import re
 from . import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
 from . import catalogue
 from .canonical import canonical_hash
+from .reading import Reading
 from .worldgen import Rng, World, generate_cached
 
 PROVIDER = {"id": "local-deterministic", "label": "Deterministic development provider", "ai": False,
             "cost_per_job": 0, "note": "Keyword and template matching only. No model is called."}
 
+# The first two words of each genre are its own name (with_preset reads only those as a request for the genre).
 BIOMES = {
-    "forest": ["forest", "woods", "woodland", "pine", "wilderness", "grove"],
-    "island": ["island", "coast", "coastal", "beach", "shore", "ocean", "sea", "tropical", "atoll"],
-    "industrial": ["industrial", "factory", "facility", "warehouse", "sector", "refinery", "depot", "plant", "yard"],
+    "forest": ["forest", "woods", "woodland", "pine", "pines", "wilderness", "grove", "backwoods", "timberland"],
+    "island": ["island", "isle", "islet", "coast", "coastal", "beach", "shore", "seashore", "ocean", "sea", "tropical", "atoll",
+               "lagoon", "archipelago"],
+    "industrial": ["industrial", "factory", "facility", "warehouse", "sector", "refinery", "depot", "power plant",
+                   "chemical plant", "processing plant", "yard", "scrapyard", "junkyard", "foundry", "workshop", "steelworks"],
 }
 GENRES = {
-    "survival": ["survival", "survive", "craft", "crafting", "camp", "gather"],
-    "exploration": ["exploration", "explore", "expedition", "rescue", "signal", "discover", "search"],
-    "scavenging": ["scavenging", "scavenge", "loot", "salvage", "supplies", "extract", "extraction"],
+    "survival": ["survival", "survive", "craft", "crafting", "camp", "campsite", "gather", "gathering", "chop", "forage"],
+    "exploration": ["exploration", "explore", "exploring", "expedition", "rescue", "signal", "discover", "search", "radio",
+                    "beacon", "transmitter", "lighthouse"],
+    "scavenging": ["scavenging", "scavenge", "scavenger", "loot", "looting", "salvage", "supplies", "extract", "extraction",
+                   "scrap run", "heist"],
 }
 LIGHTING = {
-    "dusk": ["dusk", "sunset", "evening", "twilight", "golden hour"],
-    "overcast": ["overcast", "cloudy", "fog", "foggy", "misty", "gloomy", "grey", "gray"],
-    "day": ["day", "daytime", "sunny", "noon", "morning", "bright"],
+    "dusk": ["dusk", "sunset", "evening", "twilight", "golden hour", "sundown"],
+    "overcast": ["overcast", "cloudy", "fog", "foggy", "mist", "misty", "gloomy", "grey", "gray", "hazy"],
+    "day": ["day", "daytime", "daylight", "sunny", "noon", "midday", "morning", "bright"],
 }
 MODIFIERS = {
-    "size_512": ["large", "huge", "big", "vast", "512"],
-    "size_256": ["small", "compact", "256"],
-    "dense": ["dense", "thick", "lush", "overgrown"],
-    "sparse": ["sparse", "barren", "open", "bare"],
+    "size_512": ["large", "huge", "big", "vast", "enormous", "massive", "512"],
+    "size_256": ["small", "compact", "tiny", "256"],
+    "dense": ["dense", "thick", "lush", "overgrown", "lots of trees", "many trees", "full of trees", "heavily wooded"],
+    "sparse": ["sparse", "barren", "bare", "few trees", "treeless", "hardly any trees"],
     "hilly": ["hilly", "hills", "mountain", "mountainous", "rugged", "steep"],
-    "flat": ["flat", "level", "plain"],
-    "hostile": ["enemy", "enemies", "hostile", "hostiles", "drone", "drones", "sentry", "guard", "guards", "combat", "fight"],
+    "flat": ["flat", "plain", "plains"],
+    "hostile": ["enemy", "enemies", "hostile", "hostiles", "drone", "drones", "sentry", "sentries", "guard", "guards", "guarded",
+                "combat", "fight", "fighting", "battle"],
+    # Words that ask for a game with nothing to fight. They are read the same way as "no enemies".
+    "peaceful": ["peaceful", "non-violent", "nonviolent", "pacifist", "cozy", "cosy", "calm"],
 }
+# Tables whose long words may be matched one slip away ("forrest", "survivel"). Shown to the builder as read that way.
+CLOSE_TABLES = ("biome", "genre", "lighting")
+WORLD_SIZES = (256, 512)
 UNSUPPORTED = [
-    (["multiplayer", "co-op", "coop", "pvp", "online", "battle royale", "lan"], "Multiplayer isn't supported yet. Games are single-player and offline."),
-    (["vehicle", "vehicles", "car", "cars", "driving", "racing", "race", "boat", "boats", "ship", "ships", "plane", "planes", "helicopter"], "Vehicles and racing aren't supported yet."),
+    (["multiplayer", "co-op", "coop", "pvp", "online", "battle royale", "lan", "with friends", "with my friends", "two players",
+      "2 players", "split screen"], "Multiplayer isn't supported yet. Games are single-player and offline."),
+    (["vehicle", "car", "driving", "drive", "racing", "race", "boat", "ship", "raft", "plane", "helicopter", "bike", "train",
+      "truck"], "Vehicles can't be driven or sailed yet, and there is no racing."),
     (["gun", "guns", "shooter", "rifle", "firearm", "firearms", "shooting", "bow", "bows", "rifles", "pistol", "pistols", "ranged"], "Ranged weapons aren't supported yet. Combat is basic melee only."),
-    (["building", "base building", "construction", "build a base", "shelter placement"], "Construction isn't supported yet (planned module)."),
+    (["base building", "construction", "build a base", "shelter placement", "build a cabin", "build a house", "build a fort",
+      "cabin", "hut", "treehouse", "fortress"], "Construction (placing your own buildings) isn't supported yet (planned module)."),
     (["hunger", "thirst", "temperature", "stamina", "starve"], "Survival needs (hunger, thirst) aren't supported yet (planned module)."),
     (["quest", "quests", "dialogue", "story", "conversation", "companions"], "Quests with dialogue aren't supported yet. Objectives are collect, craft, reach and defeat."),
     (["magic", "spell", "spells", "wizard"], "Magic systems aren't supported yet."),
-    (["zombie", "zombies", "monster", "monsters", "animals", "wildlife", "dragon"], "Only one hostile type (sentry drone, experimental) is available."),
+    (["zombie", "monster", "dragon", "alien", "robot", "ghost", "skeleton", "bandit", "pirate", "soldier", "boss"],
+     "Only one hostile type (sentry drone, experimental) is available."),
+    (["animal", "wildlife", "deer", "wolf", "wolves", "bear", "boar", "bird", "fish", "fishing", "hunt", "hunting", "pet", "cat",
+      "dog", "horse", "dinosaur", "creature", "insect", "bug"], "Animals and creatures aren't supported yet."),
+    (["farming", "farm", "gardening", "garden", "flower", "crop", "cooking", "cook", "recipe book"],
+     "Farming, gardening and cooking aren't supported yet."),
+    (["obby", "obstacle course", "parkour", "platformer", "puzzle", "tycoon", "simulator", "dating sim", "horror", "tower defense",
+      "tower defence", "fps", "roguelike", "sandbox", "minigame", "minigames", "sports", "football", "rhythm", "card game",
+      "strategy", "stealth"],
+     "That kind of game isn't supported yet. Kiln builds first-person survival, exploration and scavenging games."),
+    (["npc", "npcs", "villager", "character creator", "customise my character", "customize my character", "avatar", "skin",
+      "outfit"], "Other characters and character customisation aren't supported yet."),
+    (["music", "soundtrack", "voice acting", "cutscene", "cutscenes"], "Custom music, voices and cutscenes aren't supported yet."),
     (["night", "midnight", "dark"], "Night lighting isn't supported yet. Day, overcast and dusk are available."),
     (["rain", "rainy", "snow", "snowy", "snowstorm", "storm", "stormy", "thunderstorm", "blizzard", "weather"], "Weather isn't supported yet."),
     (["voxel", "destructible", "destruction", "mining", "mine", "dig", "terraform"], "Destructible or voxel terrain isn't supported yet."),
     (["economy", "trading", "trade", "trader", "shop", "shops", "money", "currency", "merchant"], "Economy and trading aren't supported yet."),
     (["third person", "third-person"], "Third-person view isn't supported yet. Games are first-person."),
     (["rpg", "leveling", "skills", "skill tree", "xp"], "RPG progression isn't supported yet."),
-    (["desert", "arctic", "city", "space", "underwater", "cave", "dungeon", "swamp", "jungle"], "That biome isn't supported yet. Choose forest, island or industrial."),
+    (["desert", "arctic", "city", "town", "village", "space", "underwater", "cave", "dungeon", "swamp", "jungle", "lava",
+      "volcano", "tundra", "castle", "school", "house", "mansion", "moon", "mars"],
+     "That setting isn't supported yet. Choose forest, island or industrial."),
     (["swim", "swimming", "fly", "flying", "climb", "climbing", "glide", "gliding"], "Swimming, flying and climbing aren't supported yet."),
 ]
 MODULE_DEFAULTS = {"movement": {"walk_speed": 4.5, "sprint_speed": 7.5, "jump_height": 1.1}, "interaction": {"range_m": 3},
@@ -86,35 +115,158 @@ def _edit_words(text: str) -> str:
 
 
 def _find(haystack: str, terms: list[str]) -> str | None:
-    for term in terms:
-        if re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(term), haystack):
-            return term
-    return None
+    """The first of `terms` that the text asks for: whole words, plurals included, and not after "no" or "not"."""
+    hit = Reading(haystack).find(terms)
+    return hit["term"] if hit else None
+
+
+def _vocabulary() -> set[str]:
+    """Every single word any table knows. A known word is never bent into another one by close matching."""
+    words: set[str] = set()
+    for table in (BIOMES, GENRES, LIGHTING, MODIFIERS):
+        for terms in table.values():
+            for term in terms:
+                words.update(term.split(" "))
+    for terms, _message in UNSUPPORTED:
+        for term in terms:
+            words.update(term.split(" "))
+    return words
+
+
+_VOCABULARY = _vocabulary()
+_SIZE_UNITS = {"km": 1000.0, "kilometre": 1000.0, "kilometer": 1000.0, "kilometres": 1000.0, "kilometers": 1000.0,
+               "m": 1.0, "metre": 1.0, "meter": 1.0, "metres": 1.0, "meters": 1.0, "mile": 1609.0, "miles": 1609.0}
+NOTE_LANGUAGE = {"code": "language", "message": "Kiln could not read this description. It reads English only for now. "
+                                                "Write it in English, or choose from the steps and presets instead."}
+NOTE_NOTHING = {"code": "nothing_matched", "message": "Nothing in the description matched something Kiln can build yet. "
+                                                      "The game below comes from the choices, not from the description."}
+
+
+def read_description(prompt: str) -> dict:
+    """Everything the keyword interpreter can say about a description, before any choice or default is applied:
+
+    asked        {field: {"value", "matched", "close"}}   settings the words ask for (one value per field)
+    several      {field: [(value, matched), ...]}        fields where the words ask for more than one value
+    refused      [{"field", "value", "matched"}]         settings the words rule out ("no enemies", "not a forest")
+    unsupported  [{"term", "message"}]                   things Kiln cannot build, and numbers it does not read
+    unrecognised [word, ...]                             other words that changed nothing
+    notes        [{"code", "message"}]                   the description is not English / nothing matched
+    """
+    reading = Reading(prompt, _VOCABULARY)
+    asked: dict[str, dict] = {}
+    several: dict[str, list] = {}
+    refused: list[dict] = []
+    for field, table in (("biome", BIOMES), ("genre", GENRES), ("lighting", LIGHTING)):
+        hits = []
+        for value, terms in table.items():
+            hit = reading.find(terms, close=field in CLOSE_TABLES)
+            if hit:
+                hits.append((value, hit))
+            no = reading.refused(terms)
+            if no and not hit:
+                refused.append({"field": field, "value": value, "matched": no["written"]})
+        exact = [h for h in hits if not h[1]["close"]]
+        hits = exact or hits                      # a word that is spelled right outranks one that is only close
+        if len(hits) == 1:
+            asked[field] = {"value": hits[0][0], "matched": hits[0][1]["written"], "close": hits[0][1]["close"]}
+        elif len(hits) > 1:
+            several[field] = [(value, hit["written"]) for value, hit in sorted(hits, key=lambda h: h[1]["start"])]
+    mods = {key: reading.find(terms) for key, terms in MODIFIERS.items()}
+    no_mods = {key: reading.refused(terms) for key, terms in MODIFIERS.items()}
+    for big, small, field, values in (("size_512", "size_256", "size_m", (512, 256)), ("dense", "sparse", "vegetation_density", (0.85, 0.2)),
+                                      ("hilly", "flat", "elevation_m", (22, 4))):
+        if mods[big] and not mods[small]:
+            asked[field] = {"value": values[0], "matched": mods[big]["written"], "close": False}
+        elif mods[small] and not mods[big]:
+            asked[field] = {"value": values[1], "matched": mods[small]["written"], "close": False}
+        elif mods[big] and mods[small]:
+            several[field] = [(values[0], mods[big]["written"]), (values[1], mods[small]["written"])]
+    # Enemies: asked for, or ruled out ("no enemies", "peaceful"). Ruled out wins when both are written.
+    if no_mods["hostile"] or mods["peaceful"]:
+        refused.append({"field": "hostile", "value": True, "matched": (no_mods["hostile"] or mods["peaceful"])["written"]})
+    elif mods["hostile"]:
+        asked["hostile"] = {"value": True, "matched": mods["hostile"]["written"], "close": False}
+    # Every unsupported word that was written is named (not only the first of its kind), in the order written.
+    spans: list[tuple[int, int, str, str]] = []
+    for terms, message in UNSUPPORTED:
+        for hit in reading.matches(terms):
+            if not hit["negated"]:
+                spans.append((hit["start"], -hit["length"], hit["written"], message))
+    unsupported, covered, named = [], set(), set()
+    for start, neg_length, written, message in sorted(spans):
+        cells = set(range(start, start - neg_length))
+        if cells & covered or written in named:
+            continue
+        covered |= cells
+        named.add(written)
+        unsupported.append({"term": written, "message": message})
+    # Numbers are not read as counts. A world size beyond what exists and any "N things" are said out loud, not
+    # quietly rounded.
+    for number in reading.numbers():
+        unit = number["unit"]
+        if unit in _SIZE_UNITS:
+            metres = number["value"] * _SIZE_UNITS[unit]
+            reading.mark(number["start"], 2)
+            if metres > max(WORLD_SIZES):
+                asked.setdefault("size_m", {"value": 512, "matched": number["written"], "close": False})
+                unsupported.append({"term": number["written"], "message": "The largest world is 512 m across. This one will be 512 m."})
+            elif metres not in WORLD_SIZES:
+                unsupported.append({"term": number["written"], "message": "Worlds are 256 m or 512 m across. Other sizes aren't supported yet."})
+            else:
+                asked["size_m"] = {"value": int(metres), "matched": number["written"], "close": False}
+                several.pop("size_m", None)
+        elif number["value"] > 1 and unit not in ("players", "player"):
+            reading.mark(number["start"], 2)
+            unsupported.append({"term": number["written"], "message": "Counts in a description aren't read yet. How many there "
+                                                                      "are comes from the kind of game."})
+    unrecognised = reading.unrecognised()
+    notes = []
+    if reading.language() == "other" and not asked and not several:
+        notes.append(dict(NOTE_LANGUAGE))
+        unrecognised = []
+    elif not asked and not several:
+        notes.append(dict(NOTE_NOTHING))
+    return {"asked": asked, "several": several, "refused": refused, "unsupported": unsupported,
+            "unrecognised": unrecognised, "notes": notes}
+
+
+def _understanding(asked: bool, left_out: bool) -> str:
+    """full: the words were read and nothing was left out. partial: something was read and something was not.
+    none: nothing in the description changed anything."""
+    if not asked:
+        return "none"
+    return "partial" if left_out else "full"
+
+
+_FIELD_WORDS = {"biome": "setting", "genre": "kind of game", "lighting": "time of day", "size_m": "world size",
+                "vegetation_density": "amount of vegetation", "elevation_m": "kind of terrain"}
 
 
 def interpret(prompt: str, choices: dict | None = None) -> dict:
     """Map a prompt to blueprint parameters. Returns status ok | choice_required with full transparency."""
     choices = choices or {}
-    text = _words(prompt[:2000])
-    interpreted, unsupported, needed = [], [], []
+    read = read_description(prompt)
+    asked, refused = read["asked"], read["refused"]
+    interpreted, needed = [], []
+    unsupported = list(read["unsupported"])
     params: dict = {}
+
+    def keyword(field: str, value, hit: dict) -> None:
+        interpreted.append({"field": field, "value": value, "source": "close_match" if hit["close"] else "keyword",
+                            "matched": hit["matched"]})
     for field, table in (("biome", BIOMES), ("genre", GENRES), ("lighting", LIGHTING)):
-        hits = [(value, term) for value, terms in table.items() if (term := _find(text, terms))]
         chosen = choices.get(field)
         if chosen in table:
             params[field] = chosen
             interpreted.append({"field": field, "value": chosen, "source": "choice", "matched": None})
-        elif len(hits) == 1:
-            params[field] = hits[0][0]
-            interpreted.append({"field": field, "value": hits[0][0], "source": "keyword", "matched": hits[0][1]})
-        elif len(hits) > 1:
-            needed.append({"field": field, "options": [h[0] for h in hits],
+        elif field in asked:
+            params[field] = asked[field]["value"]
+            keyword(field, params[field], asked[field])
+        elif field in read["several"]:
+            options = read["several"][field]
+            needed.append({"field": field, "options": [value for value, _ in options],
                            "reason": "The description mentions more than one %s (%s). Choose one."
-                                     % (field, ", ".join(h[1] for h in hits))})
-    for terms, message in UNSUPPORTED:
-        term = _find(text, terms)
-        if term:
-            unsupported.append({"term": term, "message": message})
+                                     % (field, ", ".join(written for _, written in options))})
     if "biome" not in params and "genre" not in params and not any(c["field"] in ("biome", "genre") for c in needed):
         needed.append({"field": "template", "options": [t["id"] for t in TEMPLATES],
                        "reason": "Nothing in the description matched a supported biome or game type. Choose a template to start from."})
@@ -123,76 +275,126 @@ def interpret(prompt: str, choices: dict | None = None) -> dict:
             needed.pop()
             params.update(template["params"])
             interpreted.append({"field": "template", "value": template["id"], "source": "choice", "matched": None})
+    extras = {"unrecognised": read["unrecognised"], "notes": read["notes"],
+              "negated": [dict(r, value="enemies" if r["field"] == "hostile" else r["value"]) for r in refused]}
+    ruled_out = {(r["field"], r["value"]) for r in refused}
+
+    def details() -> None:
+        """Size, vegetation, terrain and enemies. Read even while a choice is still open, so nothing the words
+        asked for goes missing between the question and the answer."""
+        for field in ("size_m", "vegetation_density", "elevation_m"):
+            if field in asked:
+                params[field] = asked[field]["value"]
+                keyword(field, params[field], asked[field])
+            elif field in read["several"]:
+                unsupported.append({"term": " and ".join(written for _, written in read["several"][field]),
+                                    "message": "The description asks for two different values for the %s, so neither was used."
+                                               % _FIELD_WORDS[field]})
+        if ("hostile", True) in ruled_out:
+            params.pop("hostile", None)
+            params["peaceful"] = True
+            interpreted.append({"field": "hostile", "value": "none", "source": "keyword",
+                                "matched": next(r["matched"] for r in refused if r["field"] == "hostile")})
+        elif "hostile" in asked or params.get("hostile"):
+            params["hostile"] = True
+            interpreted.append({"field": "hostile", "value": "sentry drone (experimental)",
+                                "source": "keyword" if "hostile" in asked else "template",
+                                "matched": asked["hostile"]["matched"] if "hostile" in asked else None})
     if needed:
+        details()
         return {"status": "choice_required", "provider": PROVIDER, "interpreted": interpreted,
-                "unsupported": unsupported, "choices": needed, "params": params}
+                "unsupported": unsupported, "choices": needed, "params": params,
+                "understanding": _understanding(bool(asked or read["several"]), True), **extras}
+
+    def default(field: str, preferred: str, table: dict) -> None:
+        # A default never picks something the description ruled out ("not a forest") while another value exists.
+        value = preferred if (field, preferred) not in ruled_out else next((v for v in table if (field, v) not in ruled_out), preferred)
+        params[field] = value
+        interpreted.append({"field": field, "value": value, "source": "default", "matched": None})
     if "biome" not in params:
-        params["biome"] = DEFAULT_BIOME_FOR_GENRE[params["genre"]]
-        interpreted.append({"field": "biome", "value": params["biome"], "source": "default", "matched": None})
+        default("biome", DEFAULT_BIOME_FOR_GENRE[params["genre"]], BIOMES)
     if "genre" not in params:
-        params["genre"] = DEFAULT_GENRE_FOR_BIOME[params["biome"]]
-        interpreted.append({"field": "genre", "value": params["genre"], "source": "default", "matched": None})
+        default("genre", DEFAULT_GENRE_FOR_BIOME[params["biome"]], GENRES)
     if "lighting" not in params:
-        params["lighting"] = "day"
-        interpreted.append({"field": "lighting", "value": "day", "source": "default", "matched": None})
-    mods = {key: _find(text, terms) for key, terms in MODIFIERS.items()}
-    if mods["size_512"] and not mods["size_256"]:
-        params["size_m"] = 512
-        interpreted.append({"field": "size_m", "value": 512, "source": "keyword", "matched": mods["size_512"]})
-    if mods["dense"] and not mods["sparse"]:
-        params["vegetation_density"] = 0.85
-        interpreted.append({"field": "vegetation_density", "value": 0.85, "source": "keyword", "matched": mods["dense"]})
-    elif mods["sparse"] and not mods["dense"]:
-        params["vegetation_density"] = 0.2
-        interpreted.append({"field": "vegetation_density", "value": 0.2, "source": "keyword", "matched": mods["sparse"]})
-    if mods["hilly"] and not mods["flat"]:
-        params["elevation_m"] = 22
-        interpreted.append({"field": "elevation_m", "value": 22, "source": "keyword", "matched": mods["hilly"]})
-    elif mods["flat"] and not mods["hilly"]:
-        params["elevation_m"] = 4
-        interpreted.append({"field": "elevation_m", "value": 4, "source": "keyword", "matched": mods["flat"]})
-    if mods["hostile"] or params.get("hostile"):
-        params["hostile"] = True
-        interpreted.append({"field": "hostile", "value": "sentry drone (experimental)", "source": "keyword" if mods["hostile"] else "template",
-                            "matched": mods["hostile"]})
+        default("lighting", "day", LIGHTING)
+    details()
     params["seed"] = int(canonical_hash({"prompt": prompt.strip().lower(), "choices": choices})[:7], 16)
+    left_out = bool(unsupported or read["unrecognised"])
     return {"status": "ok", "provider": PROVIDER, "interpreted": interpreted, "unsupported": unsupported,
-            "choices": [], "params": params}
+            "choices": [], "params": params, "understanding": _understanding(bool(asked), left_out), **extras}
 
 
 def with_preset(prompt: str, params: dict, interpretation: dict) -> dict:
     """Read a first description next to New game choices. The choices are fixed: the description may only add what
     they leave open (terrain and vegetation), and anything in it that disagrees with a choice is listed as a
-    conflict, never applied silently. `params` are the blueprint parameters compiled from the preset."""
-    text = _words(prompt[:2000])
-    conflicts = []
+    conflict, never applied silently. `params` are the blueprint parameters compiled from the preset.
 
-    def conflict(field: str, mentioned: str, matched: str, kept: object) -> None:
+    The result also says what was read: `understood` lists the words that agree with a choice, `unrecognised` the
+    words that changed nothing, and `understanding` is full, partial or none.
+    """
+    read = read_description(prompt)
+    asked = read["asked"]
+    conflicts, understood = [], []
+
+    def conflict(field: str, mentioned: object, matched: str, kept: object, says: str = "mentions") -> None:
         conflicts.append({"field": field, "mentioned": mentioned, "matched": matched, "kept": kept,
-                          "message": "The description mentions %s, but your choices say %s. The game uses your choices."
-                                     % (matched, str(kept).replace("_", " "))})
-    for field, table in (("biome", BIOMES), ("lighting", LIGHTING)):
-        for value, terms in table.items():
-            term = _find(text, terms)
-            if term and value != params.get(field):
-                conflict(field, value, term, params.get(field))
+                          "message": "The description %s %s, but the choices on this page say %s. The game uses the choices. "
+                                     "Change the choice if you meant the description."
+                                     % (says, matched, str(kept).replace("_", " "))})
+
+    def agrees(field: str, value: object, matched: str, close: bool = False) -> None:
+        understood.append({"field": field, "value": value, "matched": matched, "close": close})
+    for field in ("biome", "lighting"):
+        options = [(asked[field]["value"], asked[field]["matched"], asked[field]["close"])] if field in asked else \
+            [(value, written, False) for value, written in read["several"].get(field, [])]
+        for value, written, close in options:
+            if value != params.get(field):
+                conflict(field, value, written, params.get(field))
+            else:
+                agrees(field, value, written, close)
+    genre_read = Reading(prompt, _VOCABULARY)
+    genre_named = False
     for value, terms in GENRES.items():
-        term = _find(text, terms[:2])                      # only the genre's own name, not its everyday verbs
-        if term and value != params["genre"]:
-            conflict("genre", value, term, params["genre"])
+        hit = genre_read.find(terms[:2], close=True)       # only the genre's own name, not its everyday verbs
+        if hit and value != params["genre"]:
+            conflict("genre", value, hit["written"], params["genre"])
+            genre_named = True
+        elif hit:
+            agrees("genre", value, hit["written"], hit["close"])
+            genre_named = True
+    if not genre_named and asked.get("genre", {}).get("value") == params["genre"]:
+        agrees("genre", params["genre"], asked["genre"]["matched"], asked["genre"]["close"])
     size = int(params.get("size_m", 256))
-    big, small = _find(text, MODIFIERS["size_512"]), _find(text, MODIFIERS["size_256"])
-    if big and not small and size != 512:
-        conflict("size_m", "512", big, "%d m" % size)
-    elif small and not big and size != 256:
-        conflict("size_m", "256", small, "%d m" % size)
-    hostile = _find(text, MODIFIERS["hostile"])
-    if hostile and "combat" not in (params.get("loops") or []):
-        conflict("loops", "combat", hostile, "no combat")
+    if "size_m" in asked:
+        if asked["size_m"]["value"] != size:
+            conflict("size_m", str(asked["size_m"]["value"]), asked["size_m"]["matched"], "%d m" % size)
+        else:
+            agrees("size_m", size, asked["size_m"]["matched"])
+    has_combat = "combat" in (params.get("loops") or [])
+    no_enemies = next((r for r in read["refused"] if r["field"] == "hostile"), None)
+    if no_enemies and has_combat:
+        conflict("loops", "no combat", no_enemies["matched"], "combat", says="says")
+    elif no_enemies:
+        agrees("loops", "no combat", no_enemies["matched"])
+    elif "hostile" in asked and not has_combat:
+        conflict("loops", "combat", asked["hostile"]["matched"], "no combat")
+    elif "hostile" in asked:
+        agrees("loops", "combat", asked["hostile"]["matched"])
     added = {k: v for k, v in interpretation.get("params", {}).items() if k in ("vegetation_density", "elevation_m")}
-    return {"status": "ok", "provider": interpretation["provider"],
-            "interpreted": [i for i in interpretation.get("interpreted", []) if i["field"] in added],
-            "unsupported": interpretation.get("unsupported", []), "conflicts": conflicts, "choices": [],
+    shown = [i for i in interpretation.get("interpreted", []) if i["field"] in added]
+    for item in shown:
+        agrees(item["field"], item["value"], item.get("matched") or "", item.get("source") == "close_match")
+    # Unsupported terms may come from a hosted model; what the words say about counts and sizes always comes from here.
+    unsupported = list(interpretation.get("unsupported", []))
+    seen = {u["term"].lower() for u in unsupported}
+    unsupported += [u for u in read["unsupported"] if u["term"].lower() not in seen]
+    hosted = bool(interpretation.get("provider", {}).get("ai"))
+    unrecognised = [] if hosted else read["unrecognised"]
+    notes = [] if hosted else [n for n in read["notes"] if n["code"] == "language" or not (understood or conflicts)]
+    return {"status": "ok", "provider": interpretation["provider"], "interpreted": shown,
+            "unsupported": unsupported, "conflicts": conflicts, "choices": [],
+            "understood": understood, "unrecognised": unrecognised, "notes": notes,
+            "understanding": _understanding(bool(understood or conflicts), bool(conflicts or unsupported or unrecognised)),
             "params": added, **({"fallback": interpretation["fallback"]} if "fallback" in interpretation else {})}
 
 
@@ -455,140 +657,387 @@ SUPPORTED_EDITS = [
     "set vegetation density to 0.8", "more trees / fewer trees", "set elevation to 20", "new seed / set seed to 1234",
     "set world size to 512", "move <entity id> to X, Z", "add a crate / barrel / rock / tree at X, Z",
     "delete <entity id>", "rename the game to <title>", "disable <module> / enable crafting",
+    "walk faster / jump higher / make it darker / make the world bigger", "two changes at once: set walk speed to 6 and make it dusk",
 ]
+_DARKER = ("day", "overcast", "dusk")          # lighting from brightest to darkest
+# Relative wording: (pattern, module, key, label, low, high, factor). "faster" is one step of a quarter.
+_RELATIVE = [
+    (r"\b(?:walk|walks|walking|move|moves|moving|player|players|go|goes)\b.*\b(faster|quicker|slower)\b|\b(faster|quicker|slower) (?:walk|walking|movement|player)\b",
+     "movement", "walk_speed", "Walk speed (m/s)", 0.5, 12),
+    (r"\b(?:sprint|sprints|sprinting|run|runs|running)\b.*\b(faster|quicker|slower)\b|\b(faster|quicker|slower) (?:sprint|sprinting|run|running)\b",
+     "movement", "sprint_speed", "Sprint speed (m/s)", 0.5, 20),
+    (r"\bjumps?\b.*\b(higher|lower)\b|\b(higher|lower) jumps?\b", "movement", "jump_height", "Jump height (m)", 0.1, 4),
+    (r"\b(more|less|extra|fewer) (?:max )?(?:health|hp|hit points)\b", "attributes", "max_health", "Maximum health", 1, 10000),
+    (r"\bcarry (more|less)\b|\b(bigger|larger|smaller) (?:inventory|backpack|bag)\b|\b(more|less) (?:inventory|carrying) (?:space|capacity)\b",
+     "inventory", "capacity_kg", "Inventory capacity (kg)", 1, 500),
+    (r"\b(more|less|extra) damage\b|\bhits? (harder|softer)\b", "combat", "damage", "Attack damage", 0, 1000),
+]
+_UP_WORDS = {"faster", "quicker", "higher", "more", "extra", "bigger", "larger", "harder"}
 
 
 def _module_cfg(spec: dict, mid: str) -> dict | None:
     return next((m for m in spec["modules"] if m["id"] == mid), None)
 
 
-def propose_edit(spec: dict, text: str) -> dict:
-    """Translate one supported instruction into typed authoring commands. Never applies anything."""
-    raw = text.strip()[:500]
+def _split_request(raw: str) -> list[str]:
+    """One request may hold several changes ("set walk speed to 6 and make it dusk"). A rename is never split (its
+    title may hold "and" or a comma), and neither is the "X, Z" of a position."""
+    if re.match(r"\s*(?:please\s+)?(?:rename|retitle|call)\b", raw, re.IGNORECASE):
+        return [raw.strip()]
+    pieces = re.split(r"\s*;\s*|\s*,(?!\s*-?\d)\s*(?:and\s+|then\s+|also\s+)?|\s+(?:and then|and also|and|then|also|plus)\s+", raw)
+    return [p.strip() for p in pieces if p and p.strip()][:6]
+
+
+def _is_hostile(entity: dict) -> bool:
+    return entity["kind"] == "npc" and "sentry" in entity["asset_id"]
+
+
+def _entity_named(spec: dict, words: str) -> tuple[str | None, str | None]:
+    """Resolve "sentry_01", "the drone" or "the crate" to an entity id. Returns (id, None) or (None, why not)."""
+    ids = {e["id"]: e for e in spec["entities"]}
+    name = re.sub(r"^(?:the|a|an|that|this)\s+", "", words.strip())
+    if name in ids:
+        return name, None
+    word = name.replace(" ", "_")
+    stems = {word, word.rstrip("s")}
+    found = []
+    for e in spec["entities"]:
+        asset = catalogue.assets().get(e["asset_id"], {})
+        labels = {e["kind"], e["id"].rsplit("_", 1)[0], e["asset_id"].split(".")[-1], *e["asset_id"].split(".")[-1].split("_"),
+                  *asset.get("tags", []), *str(asset.get("record", {}).get("name", "")).lower().split()}
+        if _is_hostile(e):
+            labels |= {"drone", "enemy", "sentry", "hostile", "guard"}
+        if stems & {str(label).lower() for label in labels}:
+            found.append(e["id"])
+    if len(found) == 1:
+        return found[0], None
+    if not found:
+        return None, "No entity named %s exists in this project." % name
+    return None, "There are %d things that could be \"%s\": %s. Say which one by its id." % (len(found), name, ", ".join(found[:8]))
+
+
+def _edit_one(spec: dict, raw: str) -> dict:
+    """One change against `spec`. Returns {"commands", "changes"} or {"refused": message}."""
     t = _edit_words(raw)
+    # Units after a number say nothing the field does not already say: "2.5m", "6 m/s", "40 kg", "150 hp".
+    t = re.sub(r"(\d)\s?(?:m s|mps|kg|kilos?|kilograms?|metres?|meters?|hp|m)(?= |$)", r"\1", t)
+    low = raw.lower()
     commands: list[dict] = []
     changes: list[dict] = []
 
-    def module_number(mid: str, key: str, value: float, label: str, lo: float, hi: float) -> dict | None:
+    def module_number(mid: str, key: str, value: float, label: str, lo: float, hi: float) -> str | None:
         m = _module_cfg(spec, mid)
         if m is None:
-            return {"status": "unsupported", "message": "The %s module is not enabled in this game." % mid}
+            return "The %s module is not enabled in this game." % mid
         if not (lo <= value <= hi):
-            return {"status": "unsupported", "message": "%s must be between %s and %s." % (label, lo, hi)}
+            return "%s must be between %s and %s." % (label, lo, hi)
         cfg = dict(m["config"])
+        if cfg.get(key) == value:
+            return "%s is already %s." % (label, value)
         changes.append({"label": label, "before": cfg.get(key), "after": value})
         cfg[key] = value
         commands.append({"command": "module.configure", "parameters": {"id": mid, "version": m["version"], "config": cfg}})
         return None
 
-    def world_change(key: str, value, label: str) -> None:
+    def world_change(key: str, value, label: str) -> str | None:
         cfg = dict(spec["world"])
+        if cfg[key] == value:
+            return "%s is already %s." % (label, value)
         changes.append({"label": label, "before": cfg[key], "after": value})
         cfg[key] = value
         commands.append({"command": "world.configure", "parameters": cfg})
+        return None
+
+    def done(problem: str | None) -> dict:
+        return {"refused": problem} if problem else {"commands": commands, "changes": changes}
 
     numeric = [
-        (r"walk(?:ing)? speed (?:to |= ?)?" + _NUM, "movement", "walk_speed", "Walk speed (m/s)", 0.5, 12),
-        (r"(?:sprint|run(?:ning)?) speed (?:to |= ?)?" + _NUM, "movement", "sprint_speed", "Sprint speed (m/s)", 0.5, 20),
-        (r"jump height (?:to |= ?)?" + _NUM, "movement", "jump_height", "Jump height (m)", 0.1, 4),
-        (r"(?:inventory )?capacity (?:to |= ?)?" + _NUM, "inventory", "capacity_kg", "Inventory capacity (kg)", 1, 500),
-        (r"(?:max )?health (?:to |= ?)?" + _NUM, "attributes", "max_health", "Maximum health", 1, 10000),
-        (r"(?:interaction |interact )?(?:range|reach) (?:to |= ?)?" + _NUM, "interaction", "range_m", "Interaction range (m)", 0.5, 5),
-        (r"damage (?:to |= ?)?" + _NUM, "combat", "damage", "Attack damage", 0, 1000),
+        (r"walk(?:ing)? speed (?:to |= ?|of )?" + _NUM, "movement", "walk_speed", "Walk speed (m/s)", 0.5, 12),
+        (r"(?:sprint|run(?:ning)?) speed (?:to |= ?|of )?" + _NUM, "movement", "sprint_speed", "Sprint speed (m/s)", 0.5, 20),
+        (r"jump height (?:to |= ?|of )?" + _NUM, "movement", "jump_height", "Jump height (m)", 0.1, 4),
+        (r"(?:inventory )?capacity (?:to |= ?|of )?" + _NUM, "inventory", "capacity_kg", "Inventory capacity (kg)", 1, 500),
+        (r"(?:max )?health (?:to |= ?|of )?" + _NUM, "attributes", "max_health", "Maximum health", 1, 10000),
+        (r"(?:interaction |interact )?(?:range|reach) (?:to |= ?|of )?" + _NUM, "interaction", "range_m", "Interaction range (m)", 0.5, 5),
+        (r"damage (?:to |= ?|of )?" + _NUM, "combat", "damage", "Attack damage", 0, 1000),
     ]
     for pattern, mid, key, label, lo, hi in numeric:
         m = re.search(pattern, t)
         if m:
-            err = module_number(mid, key, float(m.group(1)), label, lo, hi)
-            if err:
-                return err
-            break
-    if not commands:
-        m = re.search(r"(?:vegetation |tree )?density (?:to |= ?)?" + _NUM, t)
-        if m and 0 <= float(m.group(1)) <= 1:
-            world_change("vegetation_density", float(m.group(1)), "Vegetation density")
-        elif re.search(r"\b(more|denser|thicker) (trees|vegetation|plants|forest)\b", t):
-            world_change("vegetation_density", round(min(1.0, spec["world"]["vegetation_density"] + 0.2), 2), "Vegetation density")
-        elif re.search(r"\b(fewer|less|sparser) (trees|vegetation|plants)\b", t):
-            world_change("vegetation_density", round(max(0.0, spec["world"]["vegetation_density"] - 0.2), 2), "Vegetation density")
-        elif (m := re.search(r"elevation (?:to |= ?)?" + _NUM, t)) and 0 <= float(m.group(1)) <= 100:
-            world_change("elevation_m", float(m.group(1)), "Elevation (m)")
-        elif (m := re.search(r"seed (?:to |= ?)?(\d{1,10})", t)) and int(m.group(1)) <= 2147483647:
-            world_change("seed", int(m.group(1)), "World seed")
-        elif re.search(r"\b(new|different|another|reroll|randomi[sz]e) (seed|world|map|terrain)\b", t):
-            world_change("seed", int(canonical_hash({"s": spec["world"]["seed"], "r": spec["revision"]})[:7], 16), "World seed")
-        elif (m := re.search(r"(?:world |map )?size (?:to |= ?)?(256|512)", t)):
-            world_change("size_m", int(m.group(1)), "World size (m)")
-        else:
-            for value, terms in LIGHTING.items():
-                if re.search(r"\b(make it|lighting|light|time of day|set)\b", t) and _find(t, terms):
-                    world_change("lighting", value, "Lighting")
-                    break
-    if not commands:
-        ids = {e["id"]: e for e in spec["entities"]}
-        m = re.search(r"\bmove ([a-z][a-z0-9_.-]*) to " + _NUM + r"[ ,]+" + _NUM, raw.lower())
+            return done(module_number(mid, key, float(m.group(1)), label, lo, hi))
+    for pattern, mid, key, label, lo, hi in _RELATIVE:
+        m = re.search(pattern, t)
         if m:
-            e = ids.get(m.group(1))
-            if e is None:
-                return {"status": "unsupported", "message": "No entity named %s exists in this project." % m.group(1)}
-            pos = [float(m.group(2)), e["position"][1], float(m.group(3))]
-            changes.append({"label": "Position of %s (x, z)" % e["id"], "before": [e["position"][0], e["position"][2]], "after": [pos[0], pos[2]]})
-            commands.append({"command": "entity.transform", "parameters": {"entity_id": e["id"], "position": pos,
-                                                                           "rotation_deg": e["rotation_deg"], "scale": e["scale"]}})
-        elif (m := re.search(r"\b(?:delete|remove) ([a-z][a-z0-9_.-]*)\s*$", raw.lower())):
-            if m.group(1) not in ids:
-                return {"status": "unsupported", "message": "No entity named %s exists in this project." % m.group(1)}
-            changes.append({"label": "Entity %s" % m.group(1), "before": "present", "after": "deleted"})
-            commands.append({"command": "entity.delete", "parameters": {"entity_id": m.group(1)}})
-        elif (m := re.search(r"\badd (?:a |an )?([a-z ]+?) at " + _NUM + r"[ ,]+" + _NUM, raw.lower())):
-            wanted = m.group(1).strip()
-            match = next((a for a, meta in catalogue.assets().items()
-                          if "prop" in meta["kinds"] and (wanted in meta["record"]["name"].lower() or wanted in meta["tags"]
-                                                          or wanted == a.split(".")[1].replace("_", " "))), None)
-            if match is None:
-                return {"status": "unsupported", "message": "No placeable prop matches '%s'. Open Asset Studio to browse the catalogue." % wanted}
-            n = 1
-            while "%s_%02d" % (match.split(".")[1], n) in ids:
-                n += 1
-            new_id = "%s_%02d" % (match.split(".")[1], n)
-            changes.append({"label": "New prop %s" % new_id, "before": None, "after": [float(m.group(2)), float(m.group(3))]})
-            commands.append({"command": "entity.create", "parameters": {
-                "id": new_id, "asset_id": match, "kind": "prop", "position": [float(m.group(2)), 0, float(m.group(3))],
-                "rotation_deg": [0, 0, 0], "scale": [1, 1, 1]}})
-        elif (m := re.search(r"\b(?:rename|retitle)(?: the game| it)? (?:to |as )?(.+)$", raw, re.IGNORECASE)):
-            title = m.group(1).strip().strip("\"'")[:100]
-            if title:
-                changes.append({"label": "Title", "before": spec["title"], "after": title})
-                commands.append({"command": "game.describe", "parameters": {"title": title}})
-        elif (m := re.search(r"\b(enable|disable) (?:the )?([a-z]+)(?: module)?\b", t)):
-            action, mid = m.group(1), m.group(2)
-            reg = catalogue.module_registry()
-            if mid not in reg["modules"]:
-                return {"status": "unsupported", "message": "There is no module named %s." % mid}
-            if action == "enable":
-                if reg["support"][mid] == "planned":
-                    return {"status": "unsupported", "message": "This mechanic isn't supported yet: the %s module is planned." % mid}
-                if _module_cfg(spec, mid):
-                    return {"status": "unsupported", "message": "The %s module is already enabled." % mid}
-                defaults = MODULE_DEFAULTS
-                changes.append({"label": "Module %s" % mid, "before": "disabled", "after": "enabled"})
-                commands.append({"command": "module.enable", "parameters": {"id": mid, "version": "1.0.0", "config": defaults.get(mid, {})}})
-            else:
-                if not _module_cfg(spec, mid):
-                    return {"status": "unsupported", "message": "The %s module is not enabled." % mid}
-                changes.append({"label": "Module %s" % mid, "before": "enabled", "after": "disabled"})
-                commands.append({"command": "module.disable", "parameters": {"id": mid}})
+            word = next(g for g in m.groups() if g)
+            module = _module_cfg(spec, mid)
+            if module is None:
+                return done("The %s module is not enabled in this game." % mid)
+            now = float(module["config"].get(key, MODULE_DEFAULTS.get(mid, {}).get(key, lo)))
+            step = now * 1.25 if word in _UP_WORDS else now / 1.25
+            value = min(hi, max(lo, round(step, 1)))
+            return done(module_number(mid, key, value, label, lo, hi))
+    world = spec["world"]
+    m = re.search(r"(?:vegetation |tree )?density (?:to |= ?|of )?" + _NUM, t)
+    if m:
+        density = float(m.group(1))
+        density = density / 100.0 if 1 < density <= 100 else density            # "80%" is 0.8
+        if not (0 <= density <= 1):
+            return done("Vegetation density must be between 0 and 1.")
+        return done(world_change("vegetation_density", density, "Vegetation density"))
+    if re.search(r"\b(more|denser|thicker|extra) (trees|vegetation|plants|forest|bushes)\b", t):
+        return done(world_change("vegetation_density", round(min(1.0, world["vegetation_density"] + 0.2), 2), "Vegetation density"))
+    if re.search(r"\b(fewer|less|sparser|thinner) (trees|vegetation|plants|forest|bushes)\b", t):
+        return done(world_change("vegetation_density", round(max(0.0, world["vegetation_density"] - 0.2), 2), "Vegetation density"))
+    if (m := re.search(r"elevation (?:to |= ?|of )?" + _NUM, t)):
+        if not (0 <= float(m.group(1)) <= 100):
+            return done("Elevation must be between 0 and 100 metres.")
+        return done(world_change("elevation_m", float(m.group(1)), "Elevation (m)"))
+    if re.search(r"\b(hillier|more hills|more mountains|steeper|more rugged)\b", t):
+        return done(world_change("elevation_m", float(min(100, world["elevation_m"] + 8)), "Elevation (m)"))
+    if re.search(r"\b(flatter|fewer hills|less hilly|less steep|smoother)\b", t):
+        return done(world_change("elevation_m", float(max(0, world["elevation_m"] - 8)), "Elevation (m)"))
+    if (m := re.search(r"seed (?:to |= ?)?(\d{1,10})", t)):
+        if int(m.group(1)) > 2147483647:
+            return done("The seed must be at most 2147483647.")
+        return done(world_change("seed", int(m.group(1)), "World seed"))
+    if re.search(r"\b(new|different|another|reroll|randomi[sz]e) (seed|world|map|terrain|layout)\b", t):
+        return done(world_change("seed", int(canonical_hash({"s": world["seed"], "r": spec["revision"]})[:7], 16), "World seed"))
+    if (m := re.search(r"(?:world |map )?size (?:to |= ?|of )?" + _NUM, t)):
+        if float(m.group(1)) not in WORLD_SIZES:
+            return done("Worlds are 256 m or 512 m across. Try: set world size to 512")
+        return done(world_change("size_m", int(float(m.group(1))), "World size (m)"))
+    if re.search(r"\b(bigger|larger|huge|enlarge|expand)\b.*\b(world|map|island|area)\b|\b(world|map|island|area)\b.*\b(bigger|larger)\b", t):
+        if world["size_m"] >= max(WORLD_SIZES):
+            return done("The world is already 512 m across, the largest Kiln builds.")
+        return done(world_change("size_m", 512, "World size (m)"))
+    if re.search(r"\b(smaller|shrink|tinier)\b.*\b(world|map|island|area)\b|\b(world|map|island|area)\b.*\bsmaller\b", t):
+        if world["size_m"] <= min(WORLD_SIZES):
+            return done("The world is already 256 m across, the smallest Kiln builds.")
+        return done(world_change("size_m", 256, "World size (m)"))
+    if re.search(r"\b(darker|dimmer|gloomier|moodier)\b", t):
+        at = _DARKER.index(world["lighting"])
+        if at == len(_DARKER) - 1:
+            return done("Dusk is the darkest lighting there is. Night isn't supported yet.")
+        return done(world_change("lighting", _DARKER[at + 1], "Lighting"))
+    if re.search(r"\b(brighter|lighter|sunnier)\b", t):
+        at = _DARKER.index(world["lighting"])
+        if at == 0:
+            return done("Day is the brightest lighting there is.")
+        return done(world_change("lighting", _DARKER[at - 1], "Lighting"))
+    for value, terms in LIGHTING.items():
+        if re.search(r"\b(make|lighting|light|time of day|set|change|switch|turn)\b", t) and _find(t, terms):
+            return done(world_change("lighting", value, "Lighting"))
+    ids = {e["id"]: e for e in spec["entities"]}
+    if (m := re.search(r"\bmove (.+?) to " + _NUM + r"[ ,]+" + _NUM, low)):
+        entity_id, why = _entity_named(spec, m.group(1))
+        if entity_id is None:
+            return done(why)
+        e = ids[entity_id]
+        pos = [float(m.group(2)), e["position"][1], float(m.group(3))]
+        changes.append({"label": "Position of %s (x, z)" % e["id"], "before": [e["position"][0], e["position"][2]], "after": [pos[0], pos[2]]})
+        commands.append({"command": "entity.transform", "parameters": {"entity_id": e["id"], "position": pos,
+                                                                       "rotation_deg": e["rotation_deg"], "scale": e["scale"]}})
+        return done(None)
+    if (m := re.search(r"\b(?:delete|remove|get rid of) ((?:the |a |an |that |this )?[a-z][a-z0-9_.-]*(?: [a-z]+)?)\s*$", low.strip(" .!"))):
+        entity_id, why = _entity_named(spec, m.group(1))
+        if entity_id is None:
+            return done(why)
+        changes.append({"label": "Entity %s" % entity_id, "before": "present", "after": "deleted"})
+        commands.append({"command": "entity.delete", "parameters": {"entity_id": entity_id}})
+        return done(None)
+    if (m := re.search(r"\b(?:add|place|put|spawn) (?:a |an |one )?([a-z ]+?) at " + _NUM + r"[ ,]+" + _NUM, low)):
+        wanted = m.group(1).strip()
+        wanted = re.sub(r"^(?:new|another|more|big|small|large) ", "", wanted)
+        placeable = {a: meta for a, meta in catalogue.assets().items() if {"prop", "building"} & set(meta["kinds"])}
+        match = next((a for a, meta in placeable.items()                      # the asset's own name first, then its tags
+                      if wanted == a.split(".")[1].replace("_", " ") or wanted == meta["record"]["name"].lower()), None) or \
+            next((a for a, meta in placeable.items() if wanted in meta["record"]["name"].lower() or wanted in meta["tags"]), None)
+        if match is None:
+            names = sorted(a.split(".")[1].replace("_", " ") for a in placeable)
+            return done("Nothing in the catalogue that can be placed matches '%s'. You can place: %s." % (wanted, ", ".join(names)))
+        kind = "prop" if "prop" in placeable[match]["kinds"] else "building"
+        n = 1
+        while "%s_%02d" % (match.split(".")[1], n) in ids:
+            n += 1
+        new_id = "%s_%02d" % (match.split(".")[1], n)
+        changes.append({"label": "New %s %s" % (kind, new_id), "before": None, "after": [float(m.group(2)), float(m.group(3))]})
+        commands.append({"command": "entity.create", "parameters": {
+            "id": new_id, "asset_id": match, "kind": kind, "position": [float(m.group(2)), 0, float(m.group(3))],
+            "rotation_deg": [0, 0, 0], "scale": [1, 1, 1]}})
+        return done(None)
+    if (m := re.search(r"\b(?:rename|retitle|call)(?: the game| this game| it| this)? (?:to |as )?(.+)$", raw, re.IGNORECASE)):
+        title = " ".join(m.group(1).strip().strip("\"'").split())[:100]
+        if not title:
+            return done("Say the new title: rename the game to <title>")
+        if title == spec["title"]:
+            return done("The game is already called %s." % title)
+        changes.append({"label": "Title", "before": spec["title"], "after": title})
+        commands.append({"command": "game.describe", "parameters": {"title": title}})
+        return done(None)
+    if (m := re.search(r"\b(enable|disable) (?:the )?([a-z]+)(?: module)?\b", t)):
+        action, mid = m.group(1), m.group(2)
+        reg = catalogue.module_registry()
+        if mid not in reg["modules"]:
+            return done("There is no module named %s." % mid)
+        if action == "enable":
+            if reg["support"][mid] == "planned":
+                return done("This mechanic isn't supported yet: the %s module is planned." % mid)
+            if _module_cfg(spec, mid):
+                return done("The %s module is already enabled." % mid)
+            changes.append({"label": "Module %s" % mid, "before": "disabled", "after": "enabled"})
+            commands.append({"command": "module.enable", "parameters": {"id": mid, "version": "1.0.0", "config": MODULE_DEFAULTS.get(mid, {})}})
+        else:
+            if not _module_cfg(spec, mid):
+                return done("The %s module is not enabled." % mid)
+            changes.append({"label": "Module %s" % mid, "before": "enabled", "after": "disabled"})
+            commands.append({"command": "module.disable", "parameters": {"id": mid}})
+        return done(None)
+    if re.search(r"\b(?:add|more|another|extra|spawn|fewer|less)\b.*\b(?:enem\w*|drones?|sentr\w*|hostiles?|guards?)\b", t):
+        return {"refused": "Kiln Director can't add enemies or change how many there are yet. A game has the one sentry drone "
+                           "its kind of game places, and only where combat is part of it."}
+    if re.search(r"\b(?:drone|enemy|sentry|hostile)s?\b.*\b(?:speed|faster|slower|health|tougher|weaker|stronger)\b", t):
+        return {"refused": "Kiln Director can't change the sentry drone's speed or health yet. It can move or delete the drone, "
+                           "and change how much damage your own attacks do."}
+    if re.search(r"\b(?:objective|objectives|goal|goals|quest|quests|mission)\b", t):
+        return {"refused": "Kiln Director can't change objectives yet. They come from the kind of game. In Kiln Studio you can "
+                           "move the things an objective points at."}
+    if re.search(r"\b(?:harder|easier|more difficult|less difficult|tougher|more challenging)\b", t):
+        return {"refused": "There is no single difficulty setting. These edits change how hard the game is:"}
+    for terms, message in UNSUPPORTED:
+        if _find(t, terms):
+            return {"refused": message, "known": True}
+    return {"refused": None}
+
+
+def _suggestions(spec: dict, raw: str) -> list[str]:
+    """The supported edits nearest to a request that was not understood, with this game's own numbers and ids."""
+    t = _edit_words(raw)
+    world = spec["world"]
+
+    def has(pattern: str) -> bool:
+        return re.search(r"\b(?:%s)" % pattern, t) is not None
+
+    def module_value(mid: str, key: str, factor: float, digits: int = 1) -> float | None:
+        m = _module_cfg(spec, mid)
+        return None if m is None or key not in m["config"] else round(float(m["config"][key]) * factor, digits)
+    out: list[str] = []
+    hostile = next((e["id"] for e in spec["entities"] if _is_hostile(e)), None)
+    if has("dark|night|light|bright|mood|gloom|sun|time|atmospher"):
+        out += ["make it %s" % v for v in _DARKER if v != world["lighting"]]
+    if has("fast|slow|speed|quick|sprint|run|walk"):
+        for mid, key, label, factor in (("movement", "walk_speed", "walk speed", 1.25), ("movement", "sprint_speed", "sprint speed", 1.25)):
+            value = module_value(mid, key, factor)
+            if value is not None:
+                out.append("set %s to %s" % (label, value))
+    if has("hard|easy|easier|difficult|challeng|tough|danger|safe"):
+        health = module_value("attributes", "max_health", 0.6, 0)
+        if health is not None:
+            out.append("set health to %d" % health)
+        damage = module_value("combat", "damage", 0.75, 0)
+        if damage is not None:
+            out.append("set damage to %d" % damage)
+        if hostile is None:
+            out.append("set walk speed to %s" % (module_value("movement", "walk_speed", 0.85) or 4))
+    if has("enem|drone|hostile|sentr|guard|monster|zombie|fight|combat"):
+        if hostile is not None:
+            out += ["delete %s" % hostile, "move %s to 20, 20" % hostile]
+        damage = module_value("combat", "damage", 1.25, 0)
+        if damage is not None:
+            out.append("set damage to %d" % damage)
+    if has("big|large|small|size|world|map|huge|tiny"):
+        out.append("set world size to %d" % (256 if world["size_m"] == 512 else 512))
+    if has("tree|forest|plant|vegetation|bush|grass|jungle"):
+        out += ["more trees", "fewer trees"]
+    if has("hill|mountain|flat|terrain|steep|valley"):
+        out.append("set elevation to %d" % (4 if world["elevation_m"] >= 12 else 22))
+    if has("add|place|put|spawn|crate|barrel|rock|props?\\b|objects?\\b"):
+        out.append("add a crate at 10, 20")
+    if has("jump"):
+        value = module_value("movement", "jump_height", 1.25)
+        if value is not None:
+            out.append("set jump height to %s" % value)
+    if has("health|life|lives|hp"):
+        value = module_value("attributes", "max_health", 1.5, 0)
+        if value is not None:
+            out.append("set health to %d" % value)
+    if has("name|title|call"):
+        out.append("rename the game to <title>")
+    seen: list[str] = []
+    for s in out:
+        if s not in seen:
+            seen.append(s)
+    return seen[:4]
+
+
+def _apply_locally(spec: dict, command: dict) -> None:
+    """Carry one proposed command into the working copy, so the next part of a compound request starts from it."""
+    name, p = command["command"], command["parameters"]
+    if name == "module.configure":
+        for m in spec["modules"]:
+            if m["id"] == p["id"]:
+                m["config"] = dict(p["config"])
+    elif name == "module.enable":
+        spec["modules"].append({"id": p["id"], "version": p["version"], "config": dict(p["config"])})
+    elif name == "module.disable":
+        spec["modules"] = [m for m in spec["modules"] if m["id"] != p["id"]]
+    elif name == "world.configure":
+        spec["world"] = dict(p)
+    elif name == "game.describe":
+        spec.update({k: v for k, v in p.items()})
+    elif name == "entity.delete":
+        spec["entities"] = [e for e in spec["entities"] if e["id"] != p["entity_id"]]
+    elif name == "entity.create":
+        spec["entities"].append(dict(p))
+    elif name == "entity.transform":
+        for e in spec["entities"]:
+            if e["id"] == p["entity_id"]:
+                e.update(position=p["position"], rotation_deg=p["rotation_deg"], scale=p["scale"])
+
+
+def propose_edit(spec: dict, text: str) -> dict:
+    """Translate an instruction into typed authoring commands. Never applies anything.
+
+    A request may hold several changes joined by "and", "then" or commas. Every part that is understood becomes a
+    command; every part that is not is listed under `skipped` with the reason, so nothing is dropped without a
+    word. A request that is not understood at all gets `suggestions`: the nearest supported edits for this game.
+    """
+    import copy
+    raw = text.strip()[:500]
+    work = copy.deepcopy(spec)
+    commands: list[dict] = []
+    changes: list[dict] = []
+    skipped: list[dict] = []
+    parts = _split_request(raw)
+    for part in parts:
+        result = _edit_one(work, part)
+        if "commands" in result:
+            for command in result["commands"]:
+                # Two changes to the same module or to the world become one command with both changes in it.
+                same = next((c for c in commands if c["command"] == command["command"] and command["command"] in ("module.configure", "world.configure")
+                             and (command["command"] == "world.configure" or c["parameters"]["id"] == command["parameters"]["id"])), None)
+                if same is not None:
+                    same["parameters"] = command["parameters"]
+                else:
+                    commands.append(command)
+                _apply_locally(work, command)
+            changes += result["changes"]
+        else:
+            skipped.append({"text": part, "message": result["refused"] or "This part wasn't understood.",
+                            "suggestions": [] if result.get("known") else _suggestions(spec, part)})
     if not commands:
-        for terms, message in UNSUPPORTED:
-            if _find(t, terms):
-                return {"status": "unsupported", "message": message, "provider": PROVIDER, "supported": SUPPORTED_EDITS}
-        return {"status": "unsupported", "provider": PROVIDER, "supported": SUPPORTED_EDITS,
-                "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."}
+        first = skipped[0] if skipped else {"message": None, "suggestions": []}
+        understood_refusal = len(skipped) == 1 and first["message"] != "This part wasn't understood."
+        suggestions = _suggestions(spec, raw)
+        return {"status": "unsupported", "provider": PROVIDER, "supported": SUPPORTED_EDITS, "suggestions": suggestions,
+                "message": first["message"] if understood_refusal else
+                ("Kiln Director didn't understand that. It follows a fixed list of edit commands%s"
+                 % (". These are the closest ones for this game:" if suggestions else ".")),
+                "note": "Kiln Director matches a fixed list of commands. It is not a chat assistant and does not use AI."}
     destructive = any(c["command"] in ("entity.delete", "module.disable") for c in commands) or \
         any(c["command"] == "world.configure" and (c["parameters"]["seed"] != spec["world"]["seed"]
                                                    or c["parameters"]["size_m"] != spec["world"]["size_m"]
                                                    or c["parameters"]["biome"] != spec["world"]["biome"]) for c in commands)
-    return {"status": "proposal", "provider": PROVIDER, "commands": commands, "changes": changes,
+    regenerates = destructive and any(c["command"] == "world.configure" for c in commands)
+    return {"status": "proposal", "provider": PROVIDER, "commands": commands, "changes": changes, "skipped": skipped,
             "summary": "; ".join("%s: %s -> %s" % (c["label"], c["before"], c["after"]) for c in changes),
             "requires_approval": True, "destructive": destructive,
-            "note": "Regenerates the whole world layout." if destructive and commands[0]["command"] == "world.configure" else ""}
+            "note": "Regenerates the whole world layout." if regenerates else ""}
