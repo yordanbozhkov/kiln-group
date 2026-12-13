@@ -7,6 +7,7 @@ const MAX_SAVE_BYTES := 1024 * 1024
 
 var dir_path := ""
 var last_error := ""
+var last_sources: Array[String] = []   # for each read_candidates() entry: "primary" or "backup"
 
 
 func _init(p_dir: String) -> void:
@@ -17,11 +18,18 @@ func _path() -> String:
 	return dir_path.path_join("save.json")
 
 
+func primary_exists() -> bool:
+	return FileAccess.file_exists(_path())
+
+
 func exists() -> bool:
 	return FileAccess.file_exists(_path()) or FileAccess.file_exists(_path() + ".bak")
 
 
-func write(snapshot: Dictionary) -> bool:
+## Writes atomically. The current save.json becomes save.json.bak, unless `rotate_backup` is false: the caller
+## passes false when save.json holds a save it refused (damaged, or taken after a defeat), so that file is
+## replaced and the last good save in the backup survives.
+func write(snapshot: Dictionary, rotate_backup: bool = true) -> bool:
 	last_error = ""
 	if DirAccess.make_dir_recursive_absolute(dir_path) != OK and not DirAccess.dir_exists_absolute(dir_path):
 		last_error = "Cannot create save directory"
@@ -45,8 +53,11 @@ func write(snapshot: Dictionary) -> bool:
 		last_error = "Save verification failed"
 		return false
 	if FileAccess.file_exists(_path()):
-		DirAccess.remove_absolute(_path() + ".bak")
-		DirAccess.rename_absolute(_path(), _path() + ".bak")
+		if rotate_backup:
+			DirAccess.remove_absolute(_path() + ".bak")
+			DirAccess.rename_absolute(_path(), _path() + ".bak")
+		else:
+			DirAccess.remove_absolute(_path())
 	if DirAccess.rename_absolute(tmp, _path()) != OK:
 		last_error = "Cannot commit save file"
 		return false
@@ -56,6 +67,7 @@ func write(snapshot: Dictionary) -> bool:
 ## Returns the newest readable snapshot candidates: primary first, then the backup.
 func read_candidates() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	last_sources.clear()
 	for p: String in [_path(), _path() + ".bak"]:
 		if not FileAccess.file_exists(p):
 			continue
@@ -67,6 +79,7 @@ func read_candidates() -> Array[Dictionary]:
 		f.close()
 		if parsed_ok and typeof(json.data) == TYPE_DICTIONARY:
 			out.append(json.data)
+			last_sources.append("primary" if p == _path() else "backup")
 	return out
 
 

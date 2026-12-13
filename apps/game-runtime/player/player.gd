@@ -6,6 +6,8 @@ const GRAVITY := 19.6
 const EYE_HEIGHT := 1.62
 const CROUCH_EYE_HEIGHT := 1.05
 const MOUSE_SENSITIVITY := 0.0024
+const STICK_TURN_RATE := 3.0        # radians per second at full right-stick deflection
+const InputActions = preload("res://core/input_actions.gd")
 
 var movement: RefCounted            # Movement module (speeds)
 var camera: Camera3D
@@ -62,22 +64,29 @@ func _read_human_intent() -> void:
 		intent_jump = false
 		intent_crouch = false
 		return
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-		intent_move.y += 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-		intent_move.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		intent_move.x += 1.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		intent_move.x -= 1.0
-	intent_sprint = Input.is_physical_key_pressed(KEY_SHIFT)
-	intent_jump = Input.is_physical_key_pressed(KEY_SPACE)
-	intent_crouch = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
+	# Named actions (core/input_actions.gd): keyboard keys give full strength, a stick gives analogue strength.
+	intent_move = Input.get_vector(InputActions.MOVE_LEFT, InputActions.MOVE_RIGHT, InputActions.MOVE_BACK, InputActions.MOVE_FORWARD)
+	intent_sprint = Input.is_action_pressed(InputActions.SPRINT)
+	intent_jump = Input.is_action_pressed(InputActions.JUMP)
+	intent_crouch = Input.is_action_pressed(InputActions.CROUCH)
+
+
+## Right-stick look for gamepads (the mouse is handled per event in _unhandled_input).
+func _apply_stick_look(delta: float) -> void:
+	var look := Input.get_vector(InputActions.LOOK_LEFT, InputActions.LOOK_RIGHT, InputActions.LOOK_UP, InputActions.LOOK_DOWN)
+	if look.length_squared() < 0.0001:
+		return
+	rotation.y -= look.x * STICK_TURN_RATE * look_scale * delta
+	var dy := -look.y if invert_look else look.y
+	pitch = clampf(pitch - dy * STICK_TURN_RATE * 0.75 * look_scale * delta, -1.45, 1.45)
+	camera.rotation.x = pitch
 
 
 func _physics_process(delta: float) -> void:
 	if not scripted:
 		_read_human_intent()
+		if input_enabled:
+			_apply_stick_look(delta)
 	var speed: float = movement.walk_speed()
 	if intent_crouch:
 		speed = movement.crouch_speed()
@@ -115,6 +124,16 @@ func look_towards(target: Vector3) -> void:
 	var flat := Vector3(target.x - global_position.x, 0.0, target.z - global_position.z)
 	if flat.length_squared() > 0.0001:
 		rotation.y = atan2(-flat.x, -flat.z)
+
+
+## Turns the body and tilts the camera so the view centre points at `target` (used by the scripted player,
+## which then acts through the same aimed-target pick as a person).
+func aim_at(target: Vector3) -> void:
+	look_towards(target)
+	var eye := camera.global_position
+	var flat := Vector2(target.x - eye.x, target.z - eye.z).length()
+	pitch = clampf(atan2(target.y - eye.y, maxf(flat, 0.01)), -1.45, 1.45)
+	camera.rotation.x = pitch
 
 
 func forward() -> Vector3:

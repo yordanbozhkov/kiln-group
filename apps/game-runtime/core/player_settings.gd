@@ -1,6 +1,6 @@
 extends RefCounted
 ## Player preferences that belong to the person, not to a game: look sensitivity, inverted look and field of view.
-## Stored in user://settings.cfg (the same QuantaPreAlpha user folder as saves). Values are clamped on load and on
+## Stored in user://settings.cfg (the QuantaPreAlpha user folder; game saves live under Kiln's data folder). Values are clamped on load and on
 ## set, so a hand-edited or damaged file cannot produce an unusable camera. Only interactive play reads the file;
 ## scripted modes use the defaults so tests do not depend on a person's preferences.
 

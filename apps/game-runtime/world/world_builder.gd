@@ -8,6 +8,15 @@ const PALETTES := {
 	"island": {"low": Color("#6f8a4a"), "high": Color("#5a7a42"), "steep": Color("#8a8578"), "shore": Color("#cdbd8c")},
 	"industrial": {"low": Color("#6a665b"), "high": Color("#77736a"), "steep": Color("#5a5750"), "shore": Color("#6a665b")},
 }
+## Props are drawn in square chunks so the renderer can drop chunks outside the view (frustum culling) and,
+## for small props, beyond a distance. Small props (bushes, rocks) are short and cheap to lose in the fog, so
+## they use smaller chunks, a visibility range and no shadow; tall props (trees) keep their shadows and stay
+## visible to the horizon so the skyline does not change.
+const SMALL_PROP_MAX_HEIGHT_M := 2.0
+const SMALL_CHUNK_M := 32.0
+const LARGE_CHUNK_M := 64.0
+const SMALL_VISIBILITY_END_M := 130.0     # measured to the chunk centre; a chunk is at most 23 m across from it
+const SMALL_VISIBILITY_MARGIN_M := 10.0
 const LIGHTING := {
 	"day": {"sun": Color("#fff3d9"), "energy": 1.35, "pitch": -52.0, "yaw": 35.0, "top": Color("#3c6db0"),
 		"horizon": Color("#a8c3de"), "ambient": 0.9, "fog": Color("#b4c8dc"), "fog_density": 0.0022},
@@ -25,6 +34,9 @@ var water_level := -INF
 var has_water := false
 var root: Node3D
 var entity_nodes: Dictionary = {}     # entity id -> Node3D
+var entity_bodies: Dictionary = {}    # entity id -> StaticBody3D (an AnimatableBody3D for NPCs)
+var terrain_body: StaticBody3D
+var prop_stats: Dictionary = {}       # chunk counts for the prop MultiMeshes (reported by Kiln Check)
 var structure_rects: Array = []       # [{center: Vector2, half: Vector2}] for path planning
 var sun: DirectionalLight3D
 var environment: Environment
@@ -78,6 +90,10 @@ func build(parent: Node, pkg: RefCounted, quality: String = "balanced") -> Node3
 
 
 func _build_lighting(preset_name: String, quality: String) -> void:
+	# The package loader refuses lighting and biome values outside LIGHTING and PALETTES, so the fallback below
+	# is never expected; it only keeps a malformed call from crashing.
+	if not LIGHTING.has(preset_name):
+		push_warning("Unknown lighting %s; using day" % preset_name)
 	var p: Dictionary = LIGHTING.get(preset_name, LIGHTING["day"])
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
@@ -120,6 +136,8 @@ func _vary(i: int, j: int) -> float:
 
 
 func _build_terrain(biome: String) -> void:
+	if not PALETTES.has(biome):
+		push_warning("Unknown biome %s; using forest" % biome)
 	var pal: Dictionary = PALETTES.get(biome, PALETTES["forest"])
 	var half := size / 2.0
 	var verts := PackedVector3Array()
@@ -194,6 +212,7 @@ func _build_terrain(biome: String) -> void:
 	cs.scale = Vector3(cell, 1.0, cell)
 	body.add_child(cs)
 	root.add_child(body)
+	terrain_body = body
 
 
 func _build_water() -> void:
@@ -252,51 +271,93 @@ func _build_structures(list: Array) -> void:
 			"enterable": bool(prefab.get("enterable", false))})
 
 
+## True for props short enough to hide in the distance and to draw without a shadow.
+func is_small_prop(asset_id: String) -> bool:
+	var aabb := mesh_for(asset_id).get_aabb()
+	return aabb.end.y <= SMALL_PROP_MAX_HEIGHT_M
+
+
+## Groups prop rows by asset and chunk: "asset_index:cx:cz" -> rows. Pure, so the unit tests can check it.
+static func chunk_rows(rows: Array, small_assets: Dictionary) -> Dictionary:
+	var chunks: Dictionary = {}
+	for row: Array in rows:
+		var a := int(row[0])
+		var size := SMALL_CHUNK_M if small_assets.get(a, false) else LARGE_CHUNK_M
+		var key := "%d:%d:%d" % [a, int(floorf(float(row[1]) / 100.0 / size)), int(floorf(float(row[3]) / 100.0 / size))]
+		if not chunks.has(key):
+			chunks[key] = []
+		chunks[key].append(row)
+	return chunks
+
+
+static func row_transform(row: Array) -> Transform3D:
+	var scale := float(row[5]) / 1000.0
+	var basis := Basis(Vector3.UP, deg_to_rad(float(row[4]))).scaled(Vector3(scale, scale, scale))
+	return Transform3D(basis, Vector3(float(row[1]), float(row[2]), float(row[3])) / 100.0)
+
+
 func _build_props(instances: Dictionary) -> void:
 	var holder := Node3D.new()
 	holder.name = "Props"
 	root.add_child(holder)
+	var assets: Array = instances["assets"]
+	var small: Dictionary = {}
+	var solid: Dictionary = {}
+	for a in assets.size():
+		small[a] = is_small_prop(assets[a])
+		var is_solid := false
+		for part: Dictionary in _prefabs[assets[a]]["parts"]:
+			is_solid = is_solid or bool(part.get("solid", false))
+		solid[a] = is_solid
 	# Colliders are grouped into one static body per 32 m cell and attached only when complete. A single body
 	# holding every shape makes the physics engine rebuild one huge compound shape again and again.
 	var collider_cells: Dictionary = {}
-	var assets: Array = instances["assets"]
-	var buckets: Array = []
-	for a in assets.size():
-		buckets.append([])
 	for row: Array in instances["instances"]:
-		buckets[int(row[0])].append(row)
-	for a in assets.size():
-		var rows: Array = buckets[a]
-		if rows.is_empty():
+		var a := int(row[0])
+		if not solid[a]:
 			continue
-		var prefab: Dictionary = _prefabs[assets[a]]
-		var solid := false
-		for part: Dictionary in prefab["parts"]:
-			solid = solid or bool(part.get("solid", false))
+		var xf := row_transform(row)
+		var cell_key := Vector2i(int(floorf(xf.origin.x / 32.0)), int(floorf(xf.origin.z / 32.0)))
+		var body: StaticBody3D = collider_cells.get(cell_key)
+		if body == null:
+			body = StaticBody3D.new()
+			body.name = "PropColliders_%d_%d" % [cell_key.x, cell_key.y]
+			collider_cells[cell_key] = body
+		PrefabBuilder.add_colliders(body, _prefabs[assets[a]], xf)
+	# One MultiMesh per asset per chunk. Its bounds then cover only that chunk, so culling works.
+	var chunks := chunk_rows(instances["instances"], small)
+	var keys: Array = chunks.keys()
+	keys.sort()
+	var largest := 0
+	var shadowed := 0
+	for key: String in keys:
+		var rows: Array = chunks[key]
+		var a := int(key.get_slice(":", 0))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = mesh_for(assets[a])
 		mm.instance_count = rows.size()
 		for k in rows.size():
-			var row: Array = rows[k]
-			var scale := float(row[5]) / 1000.0
-			var basis := Basis(Vector3.UP, deg_to_rad(float(row[4]))).scaled(Vector3(scale, scale, scale))
-			var xf := Transform3D(basis, Vector3(float(row[1]), float(row[2]), float(row[3])) / 100.0)
-			mm.set_instance_transform(k, xf)
-			if solid:
-				var cell_key := Vector2i(int(floorf(xf.origin.x / 32.0)), int(floorf(xf.origin.z / 32.0)))
-				var body: StaticBody3D = collider_cells.get(cell_key)
-				if body == null:
-					body = StaticBody3D.new()
-					body.name = "PropColliders_%d_%d" % [cell_key.x, cell_key.y]
-					collider_cells[cell_key] = body
-				PrefabBuilder.add_colliders(body, prefab, xf)
+			mm.set_instance_transform(k, row_transform(rows[k]))
 		var mmi := MultiMeshInstance3D.new()
-		mmi.name = String(assets[a]).replace(".", "_")
+		mmi.name = "%s_%s_%s" % [String(assets[a]).replace(".", "_"), key.get_slice(":", 1), key.get_slice(":", 2)]
 		mmi.multimesh = mm
+		if small[a]:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = SMALL_VISIBILITY_END_M
+			mmi.visibility_range_end_margin = SMALL_VISIBILITY_MARGIN_M
+		else:
+			shadowed += 1
+		largest = maxi(largest, rows.size())
 		holder.add_child(mmi)
 	for body: StaticBody3D in collider_cells.values():
 		holder.add_child(body)
+	var small_count := 0
+	for row: Array in instances["instances"]:
+		small_count += 1 if small[int(row[0])] else 0
+	prop_stats = {"instances": instances["instances"].size(), "small_instances": small_count, "chunks": keys.size(),
+		"shadow_casting_chunks": shadowed, "max_instances_per_chunk": largest,
+		"small_chunk_m": SMALL_CHUNK_M, "large_chunk_m": LARGE_CHUNK_M, "small_visibility_end_m": SMALL_VISIBILITY_END_M}
 
 
 func _build_entity(e: Dictionary, pos: Vector3) -> void:
@@ -313,11 +374,19 @@ func _build_entity(e: Dictionary, pos: Vector3) -> void:
 	mi.name = "Mesh"
 	mi.mesh = mesh_for(e["asset_id"])
 	node.add_child(mi)
-	var body := StaticBody3D.new()
+	# NPCs move every tick, so their body is animatable: it pushes the player instead of being teleported into them.
+	var body: StaticBody3D
+	if e["kind"] == "npc":
+		var moving := AnimatableBody3D.new()
+		moving.sync_to_physics = false   # its parent node is placed from the session every physics tick
+		body = moving
+	else:
+		body = StaticBody3D.new()
 	body.name = "Body"
 	body.set_meta("entity_id", e["id"])
 	PrefabBuilder.add_colliders(body, _prefabs[e["asset_id"]], Transform3D.IDENTITY)
 	node.add_child(body)
+	entity_bodies[e["id"]] = body
 	if e["kind"] == "marker":
 		var beam := CylinderMesh.new()
 		beam.top_radius = 0.35

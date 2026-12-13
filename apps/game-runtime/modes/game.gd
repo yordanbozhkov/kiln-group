@@ -7,6 +7,11 @@ const Session = preload("res://gameplay/session.gd")
 const Player = preload("res://player/player.gd")
 const Hud = preload("res://ui/hud.gd")
 const SaveStore = preload("res://save/save_store.gd")
+const InputActions = preload("res://core/input_actions.gd")
+
+const NPC_RADIUS_M := 0.45         # obstacle probe reach ahead of a moving NPC
+const EYE_LINE_M := 1.2            # height of the sight line between an NPC and the player
+const TARGET_HEIGHTS: Array[float] = [0.6, 1.1, 0.25]   # points on a target tested for a clear view
 
 signal quit_requested(code: int)
 
@@ -23,6 +28,8 @@ var _request_counter := 0
 var _paused := false
 var _end_shown := ""
 var _attack_flash := 0.0
+var _attack_down := false          # the attack action is held (a trigger reports many events while held)
+var _write_rotates_backup := true  # false while save.json holds a save that was refused on load
 var settings: RefCounted = null     # player preferences; set by main.gd for play and playtest only
 
 
@@ -39,6 +46,8 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 	if not err.is_empty():
 		return err
 	session.terrain_height_fn = world.height
+	session.line_of_sight_fn = _npc_sees
+	session.move_blocked_fn = _npc_blocked
 	session.start()
 
 	player = Player.new()
@@ -62,7 +71,7 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 	hud.resume_requested.connect(_resume)
 	hud.save_requested.connect(func() -> void: save_game(true))
 	hud.quit_requested.connect(func() -> void:
-		save_game(false)
+		save_game(false)   # refused while the session is failed: the last good save stays in place
 		quit_requested.emit(0))
 	hud.retry_requested.connect(_retry)
 	hud.craft_requested.connect(func(recipe_id: String) -> void: craft(recipe_id))
@@ -81,6 +90,12 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 	return ""
 
 
+func _notification(what: int) -> void:
+	# Closing the window keeps progress, unless the player was defeated (then the last good save is kept).
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and session != null and player != null:
+		save_game(false)
+
+
 func _exit_tree() -> void:
 	if session != null:
 		session.stop()
@@ -88,7 +103,13 @@ func _exit_tree() -> void:
 
 
 func _try_load() -> void:
-	for candidate: Dictionary in saves.read_candidates():
+	var candidates: Array[Dictionary] = saves.read_candidates()
+	var sources: Array[String] = saves.last_sources.duplicate()
+	# A save.json that exists but cannot be used (unreadable, or taken after a defeat) must not push the last good
+	# save out of save.json.bak on the next write: that write replaces it instead.
+	_write_rotates_backup = not saves.primary_exists() or (not sources.is_empty() and sources[0] == "primary")
+	for index in candidates.size():
+		var candidate: Dictionary = candidates[index]
 		# Restore into a scratch session first so a rejected save cannot leave partial state behind.
 		var probe: RefCounted = Session.new()
 		if not probe.assemble(pkg.game, pkg.manifest["release_id"], pkg.prefabs, pkg.entity_positions).is_empty():
@@ -98,12 +119,14 @@ func _try_load() -> void:
 		probe.dispose()
 		if not err.is_empty():
 			load_message = "Save not loaded: " + err
+			if sources[index] == "primary":
+				_write_rotates_backup = false
 			continue
 		session.restore(candidate)
 		var ps: Variant = candidate.get("player", {})
 		if typeof(ps) == TYPE_DICTIONARY:
 			player.apply_state(ps)
-		load_message = "Save loaded"
+		load_message = "Save loaded" if sources[index] == "primary" else "Last good save loaded"
 		return
 
 
@@ -112,7 +135,14 @@ func save_game(announce: bool) -> bool:
 		if announce:
 			hud.toast("Playtest sessions are not saved", hud.T.WARNING)
 		return false
-	var ok: bool = saves.write(session.snapshot(player.state()))
+	if not session.can_save():
+		# Never write a defeated state: it would replace the last good save and lock the game on the defeat screen.
+		if announce:
+			hud.toast("Progress after a defeat is not saved", hud.T.WARNING)
+		return false
+	var ok: bool = saves.write(session.snapshot(player.state()), _write_rotates_backup)
+	if ok:
+		_write_rotates_backup = true
 	if announce:
 		hud.toast("Game saved" if ok else "Save failed: " + saves.last_error, hud.T.SUCCESS if ok else hud.T.ERROR)
 	return ok
@@ -149,7 +179,9 @@ func _reason(code: String) -> String:
 	return "Action unavailable (%s)" % code
 
 
-func _find_target() -> String:
+## The entity the player is aiming at: in interaction range, roughly in front of the camera and not hidden behind
+## anything solid. The keyboard, the gamepad and the scripted Kiln Check player all act only through this.
+func find_target() -> String:
 	if session.interaction == null:
 		return ""
 	var best := ""
@@ -169,10 +201,84 @@ func _find_target() -> String:
 		if facing < 0.35:
 			continue
 		var score := facing * 2.0 - to.length() * 0.15
-		if score > best_score:
+		if score > best_score and _visible_from(eye, id, pos):
 			best_score = score
 			best = id
 	return best
+
+
+## True when at least one point on the entity can be seen from `eye` (its own body does not count).
+func _visible_from(eye: Vector3, id: String, pos: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var exclude: Array[RID] = [player.get_rid()]
+	var body: StaticBody3D = world.entity_bodies.get(id)
+	if body != null:
+		exclude.append(body.get_rid())
+	for h: float in TARGET_HEIGHTS:
+		var q := PhysicsRayQueryParameters3D.create(eye, pos + Vector3(0, h, 0), 0xFFFFFFFF, exclude)
+		if space.intersect_ray(q).is_empty():
+			return true
+	return false
+
+
+## Interacts with what the player is aiming at, exactly as the interact key does.
+func interact_with_target() -> Dictionary:
+	var id := find_target()
+	if id.is_empty():
+		return {"ok": false, "code": "interaction.no_target"}
+	var kind: String = session.entities[id]["def"]["kind"]
+	if kind != "resource" and kind != "loot":
+		return {"ok": false, "code": "interaction.not_interactable", "target_id": id}
+	var res := interact(id)
+	res["target_id"] = id
+	return res
+
+
+## Attacks what the player is aiming at, exactly as the attack button does.
+func attack_target() -> Dictionary:
+	var id := find_target()
+	if session.combat == null or id.is_empty() or session.entities[id]["def"]["kind"] != "npc":
+		return {"ok": false, "code": "combat.no_target"}
+	var res := attack(id)
+	res["target_id"] = id
+	return res
+
+
+## Session query: can NPC `entity_id` at `from` see the player at `to`? Terrain and solid objects block the view.
+func _npc_sees(from: Vector3, to: Vector3, entity_id: String) -> bool:
+	var exclude: Array[RID] = [player.get_rid()]
+	var body: StaticBody3D = world.entity_bodies.get(entity_id)
+	if body != null:
+		exclude.append(body.get_rid())
+	var q := PhysicsRayQueryParameters3D.create(from + Vector3(0, EYE_LINE_M, 0), to + Vector3(0, EYE_LINE_M, 0), 0xFFFFFFFF, exclude)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Session query: would NPC `entity_id` walk into a solid prop, building or entity going from `from` to `to`?
+## Two short rays (knee and chest height) along the step, reaching NPC_RADIUS_M further; the ground is ignored.
+func _npc_blocked(from: Vector3, to: Vector3, entity_id: String) -> bool:
+	var flat := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	if flat.length_squared() < 0.000001:
+		return false
+	var ahead := flat + flat.normalized() * NPC_RADIUS_M
+	var end_ground := world.height(from.x + ahead.x, from.z + ahead.z) as float
+	var exclude: Array[RID] = [player.get_rid()]
+	if world.terrain_body != null:
+		exclude.append(world.terrain_body.get_rid())
+	var body: StaticBody3D = world.entity_bodies.get(entity_id)
+	if body != null:
+		exclude.append(body.get_rid())
+	var space := get_world_3d().direct_space_state
+	for h: float in [0.45, 1.1]:
+		var a := Vector3(from.x, from.y + h, from.z)
+		var b := Vector3(from.x + ahead.x, end_ground + h, from.z + ahead.z)
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 0xFFFFFFFF, exclude)).is_empty():
+			return true
+	return false
+
+
+func _menu_open() -> bool:
+	return _paused or (hud.inventory_panel != null and hud.inventory_panel.visible)
 
 
 func _prompt_for(id: String) -> String:
@@ -191,13 +297,15 @@ func _prompt_for(id: String) -> String:
 
 
 func _physics_process(delta: float) -> void:
-	if _paused:
+	# The pause menu and the inventory both stop the game: no hostile attacks while the player is crafting.
+	# Once an end panel is up the session no longer advances either.
+	if _menu_open() or (interactive and not _end_shown.is_empty()):
 		return
 	session.tick(delta)
 	session.update_player_position(player.global_position)
 	world.sync_entities(session)
 	if interactive:
-		target_id = _find_target()
+		target_id = find_target()
 		hud.set_prompt(_prompt_for(target_id))
 	if session.failed and _end_shown != "failed":
 		_show_end("failed")
@@ -218,32 +326,39 @@ func _show_end(kind: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not interactive:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key := (event as InputEventKey).physical_keycode
-		if key == KEY_ESCAPE:
-			if hud.inventory_panel != null and hud.inventory_panel.visible:
-				_set_inventory(false)
-			elif hud.end_panel.visible and not session.failed and not session.ended:
-				_resume()
-			elif not hud.end_panel.visible:
-				_set_paused(not _paused)
-		elif key == KEY_TAB and not _paused and not hud.end_panel.visible:
-			_set_inventory(not hud.inventory_panel.visible if hud.inventory_panel != null else false)
-		elif key == KEY_E and not _paused and player.input_enabled and not target_id.is_empty():
-			var kind: String = session.entities[target_id]["def"]["kind"]
-			if kind == "resource" or kind == "loot":
-				var res := interact(target_id)
-				if not res["ok"] and res["code"] != "gathering.cooldown":
-					hud.toast(_reason(res["code"]), hud.T.WARNING)
-		elif key == KEY_F5 and not _paused:
-			save_game(true)
-	elif event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			return
-		if session.combat != null and not target_id.is_empty() and session.entities[target_id]["def"]["kind"] == "npc":
-			var res := attack(target_id)
-			if not res["ok"] and res["code"] == "combat.out_of_range":
-				hud.toast("Target is out of reach", hud.T.WARNING)
+	# Named actions (core/input_actions.gd) serve keyboard, mouse and gamepad alike.
+	if event.is_action(InputActions.ATTACK):
+		var down := event.is_action_pressed(InputActions.ATTACK)
+		var fresh := down and not _attack_down
+		_attack_down = down
+		if fresh:
+			_attack_pressed(event)
+		return
+	if event.is_action_pressed(InputActions.PAUSE):
+		if hud.inventory_panel != null and hud.inventory_panel.visible:
+			_set_inventory(false)
+		elif hud.end_panel.visible and not session.failed and not session.ended:
+			_resume()
+		elif not hud.end_panel.visible:
+			_set_paused(not _paused)
+	elif event.is_action_pressed(InputActions.INVENTORY) and not _paused and not hud.end_panel.visible:
+		_set_inventory(not hud.inventory_panel.visible if hud.inventory_panel != null else false)
+	elif event.is_action_pressed(InputActions.INTERACT) and not _paused and player.input_enabled:
+		var res := interact_with_target()
+		if not res["ok"] and res["code"] not in ["gathering.cooldown", "interaction.no_target", "interaction.not_interactable"]:
+			hud.toast(_reason(res["code"]), hud.T.WARNING)
+	elif event.is_action_pressed(InputActions.SAVE) and not _paused:
+		save_game(true)
+
+
+func _attack_pressed(event: InputEvent) -> void:
+	if _menu_open() or not player.input_enabled or not _end_shown.is_empty():
+		return
+	if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	var res := attack_target()
+	if not res["ok"] and res["code"] == "combat.out_of_range":
+		hud.toast("Target is out of reach", hud.T.WARNING)
 
 
 func _set_inventory(open: bool) -> void:
@@ -252,6 +367,7 @@ func _set_inventory(open: bool) -> void:
 	if hud.inventory_panel.visible != open:
 		hud.toggle_inventory()
 	player.input_enabled = not open
+	player.set_physics_process(not open)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 
 

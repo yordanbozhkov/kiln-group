@@ -17,6 +17,7 @@ const Hud = preload("res://ui/hud.gd")
 const Game = preload("res://modes/game.gd")
 const Autopilot = preload("res://modes/autopilot.gd")
 const InputProbe = preload("res://modes/input_probe.gd")
+const InputActions = preload("res://core/input_actions.gd")
 
 const EXIT_OK := 0
 const EXIT_BAD_ARGS := 2
@@ -66,12 +67,14 @@ func _finish(code: int, data: Dictionary = {}) -> void:
 
 func _ready() -> void:
 	_parse_args()
+	InputActions.install()
 	var mode: String = args.get("mode", "play")
 	get_window().title = "Kiln"
 	if mode == "unit":
 		var tests: RefCounted = load("res://tests/unit_tests.gd").new()
 		tests.tmp_dir = String(args.get("tmp-dir", "")).replace("\\", "/")
-		var report: Dictionary = tests.run()
+		await get_tree().process_frame   # the scene-level checks add nodes to the root, which must be ready
+		var report: Dictionary = await tests.run()   # some checks step real physics frames
 		_finish(EXIT_OK if report["failed"] == 0 else EXIT_TEST_FAILED, report)
 		return
 	if mode == "edit":

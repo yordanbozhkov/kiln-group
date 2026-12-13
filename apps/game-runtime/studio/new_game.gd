@@ -392,9 +392,37 @@ func _check(p: Dictionary = {}) -> Dictionary:
 		choices.append(c)
 		if int(SEVERITY[c["status"]]) > int(SEVERITY[worst]):
 			worst = c["status"]
-	return {"overall": worst, "can_generate": _buildable_status(worst), "choices": choices,
-		"blocking": choices.filter(func(c: Dictionary) -> bool: return int(SEVERITY[c["status"]]) >= 2),
-		"limits": choices.filter(func(c: Dictionary) -> bool: return c["status"] == "preview")}
+	var blocking := choices.filter(func(c: Dictionary) -> bool: return int(SEVERITY[c["status"]]) >= 2)
+	return {"overall": worst, "can_generate": _buildable_status(worst), "choices": choices, "blocking": blocking,
+		"limits": choices.filter(func(c: Dictionary) -> bool: return c["status"] == "preview"),
+		"reason": _blocked_wording(blocking)}
+
+
+## The server's wording for a blocked set of choices (presets.blocked_reason): names the statuses that block.
+func _blocked_wording(blocking: Array) -> String:
+	var marks: Array[String] = []
+	for s: String in ["coming", "unavailable"]:
+		if blocking.any(func(c: Dictionary) -> bool: return c["status"] == s):
+			marks.append(_status_label(s))
+	if marks.is_empty():
+		return ""
+	return "Remove or change the choices marked %s to build this game." % " or ".join(PackedStringArray(marks))
+
+
+## The reason a check blocks building: its `reason` when the server (or the local check) gives one, else the
+## long-standing message.
+static func _reason_text(check: Variant) -> String:
+	if typeof(check) == TYPE_DICTIONARY:
+		var r: Variant = (check as Dictionary).get("reason")
+		if typeof(r) == TYPE_STRING and not String(r).strip_edges().is_empty():
+			return String(r)
+	return BLOCKED_REASON
+
+
+## A package reference from the API names a folder under the drafts directory: exactly 64 lowercase hex digits.
+static func valid_package_ref(ref: Variant) -> bool:
+	return typeof(ref) == TYPE_STRING and String(ref).length() == 64 \
+		and RegEx.create_from_string("^[0-9a-f]{64}$").search(String(ref)) != null
 
 
 static func _status_line(check: Dictionary) -> String:
@@ -591,7 +619,7 @@ func _fire() -> void:
 	var check := _check()
 	if _firing or not check["can_generate"]:
 		if not check["can_generate"]:
-			_set_status(BLOCKED_REASON, T.WARNING)
+			_set_status(_reason_text(check), T.WARNING)
 		return
 	_firing = true
 	fire_error = ""
@@ -607,7 +635,11 @@ func _fire() -> void:
 	var res := await _call(HTTPClient.METHOD_POST, "/projects", body, key)
 	if not res["ok"]:
 		_firing = false
-		fire_error = BLOCKED_REASON if res["data"].get("code", "") == "preset.blocked" else _message(res)
+		if res["data"].get("code", "") == "preset.blocked":
+			var details: Variant = res["data"].get("details")
+			fire_error = _reason_text((details as Dictionary).get("check") if typeof(details) == TYPE_DICTIONARY else null)
+		else:
+			fire_error = _message(res)
 		_render()
 		return
 	project = res["data"]
@@ -666,13 +698,17 @@ func _open_in_studio() -> Node:
 	if not res["ok"]:
 		_set_status("Could not open the project: %s" % _message(res), T.ERROR)
 		return null
+	var ref: Variant = res["data"].get("package_ref") if typeof(res["data"]) == TYPE_DICTIONARY else null
+	if not valid_package_ref(ref):
+		_set_status("Could not open the project: the API returned an invalid package reference", T.ERROR)
+		return null
 	var studio_script := load("res://studio/studio.gd") as GDScript
 	if studio_script == null or not studio_script.can_instantiate():
 		_set_status("The editor could not be loaded.", T.ERROR)
 		return null
 	var studio: Node = studio_script.new()
 	studio.args = {"mode": "edit", "api": _api, "project": String(project["id"]), "drafts": _drafts,
-		"package": _drafts.path_join(String(res["data"]["package_ref"]))}
+		"package": _drafts.path_join(String(ref))}
 	ui.visible = false
 	get_tree().auto_accept_quit = true        # the editor closes the usual way
 	get_parent().add_child(studio)
@@ -1387,13 +1423,13 @@ func _render_review() -> void:
 	var fire_row := HBoxContainer.new()
 	fire_row.add_theme_constant_override("separation", 8)
 	console_box.add_child(fire_row)
-	fire_button = _button("Fire it", BLOCKED_REASON if blocked else "Create the game and start the build (Enter)", _fire, true)
+	fire_button = _button("Fire it", _reason_text(check) if blocked else "Create the game and start the build (Enter)", _fire, true)
 	fire_button.disabled = blocked or _firing
 	fire_button.custom_minimum_size = Vector2(140, 44)
 	fire_row.add_child(fire_button)
 	fire_row.add_child(_keycap("Enter"))
 	if blocked:
-		console_box.add_child(_wrap(T.label(BLOCKED_REASON, 13, T.MIST), 420))
+		console_box.add_child(_wrap(T.label(_reason_text(check), 13, T.MIST), 420))
 	if not fire_error.is_empty():
 		var err := PanelContainer.new()
 		err.add_theme_stylebox_override("panel", T.box(Color(T.ROSE, 0.1), T.ROSE, 10, 2, 10))

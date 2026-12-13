@@ -55,6 +55,11 @@ var completed := false      # every objective done
 var ended := false          # a rule ended the session
 var failed := false         # player died
 var terrain_height_fn: Callable
+## Optional world queries supplied by the play scene (none in unit tests, where the world is open):
+## line_of_sight_fn(from: Vector3, to: Vector3, entity_id: String) -> bool   true when nothing solid is between
+## move_blocked_fn(from: Vector3, to: Vector3, entity_id: String) -> bool    true when a solid object is in the way
+var line_of_sight_fn: Callable
+var move_blocked_fn: Callable
 var event_log: Array[Dictionary] = []
 var log_lines: Array[String] = []
 var depth_guard_hits := 0
@@ -145,6 +150,8 @@ func dispose() -> void:
 	modules.clear()
 	module_order.clear()
 	terrain_height_fn = Callable()
+	line_of_sight_fn = Callable()
+	move_blocked_fn = Callable()
 
 
 func log_line(code: String, message: String) -> void:
@@ -154,6 +161,14 @@ func log_line(code: String, message: String) -> void:
 
 func terrain_height(x: float, z: float) -> float:
 	return terrain_height_fn.call(x, z) if terrain_height_fn.is_valid() else 0.0
+
+
+func has_line_of_sight(from: Vector3, to: Vector3, entity_id: String) -> bool:
+	return bool(line_of_sight_fn.call(from, to, entity_id)) if line_of_sight_fn.is_valid() else true
+
+
+func move_blocked(from: Vector3, to: Vector3, entity_id: String) -> bool:
+	return bool(move_blocked_fn.call(from, to, entity_id)) if move_blocked_fn.is_valid() else false
 
 
 ## Event bus. Presentation listens to the signal; objectives and rules react synchronously.
@@ -325,7 +340,16 @@ func restore(state: Dictionary) -> String:
 			var err: String = modules[id].restore(module_state[id])
 			if not err.is_empty():
 				return err
+	# A save taken after the player was defeated is never resumed: the caller falls back to the backup or a
+	# fresh start. (Saves are no longer written while the session is failed; this also recovers older files.)
+	if attributes != null and attributes.is_dead("player"):
+		return "Save was made after the player was defeated"
 	clock = maxf(0.0, float(state.get("clock", 0.0)))
 	ended = bool(state.get("ended", false))
-	failed = attributes != null and attributes.is_dead("player")
+	failed = false
 	return ""
+
+
+## True when a snapshot must not be written: the player has been defeated in this session.
+func can_save() -> bool:
+	return not failed and not (attributes != null and attributes.is_dead("player"))

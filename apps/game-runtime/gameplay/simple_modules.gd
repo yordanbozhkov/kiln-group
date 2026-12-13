@@ -120,7 +120,9 @@ class Combat extends ModuleBase:
 
 
 class Npc extends ModuleBase:
-	## Simple hostile state machine: idle -> chase -> attack. Direct steering over terrain (no navmesh).
+	## Simple hostile state machine: idle -> chase -> attack. Direct steering over terrain (no navmesh), with a
+	## line-of-sight test before noticing or hitting the player and a solid-obstacle test for every step.
+	const STEER_ANGLES: Array[float] = [0.0, 0.785, -0.785, 1.571, -1.571]   # radians: ahead, then 45 and 90 degrees
 	var brains: Dictionary = {}   # entity id -> {state, cooldown, home}
 
 	func start() -> void:
@@ -150,18 +152,33 @@ class Npc extends ModuleBase:
 			var pos: Vector3 = ent["position"]
 			var to_player := Vector2(session.player_position.x - pos.x, session.player_position.z - pos.z)
 			var dist := to_player.length()
+			# Sight is only tested when it matters: noticing the player from idle, and before each attack.
 			if dist > float(b["aggro"]) * 1.5:
 				b["state"] = "idle"
 			elif dist <= float(b["reach"]):
 				b["state"] = "attack"
-			elif dist <= float(b["aggro"]) or b["state"] == "chase":
+			elif b["state"] != "idle" or (dist <= float(b["aggro"]) and session.has_line_of_sight(pos, session.player_position, id)):
 				b["state"] = "chase"
 			if b["state"] == "chase" and dist > 0.01:
-				var step := to_player / dist * float(b["speed"]) * delta
-				var next := Vector3(pos.x + step.x, pos.y, pos.z + step.y)
-				next.y = session.terrain_height(next.x, next.z)
-				if absf(next.y - pos.y) <= 1.2:   # do not climb walls or cliffs
-					ent["position"] = next
+				_step(id, ent, to_player / dist, float(b["speed"]) * delta)
 			elif b["state"] == "attack" and float(b["cooldown"]) <= 0.0:
-				b["cooldown"] = float(b["interval"])
-				session.damage_player(float(b["damage"]), id)
+				if session.has_line_of_sight(pos, session.player_position, id):
+					b["cooldown"] = float(b["interval"])
+					session.damage_player(float(b["damage"]), id)
+				elif dist > 0.3:
+					_step(id, ent, to_player / dist, float(b["speed"]) * delta)   # a wall is between: work round it
+
+	## Moves one step towards `dir`, trying straight ahead first and then turning up to 90 degrees either way
+	## around a solid obstacle. Never climbs walls or cliffs, never passes through a solid prop or building.
+	func _step(id: String, ent: Dictionary, dir: Vector2, length: float) -> void:
+		var pos: Vector3 = ent["position"]
+		for angle: float in STEER_ANGLES:
+			var d := dir.rotated(angle) * length
+			var next := Vector3(pos.x + d.x, pos.y, pos.z + d.y)
+			next.y = session.terrain_height(next.x, next.z)
+			if absf(next.y - pos.y) > 1.2:
+				continue
+			if session.move_blocked(pos, next, id):
+				continue
+			ent["position"] = next
+			return

@@ -296,7 +296,7 @@ func _rebuild_from_draft() -> bool:
 		_log("Could not compile the draft: %s" % _message(res), T.ERROR)
 		return false
 	var ref := String(res["data"].get("package_ref", ""))
-	if ref.length() != 64 or not ref.is_valid_hex_number():
+	if ref.length() != 64 or RegEx.create_from_string("^[0-9a-f]{64}$").search(ref) == null:   # a folder name under the drafts directory
 		_log("The API returned an invalid package reference", T.ERROR)
 		return false
 	if not _load_package(_drafts.path_join(ref)):

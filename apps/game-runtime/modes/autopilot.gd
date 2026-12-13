@@ -19,11 +19,63 @@ var _stuck_time := 0.0
 var _last_pos := Vector3.ZERO
 var _unstick_time := 0.0
 var _unstick_dir := 1.0
+# Play measurements, reported under result["stats"].
+var _min_health := INF
+var _distance := 0.0
+var _attacks := 0
+var _interactions := 0
+var _prev_pos := Vector3.INF
 
 
 func _ready() -> void:
 	_build_blocked()
 	_run.call_deferred()
+
+
+func _physics_process(_delta: float) -> void:
+	var s: RefCounted = game.session
+	if s.attributes != null:
+		_min_health = minf(_min_health, s.attributes.health("player"))
+	var pos: Vector3 = game.player.global_position
+	if _prev_pos != Vector3.INF:
+		var step := Vector2(pos.x - _prev_pos.x, pos.z - _prev_pos.z).length()
+		if step < 2.0:   # ignore the return to safe ground after a fall
+			_distance += step
+	_prev_pos = pos
+
+
+## Aims at an entity and reports whether the shared target pick (range, facing, clear view) selects it, or an
+## entity that gives the same item.
+func _aim(id: String) -> bool:
+	var s: RefCounted = game.session
+	var ent: Dictionary = s.entities[id]
+	game.player.aim_at(ent["position"] + Vector3(0, 0.6, 0))
+	var picked: String = game.find_target()
+	if picked == id:
+		return true
+	if picked.is_empty() or not ent["def"].has("item_id"):
+		return false
+	return s.entities[picked]["def"].get("item_id", "") == ent["def"]["item_id"]
+
+
+## Walks round a target to find a spot with a clear view of it: tries closer, then to each side.
+func _find_view(id: String, reach: float) -> bool:
+	var s: RefCounted = game.session
+	var pos: Vector3 = s.entities[id]["position"]
+	var p: CharacterBody3D = game.player
+	var away := Vector3(p.global_position.x - pos.x, 0.0, p.global_position.z - pos.z)
+	if away.length() < 0.1:
+		away = Vector3(1, 0, 0)
+	away = away.normalized()
+	var errors_before: int = result["errors"].size()
+	for angle: float in [0.0, 1.2, -1.2, 2.4, -2.4, PI]:
+		var spot := pos + away.rotated(Vector3.UP, angle) * maxf(1.0, reach * 0.6)
+		await _travel(spot, 0.4, 20.0)
+		if _aim(id):
+			result["errors"].resize(errors_before)   # a spot that could not be reached does not matter now
+			result["view_searches"] = int(result.get("view_searches", 0)) + 1
+			return true
+	return false
 
 
 func _vertex(pos: Vector3) -> Vector2i:
@@ -218,8 +270,14 @@ func _acquire(item_id: String, quantity: int) -> bool:
 		var tries := 0
 		while s.inventory.count(item_id) < quantity and bool(s.entities[id]["alive"]) and tries < 400:
 			tries += 1
-			var res: Dictionary = game.interact(id)
-			if not res["ok"] and res["code"] != "gathering.cooldown":
+			# Same rules as a person: the target must be in range, in front and in clear view.
+			if not _aim(id) and not await _find_view(id, reach):
+				result["errors"].append("no clear view of %s" % id)
+				return false
+			var res: Dictionary = game.interact_with_target()
+			if res["ok"]:
+				_interactions += 1
+			elif res["code"] != "gathering.cooldown":
 				result["errors"].append("interact %s failed: %s" % [id, res["code"]])
 				return false
 			await _wait(0.12)
@@ -270,7 +328,10 @@ func _run() -> void:
 					var deadline: float = s.clock + OBJECTIVE_TIMEOUT_S
 					while ok and bool(s.entities[o["target_id"]]["alive"]) and s.clock < deadline and not s.failed:
 						ok = await _travel(s.entities[o["target_id"]]["position"], 1.8, 120.0)
-						game.attack(o["target_id"])
+						# Attack only what the shared target pick selects, and only when the weapon is ready.
+						if ok and s.combat.ready() and _aim(o["target_id"]):
+							_attacks += 1
+							game.attack_target()
 						await _wait(0.1)
 		await _wait(0.1)
 		var done: bool = s.objectives.completed.has(o["id"])
@@ -288,5 +349,8 @@ func _run() -> void:
 	result["player_position"] = [game.player.global_position.x, game.player.global_position.y, game.player.global_position.z]
 	result["event_count"] = s.event_log.size()
 	result["events"] = s.event_log.filter(func(e: Dictionary) -> bool: return e["event"] in ["objective.completed", "session.completed", "session.ended", "crafting.completed", "notify"])
+	result["stats"] = {"min_health": snappedf(_min_health, 0.1) if _min_health != INF else null,
+		"distance_m": snappedf(_distance, 0.1), "attacks": _attacks, "interactions": _interactions}
+	result["prop_chunks"] = game.world.prop_stats
 	result["rule_guards"] = {"depth_hits": s.depth_guard_hits, "budget_exceeded": s.rules.budget_exceeded if s.rules != null else 0}
 	finished.emit(result)

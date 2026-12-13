@@ -12,7 +12,9 @@ run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/use_custom_user_dir=true
 config/custom_user_dir_name="QuantaPreAlpha"
-; custom_user_dir_name is kept from the pre-rebrand build on purpose: saves live in %APPDATA%\QuantaPreAlpha.
+; custom_user_dir_name is kept from the pre-rebrand build on purpose: user:// is %APPDATA%\QuantaPreAlpha, which
+; holds the player's settings.cfg. Game saves are not stored there: Kiln passes --save-dir=<data_dir>/saves/<package hash>/<owner>.
+; Input actions (keyboard, mouse, gamepad) are registered at start-up by core/input_actions.gd, not in an [input] section.
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"
 boot_splash/bg_color=Color(0.0745, 0.1255, 0.2275, 1)

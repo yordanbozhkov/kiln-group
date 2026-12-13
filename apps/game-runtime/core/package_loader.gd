@@ -5,6 +5,10 @@ extends RefCounted
 const Schema = preload("res://core/schema.gd")
 
 const RUNTIME_VERSION := "0.1.0"
+## World look values this runtime can draw (world/world_builder.gd PALETTES and LIGHTING; the same values the
+## world contract allows). Anything else is refused rather than silently drawn as something different.
+const SUPPORTED_BIOMES: Array[String] = ["forest", "island", "industrial"]
+const SUPPORTED_LIGHTING: Array[String] = ["day", "overcast", "dusk"]
 const MANIFEST_MAX_BYTES := 256 * 1024
 const ALLOWED_FILES := {
 	"game.json": 2 * 1024 * 1024,
@@ -33,6 +37,30 @@ var prefabs: Dictionary = {}
 var instances: Dictionary = {}
 var entity_positions: Dictionary = {}   # entity id -> Vector3 (metres, resolved by the compiler)
 var heights := PackedFloat32Array()     # metres, row-major (z * samples + x)
+
+
+## A package built for runtime MAJOR.MINOR.PATCH runs here when MAJOR and MINOR match this runtime and its PATCH
+## is the same or lower: patch releases of the runtime only fix things, so every published game keeps working.
+static func runtime_version_supported(package_version: String, runtime_version: String = RUNTIME_VERSION) -> bool:
+	var want := _semver(package_version)
+	var have := _semver(runtime_version)
+	if want.is_empty() or have.is_empty():
+		return false
+	return want[0] == have[0] and want[1] == have[1] and want[2] <= have[2]
+
+
+## "1.2.3" -> [1, 2, 3]; anything else (missing parts, signs, suffixes, leading zeros beyond "0") -> [].
+static func _semver(text: String) -> Array[int]:
+	var out: Array[int] = []
+	var parts := text.split(".")
+	if parts.size() != 3:
+		return out
+	for part: String in parts:
+		if part.is_empty() or part.length() > 6 or not part.is_valid_int() or part.begins_with("+") or part.begins_with("-") \
+				or (part.length() > 1 and part.begins_with("0")):
+			return [] as Array[int]
+		out.append(part.to_int())
+	return out
 
 
 func _fail(code: String, message: String) -> bool:
@@ -68,7 +96,7 @@ func load_package(dir_path: String) -> bool:
 	if not err.is_empty():
 		return _fail("package.manifest_schema", "manifest " + err)
 	manifest = parsed
-	if manifest["runtime_version"] != RUNTIME_VERSION:
+	if not runtime_version_supported(String(manifest["runtime_version"])):
 		return _fail("package.runtime_version", "Package targets runtime %s; this runtime is %s"
 				% [manifest["runtime_version"], RUNTIME_VERSION])
 
@@ -115,7 +143,7 @@ func load_package(dir_path: String) -> bool:
 	game = game_parsed
 	if game["id"] != manifest["project_id"] or int(game["revision"]) != int(manifest["revision"]):
 		return _fail("package.identity", "Manifest identity does not match game.json")
-	if game["runtime_version"] != RUNTIME_VERSION:
+	if not runtime_version_supported(String(game["runtime_version"])):
 		return _fail("package.runtime_version", "Game targets an unsupported runtime version")
 
 	var prefabs_doc: Variant = _read_json("prefabs.json")
@@ -293,6 +321,10 @@ func _load_world() -> String:
 		return "unsupported world dimensions"
 	if size != int(game["world"]["size_m"]) or world["biome"] != game["world"]["biome"]:
 		return "world.json does not match game.json"
+	if typeof(world["biome"]) != TYPE_STRING or not SUPPORTED_BIOMES.has(world["biome"]):
+		return "biome %s is not supported by runtime %s" % [str(world["biome"]), RUNTIME_VERSION]
+	if typeof(world["lighting"]) != TYPE_STRING or not SUPPORTED_LIGHTING.has(world["lighting"]):
+		return "lighting %s is not supported by runtime %s" % [str(world["lighting"]), RUNTIME_VERSION]
 	if not _num_array(world["spawn_cm"], 3, -1000000.0, 1000000.0):
 		return "invalid spawn"
 	var terrain := FileAccess.get_file_as_bytes(root.path_join("world/terrain.bin"))

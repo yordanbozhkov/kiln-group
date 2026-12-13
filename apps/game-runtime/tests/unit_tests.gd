@@ -35,7 +35,7 @@ func run() -> Dictionary:
 	for test_name: String in names:
 		_current_failures = []
 		_events = []
-		call(test_name)
+		await call(test_name)
 		for s: RefCounted in _sessions:
 			s.dispose()
 		_sessions.clear()
@@ -581,3 +581,363 @@ func test_platform_art_is_named_by_id_and_tagged_while_a_placeholder() -> void:
 	var bare: Control = Art.view(id, Vector2(20, 20), false)
 	eq(bare.get_child_count(), 1, "the tag can be left to the caller for very small pictures")
 	bare.free()
+
+
+# ---- review fixes (2026-12-13): defeat and saving, hostile sight and movement, input, props, versions --------------
+
+const PackageLoader = preload("res://core/package_loader.gd")
+const InputActions = preload("res://core/input_actions.gd")
+const WorldBuilder = preload("res://world/world_builder.gd")
+
+
+func test_runtime_version_accepts_same_minor_and_older_patch() -> void:
+	for ok_pair: Array in [["0.1.0", "0.1.0"], ["0.1.0", "0.1.3"], ["0.1.2", "0.1.3"], ["1.4.9", "1.4.10"]]:
+		check(PackageLoader.runtime_version_supported(ok_pair[0], ok_pair[1]), "package %s must run on runtime %s" % ok_pair)
+	for bad_pair: Array in [["0.1.4", "0.1.3"], ["0.2.0", "0.1.3"], ["0.0.9", "0.1.3"], ["1.1.0", "0.1.0"],
+			["0.1", "0.1.0"], ["0.1.0.0", "0.1.0"], ["0.1.0-beta", "0.1.0"], ["0.1.x", "0.1.0"], ["", "0.1.0"],
+			["0.1.-1", "0.1.0"], ["0.1.+0", "0.1.0"], ["00.1.0", "0.1.0"], ["0.1.0", "garbage"]]:
+		check(not PackageLoader.runtime_version_supported(bad_pair[0], bad_pair[1]), "package %s must be refused by runtime %s" % bad_pair)
+	check(PackageLoader.runtime_version_supported(PackageLoader.RUNTIME_VERSION), "this runtime runs its own version")
+
+
+func test_world_look_values_match_the_builder_and_the_contract() -> void:
+	var biomes: Array[String] = []
+	biomes.assign(WorldBuilder.PALETTES.keys())
+	var lights: Array[String] = []
+	lights.assign(WorldBuilder.LIGHTING.keys())
+	biomes.sort()
+	lights.sort()
+	var want_b: Array[String] = PackageLoader.SUPPORTED_BIOMES.duplicate()
+	var want_l: Array[String] = PackageLoader.SUPPORTED_LIGHTING.duplicate()
+	want_b.sort()
+	want_l.sort()
+	eq(biomes, want_b, "the loader accepts exactly the biomes the world builder can draw")
+	eq(lights, want_l, "the loader accepts exactly the lighting the world builder can draw")
+	var contract: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://contracts/world.schema.json"))
+	var cb: Array[String] = []
+	cb.assign(contract["properties"]["biome"]["enum"])
+	var cl: Array[String] = []
+	cl.assign(contract["properties"]["lighting"]["enum"])
+	cb.sort()
+	cl.sort()
+	eq(cb, want_b, "biomes match world.schema.json")
+	eq(cl, want_l, "lighting matches world.schema.json")
+
+
+func test_defeated_session_cannot_save_and_a_defeated_save_is_refused() -> void:
+	var s := _progressed()
+	check(s.can_save(), "a living player can save")
+	var good: Dictionary = JSON.parse_string(JSON.stringify(s.snapshot({})))
+	s.damage_player(1000.0, "test")
+	check(s.failed and not s.can_save(), "no save is allowed once the player is defeated")
+	var dead: Dictionary = JSON.parse_string(JSON.stringify(s.snapshot({})))
+	var fresh := _session()
+	check(String(fresh.restore(dead)).contains("defeated"), "a save holding a defeated player is refused")
+	var again := _session()
+	eq(again.restore(good), "", "the last good save still loads")
+	check(not again.failed and again.can_save(), "a restored good save is playable")
+
+
+func test_save_store_replaces_a_refused_primary_without_losing_the_backup() -> void:
+	if tmp_dir.is_empty():
+		check(false, "--tmp-dir was not provided to the unit test run")
+		return
+	var store: RefCounted = SaveStore.new(tmp_dir.path_join("slot_refused"))
+	store.clear()
+	check(store.write({"n": 1}), "good save")
+	check(store.write({"n": 2}), "save that the game will refuse")
+	var c: Array[Dictionary] = store.read_candidates()
+	eq(store.last_sources, ["primary", "backup"] as Array[String], "candidates say where they came from")
+	eq(int(c[1]["n"]), 1, "good save is the backup")
+	check(store.write({"n": 3}, false), "write that replaces the refused primary")
+	c = store.read_candidates()
+	eq([int(c[0]["n"]), int(c[1]["n"])], [3, 1], "the refused save is replaced; the good backup survives")
+	check(store.write({"n": 4}), "normal write rotates again")
+	c = store.read_candidates()
+	eq([int(c[0]["n"]), int(c[1]["n"])], [4, 3], "normal rotation afterwards")
+	store.clear()
+
+
+func test_npc_needs_line_of_sight_to_notice_and_to_attack() -> void:
+	var s := _session()
+	s.line_of_sight_fn = func(_a: Vector3, _b: Vector3, _id: String) -> bool: return false
+	s.update_player_position(Vector3(34, 0, 0))             # inside aggro range, but out of sight
+	var before: Vector3 = s.entities["drone"]["position"]
+	_advance(s, 1.0)
+	eq(s.entities["drone"]["position"], before, "a hostile that cannot see the player does not notice them")
+	s.entities["drone"]["position"] = Vector3(35, 0, 0)    # within reach (1 m), a wall in between
+	_advance(s, 3.0)
+	eq(s.attributes.health("player"), 100.0, "no damage through a wall")
+	s.line_of_sight_fn = func(_a: Vector3, _b: Vector3, _id: String) -> bool: return true
+	_advance(s, 1.5)
+	check(s.attributes.health("player") < 100.0, "with a clear view the hostile attacks")
+
+
+func test_npc_does_not_walk_through_solid_objects() -> void:
+	var s := _session()
+	var walls := []
+	s.move_blocked_fn = func(_a: Vector3, _b: Vector3, _id: String) -> bool:
+		walls.append(1)
+		return true
+	s.update_player_position(Vector3(34, 0, 0))
+	var before: Vector3 = s.entities["drone"]["position"]
+	_advance(s, 1.0)
+	eq(s.entities["drone"]["position"], before, "fully blocked: the hostile stays put")
+	check(walls.size() > 0, "every step is tested against obstacles")
+	# Blocked straight ahead only: it steers round at an angle and still closes in.
+	s.move_blocked_fn = func(a: Vector3, b: Vector3, _id: String) -> bool:
+		return absf((b - a).normalized().z) < 0.1
+	_advance(s, 1.0)
+	var after: Vector3 = s.entities["drone"]["position"]
+	check(after.x < before.x and absf(after.z - before.z) > 0.1, "steers round an obstacle (moved to %s)" % str(after))
+
+
+func test_input_actions_keep_keyboard_defaults_and_add_gamepad() -> void:
+	InputActions.install()
+	var keys := {
+		InputActions.MOVE_FORWARD: [KEY_W, KEY_UP], InputActions.MOVE_BACK: [KEY_S, KEY_DOWN],
+		InputActions.MOVE_LEFT: [KEY_A, KEY_LEFT], InputActions.MOVE_RIGHT: [KEY_D, KEY_RIGHT],
+		InputActions.SPRINT: [KEY_SHIFT], InputActions.JUMP: [KEY_SPACE], InputActions.CROUCH: [KEY_CTRL, KEY_C],
+		InputActions.INTERACT: [KEY_E], InputActions.INVENTORY: [KEY_TAB], InputActions.PAUSE: [KEY_ESCAPE],
+		InputActions.SAVE: [KEY_F5]}
+	for action: StringName in keys.keys():
+		check(InputMap.has_action(action), "action %s exists" % action)
+		for k: Key in keys[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			ev.pressed = true
+			check(InputMap.event_is_action(ev, action), "%s is bound to %s (as the HUD hint says)" % [OS.get_keycode_string(k), action])
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	check(InputMap.event_is_action(click, InputActions.ATTACK), "left click attacks")
+	var stray := InputEventKey.new()
+	stray.physical_keycode = KEY_Q
+	stray.pressed = true
+	check(not InputMap.event_is_action(stray, InputActions.INTERACT), "other keys do not interact")
+	var buttons := {InputActions.JUMP: JOY_BUTTON_A, InputActions.INTERACT: JOY_BUTTON_X, InputActions.INVENTORY: JOY_BUTTON_Y,
+		InputActions.PAUSE: JOY_BUTTON_START, InputActions.CROUCH: JOY_BUTTON_B, InputActions.ATTACK: JOY_BUTTON_RIGHT_SHOULDER}
+	for action: StringName in buttons.keys():
+		var jb := InputEventJoypadButton.new()
+		jb.button_index = buttons[action]
+		jb.pressed = true
+		check(InputMap.event_is_action(jb, action), "gamepad button %d -> %s" % [buttons[action], action])
+	for pair: Array in [[InputActions.MOVE_FORWARD, JOY_AXIS_LEFT_Y, -1.0], [InputActions.MOVE_RIGHT, JOY_AXIS_LEFT_X, 1.0],
+			[InputActions.LOOK_LEFT, JOY_AXIS_RIGHT_X, -1.0], [InputActions.LOOK_DOWN, JOY_AXIS_RIGHT_Y, 1.0],
+			[InputActions.ATTACK, JOY_AXIS_TRIGGER_RIGHT, 1.0]]:
+		var jm := InputEventJoypadMotion.new()
+		jm.axis = pair[1]
+		jm.axis_value = pair[2]
+		check(InputMap.event_is_action(jm, pair[0]), "stick or trigger -> %s" % pair[0])
+	InputActions.install()
+	eq(InputMap.action_get_events(InputActions.INTERACT).size(), 2, "installing twice does not duplicate bindings")
+
+
+func test_props_are_chunked_with_ranges_and_shadows_by_size() -> void:
+	var wb: RefCounted = WorldBuilder.new()
+	wb._prefabs = {
+		"t.bush": {"parts": [{"shape": "sphere", "size": [0.5], "offset": [0, 0.5, 0], "color": "#336633"}]},
+		"t.tree": {"parts": [{"shape": "cylinder", "size": [0.3, 6.0], "offset": [0, 3.0, 0], "color": "#664422", "solid": true}]}}
+	wb.root = Node3D.new()
+	var rows: Array = []
+	for i in 40:   # bushes and trees spread over 160 m along x
+		rows.append([0, i * 400, 0, 0, 0, 1000])
+		rows.append([1, i * 400, 0, 500, 0, 1000])
+	wb._build_props({"assets": ["t.bush", "t.tree"], "instances": rows})
+	var props: Node3D = wb.root.get_node("Props")
+	var total := 0
+	var small_chunks := 0
+	var large_chunks := 0
+	for child: Node in props.get_children():
+		if child is MultiMeshInstance3D:
+			var mmi := child as MultiMeshInstance3D
+			total += mmi.multimesh.instance_count
+			if String(mmi.name).begins_with("t_bush"):
+				small_chunks += 1
+				eq(mmi.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "small props cast no shadow")
+				eq(mmi.visibility_range_end, WorldBuilder.SMALL_VISIBILITY_END_M, "small props have a visibility range")
+			else:
+				large_chunks += 1
+				eq(mmi.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "tall props keep their shadow")
+				eq(mmi.visibility_range_end, 0.0, "tall props stay visible to the horizon")
+			check(mmi.multimesh.get_aabb().size.x <= 64.5, "a chunk's bounds cover one chunk, not the world")
+	eq(total, 80, "every instance is drawn exactly once")
+	eq(small_chunks, 5, "160 m of bushes in 32 m chunks")
+	eq(large_chunks, 3, "160 m of trees in 64 m chunks")
+	eq(int(wb.prop_stats["chunks"]), 8, "stats count the chunks")
+	wb.root.free()
+
+
+# ---- the play scene, headless: targeting, sight, pause and saving with real physics -------------------------------
+
+class FakePackage extends RefCounted:
+	var game: Dictionary
+	var manifest: Dictionary
+	var prefabs: Dictionary
+	var entity_positions: Dictionary
+	var world: Dictionary
+	var heights := PackedFloat32Array()
+	var instances: Dictionary = {"assets": [], "instances": []}
+
+
+func _scene_package(positions: Dictionary) -> RefCounted:
+	var pkg := FakePackage.new()
+	pkg.game = _spec()
+	pkg.manifest = {"release_id": "r-scene"}
+	var box := {"parts": [{"shape": "box", "size": [0.8, 1.0, 0.8], "offset": [0, 0.5, 0], "color": "#888888", "solid": true}], "footprint_m": 0.8}
+	pkg.prefabs = {"builtin.any": box,
+		"test.wall": {"parts": [{"shape": "box", "size": [0.4, 3.0, 6.0], "offset": [0, 1.5, 0], "color": "#777777", "solid": true}], "footprint_m": [0.4, 6.0]}}
+	pkg.entity_positions = positions
+	pkg.world = {"size_m": 256, "samples": 129, "cell_m": 2, "water_level_cm": null, "lighting": "day", "biome": "forest",
+		"spawn_cm": [0, 0, 0], "structures": [{"id": "wall", "asset_id": "test.wall", "position_cm": [-130, 0, 0], "rot_deg": 0}]}
+	pkg.heights.resize(129 * 129)
+	pkg.heights.fill(0.0)
+	return pkg
+
+
+func _scene(pkg: RefCounted, save_dir: String) -> Node3D:
+	var tree := Engine.get_main_loop() as SceneTree
+	var hud: CanvasLayer = load("res://ui/hud.gd").new()
+	tree.root.add_child(hud)
+	var game: Node3D = load("res://modes/game.gd").new()
+	tree.root.add_child(game)
+	var err: String = game.setup(pkg, hud, save_dir, false, "low")
+	check(err.is_empty(), "scene setup: " + err)
+	return game
+
+
+func _drop(game: Node3D) -> void:
+	var hud: CanvasLayer = game.hud
+	game.free()
+	hud.free()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await (Engine.get_main_loop() as SceneTree).physics_frame
+
+
+func _read_save(dir: String) -> Dictionary:
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("save.json")))
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+
+func _dead(snapshot: Dictionary) -> bool:
+	return bool(snapshot.get("modules", {}).get("attributes", {}).get("pools", {}).get("player", {}).get("dead", false))
+
+
+func test_scene_targeting_and_hostile_sight_respect_walls() -> void:
+	# The wall stands at x = -1.3 (0.4 m thick, 3 m tall, 6 m wide). The cache is behind it, the tree in the open.
+	var positions := POSITIONS.duplicate()
+	positions["cache"] = Vector3(-3, 0, 0)
+	var game := _scene(_scene_package(positions), "")
+	await _frames(4)
+	var p: CharacterBody3D = game.player
+	p.global_position = Vector3(0, 0.05, 0)
+	p.aim_at(Vector3(2, 0.6, 0))
+	await _frames(1)
+	eq(game.find_target(), "tree", "the tree in the open is picked")
+	p.aim_at(Vector3(-3, 0.6, 0))
+	eq(game.find_target(), "", "the cache behind the wall is not picked")
+	eq(game.interact_with_target()["code"], "interaction.no_target", "so it cannot be looted through the wall")
+	check(not game.session.has_line_of_sight(Vector3(-4, 0, 0), Vector3(0, 0, 0), "drone"), "the wall blocks a hostile's view")
+	check(game.session.has_line_of_sight(Vector3(0, 0, 4), Vector3(0, 0, 0), "drone"), "open ground does not")
+	check(game.session.move_blocked(Vector3(-2.0, 0, 0), Vector3(-1.8, 0, 0), "drone"), "walking into the wall is blocked")
+	check(not game.session.move_blocked(Vector3(-2.0, 0, 4.5), Vector3(-1.8, 0, 4.5), "drone"), "walking past its end is not")
+	check(not game.session.move_blocked(Vector3(30, 0, 0), Vector3(30.2, 0, 0.1), "drone"), "the ground itself never blocks")
+	_drop(game)
+
+
+func test_scene_inventory_pauses_the_game() -> void:
+	var game := _scene(_scene_package(POSITIONS), "")
+	await _frames(3)
+	var t0: float = game.session.clock
+	game._set_inventory(true)
+	await _frames(10)
+	eq(game.session.clock, t0, "the session does not advance while the inventory is open")
+	game._set_inventory(false)
+	await _frames(10)
+	check(game.session.clock > t0, "it advances again once the inventory closes")
+	_drop(game)
+
+
+func test_scene_defeat_never_overwrites_the_last_good_save() -> void:
+	if tmp_dir.is_empty():
+		check(false, "--tmp-dir was not provided to the unit test run")
+		return
+	var dir := tmp_dir.path_join("scene_defeat")
+	SaveStore.new(dir).clear()
+	var game := _scene(_scene_package(POSITIONS), dir)
+	await _frames(3)
+	game.session.op_interact("cache", game.player.global_position.lerp(Vector3(-2, 0, 0), 0.6))
+	check(game.save_game(false), "a living player saves")
+	game.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	check(not _dead(_read_save(dir)), "closing the window saved a living state")
+	game.session.damage_player(1000.0, "test")
+	await _frames(2)
+	check(game.session.failed, "player defeated")
+	check(not game.save_game(false), "save refused after defeat")
+	game.hud.quit_requested.emit()                          # "Quit to Kiln" from the defeat panel
+	game.hud.quit_requested.emit()                          # and a second time
+	game.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)  # and closing the window
+	var candidates: Array[Dictionary] = SaveStore.new(dir).read_candidates()
+	check(not candidates.is_empty() and not _dead(candidates[0]), "save.json still holds the last good state")
+	check(candidates.size() < 2 or not _dead(candidates[1]), "the backup is not a defeated state either")
+	_drop(game)
+	var again := _scene(_scene_package(POSITIONS), dir)     # next launch, or "Retry from last save"
+	eq(again.load_message, "Save loaded", "the last good save loads")
+	check(not again.session.failed, "the game does not start on the defeat screen")
+	eq(again.session.inventory.count("wood"), 2, "progress is kept")
+	_drop(again)
+
+
+func test_scene_recovers_from_a_dead_save_already_on_disk() -> void:
+	if tmp_dir.is_empty():
+		check(false, "--tmp-dir was not provided to the unit test run")
+		return
+	var dir := tmp_dir.path_join("scene_dead_on_disk")
+	var store: RefCounted = SaveStore.new(dir)
+	store.clear()
+	var game := _scene(_scene_package(POSITIONS), dir)
+	await _frames(2)
+	game.session.op_interact("cache", Vector3(-2, 0, 0))
+	var good: Dictionary = JSON.parse_string(JSON.stringify(game.session.snapshot(game.player.state())))
+	game.session.damage_player(1000.0, "test")
+	var dead: Dictionary = JSON.parse_string(JSON.stringify(game.session.snapshot(game.player.state())))
+	_drop(game)
+	# What older builds left behind: the defeated state in save.json, the last good one in the backup.
+	store.write(good)
+	store.write(dead)
+	var back := _scene(_scene_package(POSITIONS), dir)
+	eq(back.load_message, "Last good save loaded", "falls back to the backup")
+	check(not back.session.failed, "not on the defeat screen")
+	eq(back.session.inventory.count("wood"), 2, "progress from the backup")
+	check(back.save_game(false), "saves again")
+	var c: Array[Dictionary] = store.read_candidates()
+	check(not _dead(c[0]) and c.size() == 2 and not _dead(c[1]), "the defeated file is replaced and the good backup kept")
+	_drop(back)
+	# Both files defeated: start fresh, and leave both files where they are until a new save replaces them.
+	store.clear()
+	store.write(dead)
+	store.write(dead)
+	var fresh := _scene(_scene_package(POSITIONS), dir)
+	check(String(fresh.load_message).contains("defeated"), "explains why the save was not loaded")
+	check(not fresh.session.failed, "a fresh game, not the defeat screen")
+	eq(fresh.session.inventory.count("wood"), 0, "fresh start")
+	eq(store.read_candidates().size(), 2, "no file was deleted just by starting")
+	_drop(fresh)
+	store.clear()
+
+
+func test_studio_checks_package_refs_and_words_blocked_reasons() -> void:
+	var NewGame: GDScript = load("res://studio/new_game.gd")
+	check(NewGame.valid_package_ref("0123456789abcdef".repeat(4)), "64 lowercase hex digits are a package reference")
+	for bad: Variant in ["", "../" + "a".repeat(61), "A".repeat(64), "a".repeat(63), "a".repeat(65), "0x" + "a".repeat(62),
+			"a".repeat(32) + "/" + "a".repeat(31), "a".repeat(64) + "\n", null, 7]:
+		check(not NewGame.valid_package_ref(bad), "refused package reference %s" % str(bad).c_escape())
+	var coming := "Remove or change the choices marked Coming or Not in this engine to build this game."
+	eq(NewGame._reason_text({"reason": coming}), coming, "the server's reason is shown")
+	eq(NewGame._reason_text({"reason": ""}), NewGame.BLOCKED_REASON, "an empty reason falls back")
+	eq(NewGame._reason_text({"reason": null}), NewGame.BLOCKED_REASON, "a null reason falls back")
+	eq(NewGame._reason_text({}), NewGame.BLOCKED_REASON, "a missing reason falls back")
+	eq(NewGame._reason_text(null), NewGame.BLOCKED_REASON, "a missing check falls back")
