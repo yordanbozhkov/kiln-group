@@ -6,6 +6,7 @@ extends RefCounted
 const Session = preload("res://gameplay/session.gd")
 const SaveStore = preload("res://save/save_store.gd")
 const Schema = preload("res://core/schema.gd")
+const PlayerSettings = preload("res://core/player_settings.gd")
 
 var tmp_dir := ""
 var _cases: Array[Dictionary] = []
@@ -510,3 +511,45 @@ func test_schema_interpreter_accepts_and_rejects() -> void:
 	var short_hash: Dictionary = manifest.duplicate(true)
 	short_hash["game_sha256"] = "abc"
 	check(not String(schema.validate("release-manifest.schema.json", short_hash)).is_empty(), "bad hash rejected")
+
+
+func test_player_settings_roundtrip_and_clamping() -> void:
+	var path := tmp_dir.path_join("settings_roundtrip.cfg")
+	var a := PlayerSettings.new(path)
+	eq(a.load_file(), "", "a missing file is not an error")
+	eq(a.look_sensitivity, 1.0, "default sensitivity")
+	a.set_look_sensitivity(9.0)
+	eq(a.look_sensitivity, PlayerSettings.SENSITIVITY_MAX, "sensitivity is clamped high")
+	a.set_look_sensitivity(1.6)
+	a.invert_look = true
+	a.set_fov(10.0)
+	eq(a.fov, PlayerSettings.FOV_MIN, "fov is clamped low")
+	a.set_fov(90.0)
+	eq(a.save_file(), "", "settings save")
+	check(not FileAccess.file_exists(path + ".tmp"), "no temporary file is left behind")
+	var b := PlayerSettings.new(path)
+	eq(b.load_file(), "", "settings load")
+	check(absf(b.look_sensitivity - 1.6) < 0.001, "sensitivity survives a round trip")
+	eq(b.invert_look, true, "invert survives a round trip")
+	eq(b.fov, 90.0, "fov survives a round trip")
+	b.reset()
+	eq(b.fov, 75.0, "reset restores the default fov")
+
+
+func test_player_settings_ignore_damaged_values() -> void:
+	var path := tmp_dir.path_join("settings_damaged.cfg")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[controls]\nlook_sensitivity=\"fast\"\ninvert_look=1\n[video]\nfov=400\n")
+	f.close()
+	var s := PlayerSettings.new(path)
+	eq(s.load_file(), "", "readable file with bad values loads")
+	eq(s.look_sensitivity, 1.0, "a non-number sensitivity falls back to the default")
+	eq(s.invert_look, false, "only true turns invert on")
+	eq(s.fov, PlayerSettings.FOV_MAX, "an out-of-range fov is clamped")
+	var g := FileAccess.open(path, FileAccess.WRITE)
+	g.store_string("this is [not a config")
+	g.close()
+	var t := PlayerSettings.new(path)
+	check(not t.load_file().is_empty(), "an unreadable file reports why")
+	eq(t.fov, 75.0, "an unreadable file leaves the defaults")
+

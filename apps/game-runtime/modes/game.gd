@@ -23,6 +23,7 @@ var _request_counter := 0
 var _paused := false
 var _end_shown := ""
 var _attack_flash := 0.0
+var settings: RefCounted = null     # player preferences; set by main.gd for play and playtest only
 
 
 func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactive: bool, quality: String) -> String:
@@ -49,6 +50,8 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 	player.last_safe_position = player.global_position
 	player.fall_floor = (world.water_level - 1.5) if world.has_water else -90.0
 	player.scripted = not interactive
+	if settings != null:
+		player.apply_settings(settings)
 
 	if not save_dir.is_empty():
 		saves = SaveStore.new(save_dir)
@@ -63,6 +66,13 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 		quit_requested.emit(0))
 	hud.retry_requested.connect(_retry)
 	hud.craft_requested.connect(func(recipe_id: String) -> void: craft(recipe_id))
+	if settings != null:
+		hud.bind_settings(settings)
+		hud.settings_changed.connect(func() -> void: player.apply_settings(settings))
+		hud.settings_closed.connect(func() -> void:
+			var save_err: String = settings.save_file()
+			if not save_err.is_empty():
+				hud.toast(save_err, hud.T.ERROR))
 	if not load_message.is_empty():
 		hud.toast(load_message, hud.T.INFORMATION)
 	if interactive:

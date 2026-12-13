@@ -27,7 +27,7 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await page.getByRole("button", { name: "Interpret description" }).click();
     await expect(page.getByText("matched “forest”")).toBeVisible();
     await expect(page.getByText("matched “dusk”")).toBeVisible();
-    await expect(page.getByText("“boats” isn't supported yet")).toBeVisible();   // unsupported terms are named, not dropped silently
+    await expect(page.getByText("“boats” isn't ready for the kiln yet")).toBeVisible();   // unsupported terms are named, not dropped silently
     await expect(page.getByText("not AI").first()).toBeVisible();
   });
 

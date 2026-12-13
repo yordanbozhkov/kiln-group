@@ -7,6 +7,8 @@ signal save_requested
 signal quit_requested
 signal retry_requested
 signal craft_requested(recipe_id: String)
+signal settings_changed
+signal settings_closed
 
 const T = preload("res://ui/quanta_theme.gd")
 const Firing = preload("res://ui/firing.gd")
@@ -33,6 +35,15 @@ var end_retry: Button
 var end_continue: Button
 var end_quit: Button
 var pause_resume: Button
+var pause_menu: VBoxContainer
+var settings_box: VBoxContainer
+var settings_button: Button
+var settings: RefCounted
+var sens_slider: HSlider
+var sens_value: Label
+var invert_check: CheckBox
+var fov_slider: HSlider
+var fov_value: Label
 var loading_panel: PanelContainer
 var loading_label: Label
 var loading_title: Label
@@ -275,9 +286,18 @@ func _build_pause() -> void:
 	pause_resume = _menu_button("Resume", true, func() -> void: resume_requested.emit())
 	v.add_child(pause_resume)
 	v.add_child(_menu_button("Save game", false, func() -> void: save_requested.emit()))
+	settings_button = _menu_button("Settings", false, func() -> void: _show_settings(true))
+	settings_button.visible = false
+	v.add_child(settings_button)
 	v.add_child(_menu_button("Save and quit to Kiln", false, func() -> void: quit_requested.emit()))
 	v.add_child(T.key_hint(["Esc"], "Resume", T.HAZE))
-	pause_panel.add_child(v)
+	pause_menu = v
+	var outer := VBoxContainer.new()
+	outer.add_child(v)
+	settings_box = _build_settings()
+	settings_box.visible = false
+	outer.add_child(settings_box)
+	pause_panel.add_child(outer)
 	root.add_child(pause_panel)
 
 
@@ -325,6 +345,7 @@ func show_end(kind: String) -> void:
 
 
 func hide_overlays() -> void:
+	_show_settings(false)
 	pause_panel.visible = false
 	dim.visible = false
 	end_panel.visible = false
@@ -333,6 +354,7 @@ func hide_overlays() -> void:
 
 
 func show_pause() -> void:
+	_show_settings(false)
 	pause_panel.visible = true
 	dim.visible = true
 	pause_resume.grab_focus()
@@ -482,3 +504,109 @@ func _refresh_inventory() -> void:
 		b.pressed.connect(func() -> void: craft_requested.emit(rid))
 		row.add_child(b)
 		craft_list.add_child(row)
+
+
+# ---------------------------------------------------------------- player settings (pause > Settings)
+
+## Called by the game for interactive play only; until then the Settings button stays hidden.
+func bind_settings(p_settings: RefCounted) -> void:
+	settings = p_settings
+	settings_button.visible = true
+	_sync_settings()
+
+
+func _build_settings() -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(T.heading("Settings", 30, T.SNOW, 800))
+	v.add_child(T.label("Saved on this computer for every Kiln game.", 13, T.HAZE))
+
+	var sens_row := HBoxContainer.new()
+	var sens_name := T.label("Look sensitivity", 15, T.SNOW, 500)
+	sens_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sens_value = T.label("", 15, T.MIST, 500)
+	sens_row.add_child(sens_name)
+	sens_row.add_child(sens_value)
+	v.add_child(sens_row)
+	sens_slider = HSlider.new()
+	sens_slider.min_value = 0.25
+	sens_slider.max_value = 3.0
+	sens_slider.step = 0.05
+	sens_slider.custom_minimum_size = Vector2(280, 24)
+	sens_slider.accessibility_name = "Look sensitivity"
+	sens_slider.value_changed.connect(func(value: float) -> void:
+		if settings == null:
+			return
+		settings.set_look_sensitivity(value)
+		_sync_labels()
+		settings_changed.emit())
+	v.add_child(sens_slider)
+
+	invert_check = CheckBox.new()
+	invert_check.text = "Invert look (mouse up looks down)"
+	invert_check.toggled.connect(func(on: bool) -> void:
+		if settings == null:
+			return
+		settings.invert_look = on
+		settings_changed.emit())
+	v.add_child(invert_check)
+
+	var fov_row := HBoxContainer.new()
+	var fov_name := T.label("Field of view", 15, T.SNOW, 500)
+	fov_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fov_value = T.label("", 15, T.MIST, 500)
+	fov_row.add_child(fov_name)
+	fov_row.add_child(fov_value)
+	v.add_child(fov_row)
+	fov_slider = HSlider.new()
+	fov_slider.min_value = 60
+	fov_slider.max_value = 100
+	fov_slider.step = 1
+	fov_slider.custom_minimum_size = Vector2(280, 24)
+	fov_slider.accessibility_name = "Field of view"
+	fov_slider.value_changed.connect(func(value: float) -> void:
+		if settings == null:
+			return
+		settings.set_fov(value)
+		_sync_labels()
+		settings_changed.emit())
+	v.add_child(fov_slider)
+
+	v.add_child(_menu_button("Reset to defaults", false, func() -> void:
+		if settings == null:
+			return
+		settings.reset()
+		_sync_settings()
+		settings_changed.emit()))
+	v.add_child(_menu_button("Back", true, func() -> void: _show_settings(false)))
+	return v
+
+
+func _show_settings(open: bool) -> void:
+	if settings_box == null:
+		return
+	var was_open := settings_box.visible
+	settings_box.visible = open
+	pause_menu.visible = not open
+	if open:
+		_sync_settings()
+		sens_slider.grab_focus()
+	elif was_open:
+		settings_closed.emit()
+		if pause_panel.visible:
+			settings_button.grab_focus()
+
+
+func _sync_settings() -> void:
+	if settings == null:
+		return
+	sens_slider.set_value_no_signal(settings.look_sensitivity)
+	invert_check.set_pressed_no_signal(settings.invert_look)
+	fov_slider.set_value_no_signal(settings.fov)
+	_sync_labels()
+
+
+func _sync_labels() -> void:
+	sens_value.text = "%.2f×" % settings.look_sensitivity
+	fov_value.text = "%d°" % int(round(settings.fov))
+

@@ -21,12 +21,17 @@
       "ok": true
     },
     {
-      "detail": "7.55 m sprinting against 4.50 m walking",
+      "detail": "pitch 0.00 -> 0.19, yaw 0.480 rad",
+      "name": "look settings apply (invert, sensitivity)",
+      "ok": true
+    },
+    {
+      "detail": "7.64 m sprinting against 4.50 m walking",
       "name": "Shift+W sprints",
       "ok": true
     },
     {
-      "detail": "2.25 m and -2.48 m",
+      "detail": "2.25 m and -2.25 m",
       "name": "D and A strafe right and left",
       "ok": true
     },
@@ -56,7 +61,7 @@
       "ok": true
     }
   ],
-  "checks_total": 11,
+  "checks_total": 12,
   "game_id": "sector_17",
   "mouse_captured_at_start": true,
   "ok": true,

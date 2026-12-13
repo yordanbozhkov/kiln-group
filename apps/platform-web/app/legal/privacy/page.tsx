@@ -22,7 +22,7 @@ export default function PrivacyPage() {
 
       <h2>What leaves your computer</h2>
       <p>Nothing, by default. The servers only listen on your computer&apos;s loopback address, the web app&apos;s security policy only allows requests to itself, and fonts and images are served locally.</p>
-      <p><strong>Optional hosted AI provider.</strong> If the owner of an installation configures a hosted AI provider (switched off unless an API key is set in the environment), the text of a description or Director request and a summary of the project it applies to are sent to that provider to interpret. The provider&apos;s own privacy terms then apply to that request. Kiln shows which provider is active wherever it is used.</p>
+      <p><strong>Optional hosted AI provider.</strong> If the owner of an installation turns on the hosted interpreter (it is off unless <code>QUANTA_HOSTED_AI=anthropic</code> is set and an Anthropic credential is available), the text of each new game description (up to 2,000 characters) is sent to Anthropic to interpret. Templates and settings you chose are applied on your computer; Kiln Director edit requests, your projects and your saves are not sent. Anthropic&apos;s own privacy terms then apply to that request. Kiln records how many tokens each request used, not the description, and shows the active provider on the home page, in New project and in Settings.</p>
 
       <h2>Deleting your data</h2>
       <p>Delete a project or release in the app, or stop Kiln and delete the <code>.quanta</code> folder to remove everything. There is no copy anywhere else.</p>

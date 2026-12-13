@@ -134,6 +134,7 @@ Press ? anywhere on the web app for the list of shortcuts.
 | Attack (games with combat) | Left mouse button |
 | Quick save | F5 |
 | Pause, resume, quit | Esc |
+| Look sensitivity, invert look, field of view | Esc > Settings (saved on this computer for every game) |
 
 ### Controls in the native editor
 

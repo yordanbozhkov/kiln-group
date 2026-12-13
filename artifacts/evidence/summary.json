@@ -1,8 +1,8 @@
 ﻿{
-    "finished_at":  "2026-12-12T22:47:07.2122168Z",
-    "git_commit":  "2c43230dc57b79ad29438ac9ea0004f5b78c5cdc",
+    "finished_at":  "2026-12-13T07:42:48.8491820Z",
+    "git_commit":  "a35dab9979bff471d17d22b9e8a606dd11967c0e",
     "git_dirty":  false,
-    "passed":  true,
+    "passed":  false,
     "skipped":  [
 
                 ],
@@ -10,13 +10,13 @@
                   {
                       "name":  "pytest",
                       "exit_code":  0,
-                      "seconds":  238.1,
+                      "seconds":  434.7,
                       "log":  "artifacts/evidence/pytest-output.txt"
                   },
                   {
                       "name":  "web-typecheck",
                       "exit_code":  0,
-                      "seconds":  1,
+                      "seconds":  2,
                       "log":  "artifacts/evidence/web-typecheck-output.txt"
                   },
                   {
@@ -28,13 +28,13 @@
                   {
                       "name":  "web-build",
                       "exit_code":  0,
-                      "seconds":  8.2,
+                      "seconds":  36.8,
                       "log":  "artifacts/evidence/web-build-output.txt"
                   },
                   {
                       "name":  "e2e",
-                      "exit_code":  0,
-                      "seconds":  261.5,
+                      "exit_code":  1,
+                      "seconds":  74.6,
                       "log":  "artifacts/evidence/e2e-output.txt"
                   }
               ]

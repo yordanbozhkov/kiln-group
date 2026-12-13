@@ -84,13 +84,30 @@ func _run() -> void:
 	# mouse turns the view; a half turn points back along the path just walked
 	var yaw_before := p.rotation.y
 	var pitch_before: float = p.pitch
-	_mouse(Vector2(PI / p.MOUSE_SENSITIVITY, 60.0))
+	_mouse(Vector2(PI / (p.MOUSE_SENSITIVITY * p.look_scale), 60.0))
 	await _frames(4)
 	var turned := absf(angle_difference(yaw_before, p.rotation.y))
 	_check("mouse movement turns the view", absf(turned - PI) < 0.05 and p.pitch < pitch_before - 0.05,
 		"yaw changed %.2f rad, pitch %.2f -> %.2f" % [turned, pitch_before, p.pitch])
 	_mouse(Vector2(0.0, -60.0))
 	await _frames(2)
+
+	# player settings reach the camera: inverted look reverses pitch, sensitivity scales the turn
+	var settings: RefCounted = load("res://core/player_settings.gd").new("user://inputtest-settings.cfg")
+	settings.invert_look = true
+	settings.set_look_sensitivity(2.0)
+	p.apply_settings(settings)
+	pitch_before = p.pitch
+	yaw_before = p.rotation.y
+	_mouse(Vector2(100.0, 40.0))
+	await _frames(2)
+	var yaw_scaled := absf(angle_difference(yaw_before, p.rotation.y))
+	_check("look settings apply (invert, sensitivity)", p.pitch > pitch_before + 0.05 and absf(yaw_scaled - 100.0 * p.MOUSE_SENSITIVITY * 2.0) < 0.01,
+		"pitch %.2f -> %.2f, yaw %.3f rad" % [pitch_before, p.pitch, yaw_scaled])
+	_mouse(Vector2(0.0, -40.0))
+	await _frames(2)
+	settings.reset()
+	p.apply_settings(settings)
 
 	# Shift+W sprints: further than walking in the same time
 	start = p.global_position
@@ -154,6 +171,12 @@ func _run() -> void:
 	await _tap(KEY_ESCAPE)
 	var paused: bool = game._paused and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 	await _shot("04_pause")
+	if not shots_dir.is_empty():   # screenshot of pause > Settings with throwaway values; nothing is saved
+		game.hud.bind_settings(load("res://core/player_settings.gd").new("user://inputtest-settings.cfg"))
+		game.hud._show_settings(true)
+		await _shot("04b_settings")
+		game.hud.settings_box.visible = false
+		game.hud.pause_menu.visible = true
 	var held := p.global_position
 	_key(KEY_W, true)
 	await _frames(20)

@@ -65,7 +65,7 @@ function ModuleCard({ info, enabled }: { info: ModuleInfo; enabled: ModuleRef | 
       </div>
       <p className="secondary">{info.description}</p>
       <p className="small muted">Requires: {info.dependencies.length > 0 ? info.dependencies.map((d) => titleCase(d.id)).join(", ") : "nothing"}</p>
-      {!enabled && info.support === "planned" ? <p className="small muted">This mechanic isn&apos;t supported yet, so it cannot be enabled.</p> : null}
+      {!enabled && info.support === "planned" ? <p className="small muted">That mechanic isn&apos;t ready for the kiln yet, so it can&apos;t be enabled.</p> : null}
       {!enabled && info.support !== "planned" && missing.length > 0 ? <Notice kind="warning">Enable {missing.map((d) => titleCase(d.id)).join(" and ")} first.</Notice> : null}
       {info.support === "experimental" && enabled ? <Notice kind="warning">Experimental: one sentry drone type with straight-line movement. Behaviour may change.</Notice> : null}
       {enabled && fields.length > 0 ? (

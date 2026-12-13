@@ -16,6 +16,8 @@ var intent_sprint := false
 var intent_jump := false
 var intent_crouch := false
 var pitch := 0.0
+var look_scale := 1.0              # player setting: multiplies MOUSE_SENSITIVITY
+var invert_look := false           # player setting: moving the mouse up looks down
 var last_safe_position := Vector3.ZERO
 var fall_floor := -INF              # below this the player is returned to the last safe position
 var _safe_timer := 0.0
@@ -47,8 +49,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
-		rotation.y -= motion.relative.x * MOUSE_SENSITIVITY
-		pitch = clampf(pitch - motion.relative.y * MOUSE_SENSITIVITY, -1.45, 1.45)
+		rotation.y -= motion.relative.x * MOUSE_SENSITIVITY * look_scale
+		var dy := -motion.relative.y if invert_look else motion.relative.y
+		pitch = clampf(pitch - dy * MOUSE_SENSITIVITY * look_scale, -1.45, 1.45)
 		camera.rotation.x = pitch
 
 
@@ -136,3 +139,11 @@ func apply_state(s: Dictionary) -> bool:
 	last_safe_position = v
 	velocity = Vector3.ZERO
 	return true
+
+
+## Applies the person's preferences (core/player_settings.gd). Only interactive play passes them in.
+func apply_settings(settings: RefCounted) -> void:
+	look_scale = float(settings.look_sensitivity)
+	invert_look = bool(settings.invert_look)
+	if camera != null:
+		camera.fov = float(settings.fov)

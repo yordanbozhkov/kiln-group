@@ -102,6 +102,16 @@
     },
     {
       "failures": [],
+      "name": "test_player_settings_ignore_damaged_values",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_player_settings_roundtrip_and_clamping",
+      "ok": true
+    },
+    {
+      "failures": [],
       "name": "test_reach_requires_entering_the_marker",
       "ok": true
     },
@@ -153,5 +163,5 @@
   ],
   "failed": 0,
   "ok": true,
-  "passed": 30
+  "passed": 32
 }

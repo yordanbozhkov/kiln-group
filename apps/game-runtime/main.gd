@@ -10,6 +10,7 @@ extends Node
 ##   --mode=edit      native studio for a draft package (requires --api and QUANTA_TOKEN)
 ## Packages are data only and are verified (allowlist, sizes, SHA-256, schema, semantics) before use.
 
+const PlayerSettings = preload("res://core/player_settings.gd")
 const PackageLoader = preload("res://core/package_loader.gd")
 const Hud = preload("res://ui/hud.gd")
 const Game = preload("res://modes/game.gd")
@@ -157,7 +158,13 @@ func _start_game(mode: String) -> String:
 	add_child(game)
 	var interactive := mode == "play" or mode == "playtest" or mode == "inputtest"
 	var save_dir: String = args.get("save-dir", "") if mode == "play" or mode == "test" else ""
+	var settings_note := ""
+	if mode == "play" or mode == "playtest":
+		game.settings = PlayerSettings.new()
+		settings_note = game.settings.load_file()
 	var err: String = game.setup(pkg, hud, save_dir, interactive, args.get("quality", "balanced"))
+	if err.is_empty() and not settings_note.is_empty():
+		hud.toast(settings_note, hud.T.WARNING)
 	if err.is_empty():
 		game.quit_requested.connect(_on_game_quit)
 		if mode == "playtest":

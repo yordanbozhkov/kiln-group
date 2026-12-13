@@ -6,7 +6,7 @@
       "ok": true
     },
     {
-      "detail": "4.58 m in one second",
+      "detail": "4.50 m in one second",
       "name": "W moves the player forward",
       "ok": true
     },
@@ -16,17 +16,22 @@
       "ok": true
     },
     {
-      "detail": "yaw changed 3.14 rad, pitch 0.00 -> -0.14",
+      "detail": "yaw changed 3.14 rad, pitch 0.17 -> 0.02",
       "name": "mouse movement turns the view",
       "ok": true
     },
     {
-      "detail": "7.80 m sprinting against 4.58 m walking",
+      "detail": "pitch 0.17 -> 0.36, yaw 0.480 rad",
+      "name": "look settings apply (invert, sensitivity)",
+      "ok": true
+    },
+    {
+      "detail": "7.63 m sprinting against 4.50 m walking",
       "name": "Shift+W sprints",
       "ok": true
     },
     {
-      "detail": "2.10 m and -2.18 m",
+      "detail": "2.25 m and -2.25 m",
       "name": "D and A strafe right and left",
       "ok": true
     },
@@ -51,12 +56,12 @@
       "ok": true
     },
     {
-      "detail": "wood: 0 -> 1",
+      "detail": "stone: 0 -> 1",
       "name": "E gathers from the object in front of the player",
       "ok": true
     }
   ],
-  "checks_total": 11,
+  "checks_total": 12,
   "game_id": "afterlight",
   "mouse_captured_at_start": true,
   "ok": true,
