@@ -1,6 +1,6 @@
 # Kiln Director evaluation
 
-Provider: Deterministic development provider. 110 of 110 cases passed in 83.9 s. Graded by deterministic checks only (schema, semantic validation, compiler, command allow-list).
+Provider: Deterministic development provider. 110 of 110 cases passed in 64.7 s. Graded by deterministic checks only (schema, semantic validation, compiler, command allow-list).
 
 | Category | Cases | Passed |
 |---|---|---|

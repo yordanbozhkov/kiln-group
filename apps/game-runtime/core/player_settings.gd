@@ -32,8 +32,12 @@ func load_file() -> String:
 	var err := cfg.parse(text)
 	if err != OK:
 		return "Could not read the settings file (%s); using the defaults." % error_string(err)
+	# Release builds of the engine parse some malformed text without an error, so check for our own sections too.
+	if not cfg.has_section("controls") and not cfg.has_section("video"):
+		return "The settings file is not in the expected format; using the defaults."
 	set_look_sensitivity(_num(cfg.get_value("controls", "look_sensitivity", DEFAULTS["look_sensitivity"]), DEFAULTS["look_sensitivity"]))
-	invert_look = cfg.get_value("controls", "invert_look", false) == true
+	var invert: Variant = cfg.get_value("controls", "invert_look", false)
+	invert_look = invert is bool and bool(invert)
 	set_fov(_num(cfg.get_value("video", "fov", DEFAULTS["fov"]), DEFAULTS["fov"]))
 	return ""
 

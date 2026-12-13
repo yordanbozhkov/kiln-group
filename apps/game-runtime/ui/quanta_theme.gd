@@ -41,21 +41,23 @@ const ERROR := ROSE
 const INFORMATION := SEA
 
 const BORDER_WIDTH := 2
-const FONT_DIR := "res://assets/fonts/"
+# Imported FontFile resources: preloading them (rather than reading the .woff2 bytes at run time) is what makes them
+# part of an exported build, where the original font files are not packed.
+const DISPLAY_FONT: FontFile = preload("res://assets/fonts/Unbounded-latin-wght.woff2")
+const UI_FONT: FontFile = preload("res://assets/fonts/Rubik-latin-wght.woff2")
 
 static var _fonts: Dictionary = {}
 
 
 ## A weight of a bundled variable font (Unbounded for display, Rubik for interface). Falls back to the engine's
-## default font if the file can't be read, so text is never lost.
+## default font if the resource is missing, so text is never lost.
 static func font(display: bool = false, weight: int = 400) -> Font:
 	var key := "%s:%d" % ["display" if display else "ui", weight]
 	if _fonts.has(key):
 		return _fonts[key]
-	var file := FontFile.new()
-	var path := FONT_DIR + ("Unbounded-latin-wght.woff2" if display else "Rubik-latin-wght.woff2")
-	if file.load_dynamic_font(path) != OK:
-		push_warning("Kiln font missing: %s" % path)
+	var file: FontFile = DISPLAY_FONT if display else UI_FONT
+	if file == null:
+		push_warning("Kiln font missing: %s" % ("Unbounded" if display else "Rubik"))
 		_fonts[key] = ThemeDB.fallback_font
 		return _fonts[key]
 	var variation := FontVariation.new()

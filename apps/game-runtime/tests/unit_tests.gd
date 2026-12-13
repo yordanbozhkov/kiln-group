@@ -515,6 +515,7 @@ func test_schema_interpreter_accepts_and_rejects() -> void:
 
 func test_player_settings_roundtrip_and_clamping() -> void:
 	var path := tmp_dir.path_join("settings_roundtrip.cfg")
+	DirAccess.remove_absolute(path)   # the scratch folder can be reused between runs
 	var a := PlayerSettings.new(path)
 	eq(a.load_file(), "", "a missing file is not an error")
 	eq(a.look_sensitivity, 1.0, "default sensitivity")
@@ -550,6 +551,7 @@ func test_player_settings_ignore_damaged_values() -> void:
 	g.store_string("this is [not a config")
 	g.close()
 	var t := PlayerSettings.new(path)
-	check(not t.load_file().is_empty(), "an unreadable file reports why")
+	var reason: String = t.load_file()
+	check(not reason.is_empty(), "an unreadable file reports why (got \"%s\", file: %s)" % [reason, FileAccess.get_file_as_string(path).c_escape()])
 	eq(t.fov, 75.0, "an unreadable file leaves the defaults")
 

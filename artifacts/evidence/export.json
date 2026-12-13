@@ -1,5 +1,5 @@
 ﻿{
-    "recorded_at":  "2026-12-12T21:15:57.2518542Z",
+    "recorded_at":  "2026-12-13T08:11:22.6651195Z",
     "godot":  "4.7.2.stable.official.ed1daf0bf",
     "templates":  ".tools\\godot\\editor_data\\export_templates\\4.7.2.stable",
     "windows":  {
@@ -8,14 +8,14 @@
                     "exit_code":  0,
                     "files":  [
                                   {
-                                      "name":  "Quanta.exe",
-                                      "bytes":  109268480,
-                                      "sha256":  "d34d36f3be1a6c49c56525ae86469b92e4f417ddf0b43cf00dd80c385c4b0562"
+                                      "name":  "Kiln.exe",
+                                      "bytes":  109138944,
+                                      "sha256":  "96e2521edf01cd4082a367788cbf5598c5536576818db2dbb829ba6a92686913"
                                   },
                                   {
-                                      "name":  "Quanta.pck",
-                                      "bytes":  193452,
-                                      "sha256":  "6a6cdee5eb677aca9916a756c625d7cb0b4a87946933136fbb537c53e63591df"
+                                      "name":  "Kiln.pck",
+                                      "bytes":  357528,
+                                      "sha256":  "3482ae40b444c46511b54cd1c0d6b36ce7e7a17f6a3f3120489c345d8744cd78"
                                   }
                               ],
                     "errors":  [
@@ -27,9 +27,9 @@
                                      "mode":  "unit",
                                      "exit_code":  0,
                                      "ok":  true,
-                                     "seconds":  3,
+                                     "seconds":  3.6,
                                      "release_id":  null,
-                                     "detail":  "30 unit checks passed, 0 failed"
+                                     "detail":  "32 unit checks passed, 0 failed"
                                  },
                                  {
                                      "mode":  "validate",
@@ -43,7 +43,7 @@
                                      "mode":  "test",
                                      "exit_code":  0,
                                      "ok":  true,
-                                     "seconds":  2,
+                                     "seconds":  2.1,
                                      "release_id":  "r-d523044a8c625ef29490c05b",
                                      "detail":  "completed=True, 6 objectives, game p-4e878e6d9c16"
                                  }
@@ -54,12 +54,12 @@
                          "exit_code":  0,
                          "files":  [
                                        {
-                                           "name":  "quanta-server.pck",
-                                           "bytes":  193500,
-                                           "sha256":  "0899e43f0e03a588f40ebf241e0cdc0119df7834bdbe61a3e48b07233e386607"
+                                           "name":  "kiln-server.pck",
+                                           "bytes":  357576,
+                                           "sha256":  "15d58f676734b436026013158d78f8bd8a5590be00a4aa2625e9fbe5b2562a79"
                                        },
                                        {
-                                           "name":  "quanta-server.x86_64",
+                                           "name":  "kiln-server.x86_64",
                                            "bytes":  73519416,
                                            "sha256":  "d9f79ab89b5ae369aeed11c6052d402e8218cd503bf85b4a235f9c30c46a7c63"
                                        }
