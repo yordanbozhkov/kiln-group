@@ -1,9 +1,10 @@
-import { Empty, LinkButton } from "@/components/ui";
+import { GameOver } from "@/components/game-ui";
+import { LinkButton } from "@/components/ui";
 
 export default function NotFound() {
   return (
-    <Empty title="Page not found" action={<LinkButton href="/projects" variant="primary">Go to projects</LinkButton>}>
+    <GameOver scene="not-found" alert={false} title="Page not found" action={<LinkButton href="/projects" variant="primary">Go to projects</LinkButton>}>
       There is nothing at this address.
-    </Empty>
+    </GameOver>
   );
 }

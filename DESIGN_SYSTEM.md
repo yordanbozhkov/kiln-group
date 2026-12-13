@@ -44,7 +44,20 @@ move down 2px; nothing moves under reduced motion. Icons use a 2px stroke.
 | Quest card | Checklist of real steps (objectives in game, first-run steps on the home page). |
 | Prompt console | The question is the label; Enter fires, Shift+Enter adds a line; names the interpreter used. |
 | Cards | Real capture or a "Concept art" voxel scene; one explicit action. |
-| Toasts | Success meadow and danger rose are solid with night-sky text; locked is dashed. |
+| QuestToast | Optional title (Unbounded 14 px), body, icon and one action. Success meadow and danger rose are solid with night-sky text; info is deepwater with a sea icon; locked is dashed. Three on screen at most; older ones are under the bell. |
+| SaveSlotCard | A project as a save slot: thumbnail, chips, last played, setup quests, Continue (primary), Play when a build exists, and a more menu. The empty slot is dashed with the New game keycap. |
+| InventoryGrid | 72 px slots (64 on touch), type tabs, search, grid or list. The frame colour marks the type and the type is always written too. Select, then E places. Locked slots are dashed and say why. |
+| QuestLog | Active, Next and Done (collapsed). Kiln Check results appear as objectives with Fix. Never blocks; setup quests can be put away for good. |
+| EditionCard | A release as a boxed edition: Draft, Checking (small firing loader), Ready to play (meadow), Built, not checked, Failed check (rose, with the reason). |
+| PlayerCard | Level, title, experience bar, counted totals and badges. A figure that is not tracked is left out, not shown as zero. |
+| CompanionPanel | Kiln Director docked on the right (bottom sheet under 900 px). Four avatar states, each with words. Proposals are quest offers with Apply and Decline. |
+| OptionsMenu | Full page with tabs. Each control saves on change and shows "Saved" beside itself. |
+| GameOverScreen | For a page that cannot load: a scene picture, a plain title, one sentence, one action. No jokes, no apologies. |
+
+Every component above is shown in each state, on sample data, at `/docs/components` in the web app; `tests/e2e/gameui.spec.ts`
+drives that page by keyboard and under reduced motion. Interface sound hooks (`lib/sound.ts`) fire for hover, press,
+confirm, error, level up and the start and end of a build; they are silent until a sound set exists, and off under reduced
+motion.
 
 Native equivalents: `ui/quanta_theme.gd` (`pressable`, `keycap`, `key_hint`, `heading`, `make_primary`,
 `make_danger`) and `ui/firing.gd`. Kiln Studio's move handles use fire for X and sea for Z.

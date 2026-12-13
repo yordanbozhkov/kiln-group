@@ -1,31 +1,62 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { formatWhen } from "@/lib/format";
-import type { Release } from "@/lib/types";
-import { Capture } from "@/components/GameCard";
+import type { Job, Release, Revision } from "@/lib/types";
+import { EditionCard, LoadFailed } from "@/components/game-ui";
+import type { EditionStatus } from "@/components/game-ui";
+import { LaunchStatus, useLaunch } from "@/components/launch";
 import { useProject } from "@/components/project";
-import { Badge, Button, ConfirmDialog, Empty, ErrorState, Icon, LinkButton, Loading, Notice, useLoad, useToast } from "@/components/ui";
+import { Button, ConfirmDialog, LinkButton, Loading, Notice, useLoad, useToast } from "@/components/ui";
+
+interface Edition { key: string; revision: number; status: EditionStatus; release: Release | null; reason?: string | null; changes: string[] }
 
 export default function PublishPage() {
   const { project, reload } = useProject();
   const toast = useToast();
+  const router = useRouter();
+  const launch = useLaunch();
   const base = `/projects/${project.id}`;
-  const builds = useLoad<{ builds: Release[] }>(`builds:${project.id}:${project.current_revision}:${project.builds}`, (signal) => api(`${base}/builds`, { signal }));
+  const key = `${project.id}:${project.current_revision}:${project.builds}`;
+  const builds = useLoad<{ builds: Release[] }>(`builds:${key}`, (signal) => api(`${base}/builds`, { signal }));
+  const jobs = useLoad<{ jobs: Job[] }>(`jobs:${key}`, (signal) => api(`/jobs?project_id=${project.id}`, { signal }));
+  const revisions = useLoad<{ revisions: Revision[] }>(`revisions:${key}`, (signal) => api(`${base}/revisions`, { signal }));
   const [publishing, setPublishing] = useState<Release | null>(null);
   const [unlisting, setUnlisting] = useState<Release | null>(null);
   const [busy, setBusy] = useState(false);
-  const list = builds.data?.builds ?? [];
-  const current = project.current_build;
+  const list = useMemo(() => builds.data?.builds ?? [], [builds.data]);
+
+  const editions = useMemo<Edition[]>(() => {
+    const revs = revisions.data?.revisions ?? [];
+    const sorted = [...list].sort((a, b) => b.revision - a.revision);
+    const out: Edition[] = [];
+    const changesFor = (revision: number, previous: number) => revs
+      .filter((r) => r.revision > previous && r.revision <= revision && r.revision > 1)
+      .sort((a, b) => a.revision - b.revision).map((r) => r.summary);
+    if (!sorted.some((b) => b.revision === project.current_revision)) {
+      // The current revision has no edition yet: say whether a build is running, failed, or simply hasn't been asked for.
+      const mine = (jobs.data?.jobs ?? []).filter((j) => j.base_revision === project.current_revision);
+      const active = mine.find((j) => j.state === "queued" || j.state === "running" || j.state === "cancel_requested");
+      const failed = !active && mine[0]?.state === "failed" ? mine[0] : null;
+      out.push({ key: "current", revision: project.current_revision, release: null,
+        status: active ? "checking" : failed ? "failed" : "draft", reason: failed?.error?.message,
+        changes: changesFor(project.current_revision, sorted[0]?.revision ?? 0) });
+    }
+    sorted.forEach((build, i) => out.push({
+      key: build.id, revision: build.revision, release: build, status: build.runtime_validated ? "ready" : "unchecked",
+      changes: build.revision === 1 ? [] : changesFor(build.revision, sorted[i + 1]?.revision ?? 0),
+    }));
+    return out;
+  }, [jobs.data, list, project.current_revision, revisions.data]);
 
   const publish = async () => {
     if (!publishing) return;
     setBusy(true);
     try {
-      await api<Release>(`${base}/releases`, { method: "POST", body: { revision: publishing.revision, confirm: true }, idempotent: true });
-      toast("success", `Revision ${publishing.revision} is now listed in Discover on this computer`);
+      const done = await api<Release>(`${base}/releases`, { method: "POST", body: { revision: publishing.revision, confirm: true }, idempotent: true });
+      toast("success", `Revision ${publishing.revision} is in Discover on this computer.`, { title: "Release ready", icon: "release", action: { label: "Open", href: `/games/${done.id}` } });
+      window.dispatchEvent(new Event("kiln:progress"));
       setPublishing(null); builds.reload(); reload();
     } catch (err) { toast("error", errorMessage(err)); } finally { setBusy(false); }
   };
@@ -38,66 +69,54 @@ export default function PublishPage() {
       setUnlisting(null); builds.reload(); reload();
     } catch (err) { toast("error", errorMessage(err)); } finally { setBusy(false); }
   };
+  const copyId = async (release: Release) => {
+    try { await navigator.clipboard.writeText(release.id); toast("info", "Release id copied."); }
+    catch { toast("error", "The release id could not be copied."); }
+  };
 
+  const loading = builds.data === null && builds.loading;
   return (
     <div className="stack">
       <Notice kind="info" title="Publishing is local only">
         A local release appears in Discover and Library on this computer. Nothing is uploaded, shared or made public, and public publishing is not part of this pre-alpha.
       </Notice>
-      <section className="panel stack" aria-labelledby="current-title">
-        <div className="panel-head"><h2 id="current-title">Current revision</h2><Badge>Revision {project.current_revision}</Badge></div>
-        {current ? (
-          <div className="row" style={{ alignItems: "flex-start" }}>
-            <div className="card-media" style={{ width: 280, borderRadius: 10, overflow: "hidden", flex: "none" }}><Capture release={current} /></div>
-            <div className="stack-sm grow">
-              <div className="row-tight">
-                {current.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Kiln Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}
-                {current.listed ? <Badge kind="accent">Listed in Discover</Badge> : <Badge>Not listed</Badge>}
-              </div>
-              <p className="secondary">{current.summary.title}: {current.summary.objectives.length} objectives, {current.summary.counts.entities} placed objects, {current.files ?? 9} data files.</p>
-              {!current.runtime_validated ? <Notice kind="warning">This build was not checked in the runtime, so it may not be completable. You can still list it locally.</Notice> : null}
-              <div className="row-tight">
-                {current.listed
-                  ? <><LinkButton href={`/games/${current.id}`} icon="external">View game page</LinkButton><Button variant="ghost" onClick={() => setUnlisting(current)}>Remove from Discover</Button></>
-                  : <Button variant="primary" icon="publish" onClick={() => setPublishing(current)}>Publish locally</Button>}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <Empty title="Build this revision first" action={<LinkButton href={`${base}/game`} variant="primary" icon="spark">Open Game Studio</LinkButton>}>
-            Only built revisions can be published, because a release is the validated package itself.
-          </Empty>
-        )}
-      </section>
-      <section className="panel stack" aria-labelledby="builds-title">
-        <h2 id="builds-title">All builds of this project</h2>
-        {builds.data === null && builds.loading ? <Loading label="Loading builds" /> : null}
-        {builds.data === null && builds.error ? <ErrorState error={builds.error} onRetry={builds.reload} /> : null}
-        {builds.data && list.length === 0 ? <p className="muted">No builds yet.</p> : null}
-        {list.length > 0 ? (
-          <div className="table-wrap" tabIndex={0} role="region" aria-label="Builds of this project table">
-            <table className="table">
-              <thead><tr><th scope="col">Revision</th><th scope="col">Built</th><th scope="col">Kiln Check</th><th scope="col">Discover</th><th scope="col">Release</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
-              <tbody>
-                {list.map((b) => (
-                  <tr key={b.id}>
-                    <td>{b.revision}{b.revision === project.current_revision ? <> <Badge kind="accent">Current</Badge></> : null}</td>
-                    <td>{formatWhen(b.created_at)}</td>
-                    <td>{b.runtime_validated ? "Passed" : "Not run"}</td>
-                    <td>{b.listed ? <>Listed {b.listed_at ? formatWhen(b.listed_at) : ""}</> : "Not listed"}</td>
-                    <td className="mono small"><Link className="link" href={`/games/${b.id}`}>{b.id}</Link></td>
-                    <td>{b.listed ? <Button variant="ghost" onClick={() => setUnlisting(b)}>Remove</Button> : <Button variant="ghost" onClick={() => setPublishing(b)}>Publish</Button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {launch.launch || launch.error ? <LaunchStatus state={launch} /> : null}
+      <section className="panel stack" aria-labelledby="editions-title">
+        <div className="panel-head"><h2 id="editions-title">Editions</h2>
+          <span className="small muted">{list.length} built · revision {project.current_revision} is current</span></div>
+        {loading ? <Loading label="Loading editions" /> : null}
+        {builds.data === null && builds.error ? <LoadFailed error={builds.error} onRetry={builds.reload} what="the editions" /> : null}
+        {builds.data ? (
+          <div className="edition-list">
+            {editions.map((e) => {
+              const r = e.release;
+              return (
+                <EditionCard key={e.key} title={r?.summary.title ?? project.spec.title} revision={e.revision} status={e.status} release={r} reason={e.reason}
+                  changes={e.changes} current={e.revision === project.current_revision}
+                  menu={r ? [
+                    { label: "Open game page", icon: "external", onSelect: () => router.push(`/games/${r.id}`) },
+                    { label: "Copy release id", icon: "copy", onSelect: () => void copyId(r) },
+                  ] : undefined}
+                  actions={r ? (
+                    <>
+                      <Button variant="primary" icon="play" disabled={launch.active || launch.starting} onClick={() => void launch.start(`/releases/${r.id}/launch`)}>Play</Button>
+                      {r.listed
+                        ? <Button onClick={() => setUnlisting(r)}>Remove from Discover</Button>
+                        : <Button icon="publish" onClick={() => setPublishing(r)}>Publish locally</Button>}
+                    </>
+                  ) : <LinkButton href={`${base}/game`} variant={e.status === "draft" ? "primary" : "secondary"} icon="fire">
+                    {e.status === "checking" ? "Watch the build" : e.status === "failed" ? "Open Game Studio to fix it" : "Fire it in Game Studio"}</LinkButton>} />
+              );
+            })}
           </div>
         ) : null}
-        <p className="small muted">Builds are immutable. One revision of a game is listed at a time: publishing another replaces it in Discover, and older builds stay installed.</p>
+        <p className="small muted">Editions are immutable. One revision of a game is in Discover at a time: publishing another replaces it, and older editions stay installed.
+          Downloading and sharing editions are not part of this pre-alpha, so there are no buttons for them.</p>
       </section>
       <ConfirmDialog open={publishing !== null} title={`Publish revision ${publishing?.revision ?? ""} locally?`} confirmLabel="Publish locally" busy={busy}
         onClose={() => setPublishing(null)} onConfirm={publish}
-        body={<>“{publishing?.summary.title}” will be listed in Discover on this computer. It stays private to this machine{list.some((b) => b.listed && b.id !== publishing?.id) ? ", and replaces the revision of this game that is listed now" : ""}. You can remove it from Discover at any time.</>} />
+        body={<>“{publishing?.summary.title}” will be listed in Discover on this computer. It stays private to this machine{list.some((b) => b.listed && b.id !== publishing?.id) ? ", and replaces the revision of this game that is listed now" : ""}. You can remove it from Discover at any time.
+          {publishing && !publishing.runtime_validated ? " This build was not checked in the runtime, so it may not be completable." : ""}</>} />
       <ConfirmDialog open={unlisting !== null} title="Remove from Discover?" confirmLabel="Remove from Discover" busy={busy}
         onClose={() => setUnlisting(null)} onConfirm={unlist}
         body={<>“{unlisting?.summary.title}” (revision {unlisting?.revision}) will no longer be listed. The build, its saves and any library entry are kept, and you can publish it again.</>} />

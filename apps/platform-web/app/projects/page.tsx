@@ -1,17 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { formatWhen, titleCase } from "@/lib/format";
-import type { Project, ProjectSummary } from "@/lib/types";
-import { Badge, Button, ConfirmDialog, Dialog, Empty, ErrorState, Field, LinkButton, Loading, useDebounced, useLoad, useToast } from "@/components/ui";
+import type { Profile, Project, ProjectSummary } from "@/lib/types";
+import { EmptySlot, GameOver, LoadFailed, PlayerCard, SaveSlotCard } from "@/components/game-ui";
+import { LaunchStatus, useLaunch } from "@/components/launch";
+import { keyLabel, usePrefs } from "@/components/Prefs";
+import { Button, ConfirmDialog, Dialog, Empty, Field, LinkButton, Loading, useDebounced, useLoad, useToast } from "@/components/ui";
 
 export default function ProjectsPage() {
-  const router = useRouter();
   const toast = useToast();
+  const prefs = usePrefs();
+  const newKey = keyLabel(prefs.keyFor("new_game"));
+  const launch = useLaunch();
   const loaded = useLoad<{ projects: ProjectSummary[] }>("projects", (signal) => api("/projects", { signal }));
+  const profile = useLoad<Profile>("profile", (signal) => api("/profile", { signal }));
+  const [playing, setPlaying] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"modified" | "name">("modified");
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null);
@@ -34,9 +38,14 @@ export default function ProjectsPage() {
     toast("success", `Duplicated as “${copy.name}”`);
     loaded.reload();
   });
+  const play = (p: ProjectSummary) => {
+    if (!p.latest_build) return;
+    setPlaying(p.id);
+    void launch.start(`/releases/${p.latest_build.id}/launch`).finally(() => { setPlaying(null); loaded.reload(); });
+  };
   const remove = () => deleting && act("delete", async () => {
     await api(`/projects/${deleting.id}`, { method: "DELETE" });
-    toast("success", `Deleted “${deleting.name}”`);
+    toast("success", `“${deleting.name}” is no longer in your projects.`, { title: "Project deleted" });
     setDeleting(null);
     loaded.reload();
   });
@@ -52,14 +61,21 @@ export default function ProjectsPage() {
     <div>
       <div className="page-head">
         <div><h1>Projects</h1><p>Every project is a versioned game specification. Changes create new revisions; nothing is overwritten.</p></div>
-        <LinkButton href="/new" variant="primary" icon="create" shortcut="N">New game</LinkButton>
+        <LinkButton href="/new" variant="primary" icon="create" shortcut={newKey}>New game</LinkButton>
       </div>
+      {profile.data ? (
+        <div style={{ marginBottom: 24 }}>
+          <PlayerCard profile={profile.data} compact action={<LinkButton href="/profile" icon="player-card">Builder profile</LinkButton>} />
+        </div>
+      ) : null}
+      {launch.launch || launch.error ? <div style={{ marginBottom: 20 }}><LaunchStatus state={launch} /></div> : null}
       {loaded.data === null && loaded.loading ? <Loading label="Loading projects" lines={4} /> : null}
-      {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
+      {loaded.data === null && loaded.error ? <LoadFailed error={loaded.error} onRetry={loaded.reload} what="your projects" /> : null}
       {loaded.data && total === 0 ? (
-        <Empty title="Your first world starts here" action={<LinkButton href="/new" variant="primary" size="lg" icon="create" shortcut="N">New game</LinkButton>}>
+        <GameOver scene="empty-projects" alert={false} title="Your first world starts here"
+          action={<LinkButton href="/new" variant="primary" size="lg" icon="create" shortcut={newKey}>New game</LinkButton>}>
           Start from a gallery preset, or choose the camera, genre, look and world yourself.
-        </Empty>
+        </GameOver>
       ) : null}
       {loaded.data && total > 0 ? (
         <>
@@ -81,30 +97,19 @@ export default function ProjectsPage() {
           ) : (
             <div className="grid-wide">
               {visible.map((p) => (
-                <article key={p.id} className="card">
-                  <div className="card-body">
-                    <h3 className="truncate"><Link className="card-link" href={`/projects/${p.id}`}>{p.name}</Link></h3>
-                    <div className="row-tight">
-                      <Badge>{titleCase(p.genre)}</Badge><Badge>{titleCase(p.biome)}</Badge><Badge>Revision {p.current_revision}</Badge>
-                      {p.origin.kind === "showcase" ? <Badge kind="accent">Showcase</Badge> : null}
-                    </div>
-                    <span className="small muted">Edited {formatWhen(p.updated_at)} · created {formatWhen(p.created_at)}</span>
-                  </div>
-                  <div className="card-actions">
-                    <Button onClick={() => router.push(`/projects/${p.id}/game`)}>Open</Button>
-                    <Button variant="ghost" icon="copy" loading={busy === `dup-${p.id}`} onClick={() => duplicate(p)}>Duplicate</Button>
-                    <Button variant="ghost" icon="edit" onClick={() => { setRenaming(p); setNewName(p.name); }}>Rename</Button>
-                    <Button variant="ghost" icon="trash" onClick={() => setDeleting(p)}>Delete</Button>
-                  </div>
-                </article>
+                <SaveSlotCard key={p.id} project={p} busy={busy !== null || launch.active || launch.starting} playing={playing === p.id}
+                  onPlay={play} onDuplicate={duplicate} onRename={(x) => { setRenaming(x); setNewName(x.name); }} onDelete={setDeleting} />
               ))}
+              {needle === "" ? <EmptySlot shortcut={newKey} /> : null}
             </div>
           )}
         </>
       ) : null}
-      <ConfirmDialog open={deleting !== null} danger busy={busy === "delete"} title={`Delete “${deleting?.name ?? ""}”?`} confirmLabel="Delete project"
+      <ConfirmDialog open={deleting !== null} danger busy={busy === "delete"} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete project"
         onClose={() => setDeleting(null)} onConfirm={remove}
-        body={<>The project and its revision history will be removed from your project list. Releases already built from it stay installed and playable.</>} />
+        body={deleting && (deleting.builds ?? 0) > 0
+          ? <>The project and its revision history are removed from your projects. Its {deleting.builds} build{deleting.builds === 1 ? " stays" : "s stay"} installed and playable, with {deleting.builds === 1 ? "its" : "their"} saves.</>
+          : <>The project and its revision history are removed from your projects. It has no builds.</>} />
       <Dialog open={renaming !== null} onClose={() => setRenaming(null)} title="Rename project" busy={busy === "rename"}
         actions={<><Button onClick={() => setRenaming(null)} disabled={busy === "rename"}>Cancel</Button>
           <Button variant="primary" loading={busy === "rename"} disabled={newName.trim().length === 0} onClick={rename}>Save name</Button></>}>

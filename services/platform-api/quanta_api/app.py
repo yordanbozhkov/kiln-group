@@ -298,7 +298,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         builds = store.list_releases(owner, listed_only=False, project_id=project_id)
         latest = max(builds, key=lambda b: b["revision"]) if builds else None
         items = []
-        for q in progress.quest_state(facts, project_id):
+        # A showcase was built and published by Kiln's own setup, not by the builder, so it has no setup quests.
+        showcase = project["origin"].get("kind") == "showcase"
+        for q in ([] if showcase else progress.quest_state(facts, project_id)):
             href = "/projects/%s/%s" % (project_id, q["studio"])
             if q["id"] == "play" and latest is not None:
                 href = "/games/" + latest["id"]
@@ -325,7 +327,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             check["errors"] = [str(e)[:200] for e in result.get("errors", [])][:5]
         hidden = dismissed_quests(owner)
         return {"project_id": project_id, "quests": items, "done": sum(1 for i in items if i["done"]), "total": len(items),
-                "dismissed": project_id in hidden or "*" in hidden, "check": check}
+                "dismissed": project_id in hidden or "*" in hidden, "showcase": showcase, "check": check}
 
     def preset_from(value: object, path: str = "/preset") -> dict:
         if not isinstance(value, dict):
@@ -579,7 +581,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             made_from = new_game_of(p["origin"])
             mine = sorted(builds.get(p["id"], []), key=lambda r: r["revision"], reverse=True)
             facts = store.progress_facts(owner, p["id"])
-            quests = progress.quest_state(facts, p["id"])
+            quests = [] if p["origin"].get("kind") == "showcase" else progress.quest_state(facts, p["id"])
             played = [lib[r["id"]]["last_played"] for r in mine if r["id"] in lib and lib[r["id"]]["last_played"]] + \
                      [l["at"] for l in facts["launches"]]
             latest = mine[0] if mine else None

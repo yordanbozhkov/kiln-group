@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "@/lib/api";
 import type { Project } from "@/lib/types";
-import { DirectorDrawer } from "@/components/DirectorDrawer";
+import { CompanionPanel } from "@/components/DirectorDrawer";
+import { GameOver, LoadFailed } from "@/components/game-ui";
+import { useAction } from "@/components/Prefs";
 import { ProjectProvider, useProject } from "@/components/project";
 import { rememberProject } from "@/components/Shell";
-import { Badge, Button, Empty, ErrorState, Icon, IconButton, LinkButton, Loading, useLoad } from "@/components/ui";
+import { Badge, Button, Icon, IconButton, LinkButton, Loading, useLoad } from "@/components/ui";
 
 const SECTIONS = [
   { slug: "", label: "Overview", icon: "home" },
@@ -30,6 +32,9 @@ function WorkspaceHead() {
   const { project, mutate, busy } = useProject();
   const pathname = usePathname();
   const [directorOpen, setDirectorOpen] = useState(false);
+  const directorButton = useRef<HTMLSpanElement>(null);
+  const directorKey = useAction("director", () => setDirectorOpen((v) => !v));
+  const closeDirector = () => { setDirectorOpen(false); directorButton.current?.querySelector("button")?.focus(); };
   const base = `/projects/${project.id}`;
   const section = pathname.slice(base.length + 1).split("/")[0] ?? "";
   const canUndo = project.history.can_undo && !busy;
@@ -69,7 +74,7 @@ function WorkspaceHead() {
             onClick={() => mutate(`${base}/undo`, {}, "Undone. A new revision was saved.")} />
           <IconButton label="Redo (Ctrl+Shift+Z)" icon="redo" disabled={!canRedo} aria-keyshortcuts="Control+Shift+Z"
             onClick={() => mutate(`${base}/redo`, {}, "Redone. A new revision was saved.")} />
-          <Button icon="spark" onClick={() => setDirectorOpen(true)}>Kiln Director</Button>
+          <span ref={directorButton}><Button icon="spark" shortcut={directorKey} aria-expanded={directorOpen} onClick={() => setDirectorOpen((v) => !v)}>Kiln Director</Button></span>
         </div>
       </div>
       <nav className="tabs" aria-label="Project">
@@ -82,7 +87,7 @@ function WorkspaceHead() {
           );
         })}
       </nav>
-      <DirectorDrawer open={directorOpen} onClose={() => setDirectorOpen(false)} />
+      <CompanionPanel open={directorOpen} onClose={closeDirector} />
     </div>
   );
 }
@@ -93,10 +98,10 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   if (loaded.data === null) {
     if (loaded.loading) return <Loading label="Loading project" lines={5} />;
     if (loaded.error?.startsWith("No such")) {
-      return <Empty title="This project doesn't exist" action={<LinkButton href="/projects" variant="primary">Back to projects</LinkButton>}>
-        It may have been deleted, or the link is wrong.</Empty>;
+      return <GameOver scene="not-found" title="This project doesn't exist" action={<LinkButton href="/projects" variant="primary">Open another project</LinkButton>}>
+        It may have been deleted, or the link is wrong.</GameOver>;
     }
-    return <ErrorState error={loaded.error ?? "Unknown error"} onRetry={loaded.reload} />;
+    return <LoadFailed error={loaded.error ?? "Unknown error"} onRetry={loaded.reload} what="this project" />;
   }
   return (
     <ProjectProvider project={loaded.data} setProject={loaded.setData} reload={loaded.reload}>

@@ -38,6 +38,7 @@ export default defineConfig({
     { name: "journey", testMatch: /journey\.spec\.ts/, use: { viewport: { width: 1280, height: 720 } } },
     { name: "states", testMatch: /states\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 1280, height: 720 } } },
     { name: "newgame", testMatch: /newgame\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 1280, height: 720 } } },
+    { name: "gameui", testMatch: /gameui\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 1280, height: 720 } } },
     { name: "screens-1920", testMatch: /screens\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 1920, height: 1080 } } },
     { name: "screens-1280", testMatch: /screens\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 1280, height: 720 } } },
     { name: "screens-mobile", testMatch: /screens\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },

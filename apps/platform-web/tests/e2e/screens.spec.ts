@@ -4,7 +4,7 @@ import { expectNoHorizontalOverflow, shot, watchConsole } from "./helpers";
 
 // Visits every route at this project's viewport, asserts it rendered real content without errors,
 // runs an automated accessibility scan, and saves an actual screenshot as review evidence.
-interface Target { name: string; path: string; ready: RegExp | string; fullPage?: boolean }
+interface Target { name: string; path: string; ready: RegExp | string; fullPage?: boolean; tab?: string }
 
 async function targets(page: import("@playwright/test").Page): Promise<Target[]> {
   const projects = (await (await page.request.get("/api/q/projects")).json()).projects as { id: string; name: string }[];
@@ -29,16 +29,21 @@ async function targets(page: import("@playwright/test").Page): Promise<Target[]>
     { name: "09-game-studio", path: `${base}/game`, ready: /Fired and ready to play\.|Define/ },
     { name: "10-world-studio", path: `${base}/world`, ready: "Map preview" },
     { name: "11-gameplay-studio", path: `${base}/gameplay`, ready: "Objectives" },
-    { name: "12-asset-studio", path: `${base}/assets`, ready: "Built-in catalogue" },
+    { name: "12-asset-studio", path: `${base}/assets`, ready: "Inventory" },
     { name: "13-character-studio", path: `${base}/characters`, ready: "Character Studio" },
     { name: "14-sound-studio", path: `${base}/sound`, ready: "Sound Studio" },
     { name: "15-playtest", path: `${base}/playtest`, ready: /Playtest revision/ },
-    { name: "16-publish", path: `${base}/publish`, ready: "All builds of this project" },
-    { name: "17-settings", path: "/settings", ready: "Local data and diagnostics" },
+    { name: "16-publish", path: `${base}/publish`, ready: "Editions" },
+    { name: "17-settings", path: "/settings", ready: "Options" },
+    { name: "17b-options-audio", path: "/settings", tab: "Audio", ready: "Audio" },
+    { name: "17c-options-controls", path: "/settings", tab: "Controls", ready: "Controls" },
+    { name: "17d-options-storage", path: "/settings", tab: "Storage and data", ready: "Storage and data" },
     { name: "18-usage", path: "/usage", ready: "Usage" },
     { name: "19-download", path: "/download", ready: "Native runtime" },
     { name: "20-docs", path: "/docs", ready: "Known limitations" },
     { name: "21-community", path: "/community", ready: "Community" },
+    { name: "24-profile", path: "/profile", ready: "Builder profile" },
+    { name: "25-component-preview", path: "/docs/components", ready: "Component preview" },
   ];
 }
 
@@ -50,6 +55,7 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
     await test.step(target.name, async () => {
       const response = await page.goto(target.path);
       expect(response?.status(), `${target.path} status`).toBe(200);
+      if (target.tab) await page.getByRole("tab", { name: target.tab }).click();
       await expect(page.getByRole("heading", { name: target.ready }).first()).toBeVisible();
       await expect(page.locator(".skeleton")).toHaveCount(0);             // real data has replaced every loading placeholder
       await expectNoHorizontalOverflow(page);
@@ -64,13 +70,19 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
     const list = await targets(page);
     await page.goto((list.find((t) => t.name === "08-project-overview") as Target).path);
     await page.getByRole("button", { name: "Kiln Director" }).click();
-    const drawer = page.getByRole("dialog", { name: "Kiln Director" });
+    const drawer = page.getByRole("complementary", { name: "Kiln Director" });
     await drawer.getByLabel("What should change?").fill("set walk speed to 6");
     await drawer.getByRole("button", { name: "Propose change" }).click();
-    await expect(drawer.getByText("Proposed change")).toBeVisible();
+    await expect(drawer.getByTestId("quest-offer")).toBeVisible();
+    const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    for (const v of axe.violations.filter((x) => x.impact === "serious" || x.impact === "critical")) {
+      violations.push(`kiln-director: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}`);
+    }
     await shot(page, group, "22-kiln-director-proposal");
     await drawer.getByRole("button", { name: "Decline" }).click();
+    await drawer.getByLabel("What should change?").focus();
     await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
     if (testInfo.project.name === "screens-mobile") {
       await page.getByRole("button", { name: "Open navigation" }).click();
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();

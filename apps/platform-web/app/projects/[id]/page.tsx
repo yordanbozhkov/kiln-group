@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { formatWhen, STUDIOS, titleCase } from "@/lib/format";
-import type { Revision } from "@/lib/types";
+import type { QuestsView, Revision } from "@/lib/types";
+import { QuestLog } from "@/components/game-ui";
 import { useProject } from "@/components/project";
 import { Badge, Button, ConfirmDialog, ErrorState, Icon, LinkButton, Loading, Notice, useLoad } from "@/components/ui";
 import { NewGameOrigin } from "@/components/newgame";
@@ -16,6 +17,15 @@ export default function ProjectOverviewPage() {
   const base = `/projects/${project.id}`;
   const revisions = useLoad<RevisionsResponse>(`revisions:${project.id}:${project.current_revision}`,
     (signal) => api(`${base}/revisions`, { signal }));
+  const quests = useLoad<QuestsView>(`quests:${project.id}:${project.current_revision}:${project.builds}:${project.current_build?.listed ?? ""}`,
+    (signal) => api(`${base}/quests`, { signal }));
+  const [questBusy, setQuestBusy] = useState(false);
+  const setDismissed = async (dismissed: boolean) => {
+    setQuestBusy(true);
+    try { quests.setData(await api<QuestsView>(`${base}/quests`, { method: "PUT", body: { dismissed } })); }
+    catch { quests.reload(); }
+    finally { setQuestBusy(false); }
+  };
   const [restoring, setRestoring] = useState<Revision | null>(null);
   const [showAll, setShowAll] = useState(false);
   const spec = project.spec;
@@ -72,6 +82,7 @@ export default function ProjectOverviewPage() {
       </div>
 
       <aside className="stack">
+        {quests.data ? <QuestLog view={quests.data} busy={questBusy} onDismiss={() => setDismissed(true)} onRestore={() => setDismissed(false)} /> : null}
         <section className="panel stack" aria-labelledby="origin-title">
           <h3 id="origin-title">Where this came from</h3>
           {origin.kind === "prompt" ? (

@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { formatBytes, titleCase } from "@/lib/format";
 import type { Asset, Capabilities, Entity, PrefabPart } from "@/lib/types";
+import { InventoryGrid, LoadFailed } from "@/components/game-ui";
+import type { InventoryItem, InventoryType } from "@/components/game-ui";
 import { useProject } from "@/components/project";
-import { Badge, Button, ConfirmDialog, Dialog, Empty, ErrorState, Field, IconButton, Loading, Notice, NumberField, useDebounced, useLoad } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, Dialog, Field, IconButton, Loading, Notice, NumberField, useLoad } from "@/components/ui";
 
 interface AssetsResponse {
   assets: Asset[]; total: number; catalogue_version: string; categories: string[];
@@ -30,7 +32,7 @@ function PrefabPreview({ asset }: { asset: Asset }) {
   return (
     <svg viewBox={`${minX - pad} ${-maxY - pad} ${width + pad * 2} ${maxY + pad * 2}`} role="img" preserveAspectRatio="xMidYMax meet"
       aria-label={`Schematic front view of ${asset.name}, about ${width.toFixed(1)} m wide and ${maxY.toFixed(1)} m tall`}
-      style={{ width: "100%", height: "100%", background: "var(--color-space-950)" }}>
+      style={{ width: "100%", height: "100%" }}>
       <line x1={minX - pad} x2={maxX + pad} y1={0} y2={0} stroke="#3A5283" strokeWidth={Math.max(width, maxY) * 0.008} />
       {parts.map((p, i) => {
         const [w, h] = extent(p);
@@ -95,16 +97,25 @@ function PlaceDialog({ asset, onClose }: { asset: Asset; onClose: () => void }) 
   );
 }
 
+/** Which inventory tab an asset belongs to. The catalogue's own categories are finer; the tab is the builder's view. */
+function inventoryType(asset: Asset): InventoryType {
+  if (asset.kinds.includes("npc")) return "characters";
+  if (asset.category === "structure") return "buildings";
+  if (asset.category === "vegetation" || asset.category === "rock") return "nature";
+  return "props";
+}
+// Packs that don't exist yet are shown as locked slots that say why, never as empty tabs that look broken.
+const LOCKED: InventoryItem[] = [
+  { id: "locked.characters", name: "Character packs", type: "characters", locked: "Coming. Character Studio isn't built yet." },
+  { id: "locked.audio", name: "Sound packs", type: "audio", locked: "Coming. The runtime has no audio yet." },
+  { id: "locked.import", name: "Your own files", type: "props", locked: "Importing files is turned off in this pre-alpha." },
+];
+
 export default function AssetStudioPage() {
   const { project, command, busy } = useProject();
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const q = useDebounced(query.trim(), 200);
-  const params = new URLSearchParams();
-  if (q) params.set("q", q);
-  if (category) params.set("category", category);
-  const loaded = useLoad<AssetsResponse>(`assets:${params.toString()}`, (signal) => api(`/assets?${params.toString()}`, { signal }));
+  const loaded = useLoad<AssetsResponse>("assets", (signal) => api("/assets", { signal }));
   const caps = useLoad<Capabilities>("caps", (signal) => api("/capabilities", { signal }));
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [placing, setPlacing] = useState<Asset | null>(null);
   const [removing, setRemoving] = useState<Entity | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -114,48 +125,43 @@ export default function AssetStudioPage() {
     for (const e of entities) counts.set(e.asset_id, (counts.get(e.asset_id) ?? 0) + 1);
     return counts;
   }, [entities]);
-  const assets = loaded.data?.assets ?? [];
+  const assets = useMemo(() => loaded.data?.assets ?? [], [loaded.data]);
   const provenance = loaded.data?.provenance;
+  const byId = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
+  const items = useMemo<InventoryItem[]>(() => [
+    ...assets.map((asset) => ({
+      id: asset.id, name: asset.name, type: inventoryType(asset), thumb: <PrefabPreview asset={asset} />, tags: [asset.category, ...asset.tags, ...asset.kinds],
+      meta: `${titleCase(asset.category)} · used ${usage.get(asset.id) ?? 0}× here`,
+    })),
+    ...LOCKED,
+  ], [assets, usage]);
 
   return (
     <div className="stack">
       <section className="panel stack" aria-labelledby="catalogue-title">
         <div className="panel-head">
-          <h2 id="catalogue-title">Built-in catalogue</h2>
-          {loaded.data ? <Badge>Version {loaded.data.catalogue_version} · {loaded.data.total} assets</Badge> : null}
+          <h2 id="catalogue-title">Inventory</h2>
+          {loaded.data ? <Badge>Built-in catalogue {loaded.data.catalogue_version} · {loaded.data.total} assets</Badge> : null}
         </div>
         {provenance ? <p className="small muted">{provenance.note} Licence: {provenance.license}. Allowed uses: {provenance.allowed_uses.map((u) => titleCase(u)).join(", ")}.</p> : null}
-        <div className="toolbar">
-          <div className="field wide">
-            <label htmlFor="asset-search">Search assets</label>
-            <input id="asset-search" className="input" type="search" placeholder="Name, category or tag" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="asset-category">Category</label>
-            <select id="asset-category" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">All categories</option>
-              {(loaded.data?.categories ?? []).map((c) => <option key={c} value={c}>{titleCase(c)}</option>)}
-            </select>
-          </div>
-          {q || category ? <Button variant="ghost" icon="x" onClick={() => { setQuery(""); setCategory(""); }}>Clear filters</Button> : null}
-        </div>
         {loaded.data === null && loaded.loading ? <Loading label="Loading catalogue" lines={4} /> : null}
-        {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
-        {loaded.data && assets.length === 0 ? <Empty title="No assets match" action={<Button onClick={() => { setQuery(""); setCategory(""); }}>Reset filters</Button>} /> : null}
-        <div className="grid">
-          {assets.map((asset) => (
-            <article key={asset.id} className="card">
-              <div className="card-media" style={{ aspectRatio: "4 / 3" }}><PrefabPreview asset={asset} /></div>
-              <div className="card-body">
-                <h3>{asset.name}</h3>
-                <div className="row-tight"><Badge>{titleCase(asset.category)}</Badge>{asset.kinds.map((k) => <Badge key={k}>{titleCase(k)}</Badge>)}</div>
-                <span className="small muted">{asset.prefab.parts.length} primitive parts{asset.triangles ? ` · about ${asset.triangles} triangles` : ""} · {formatBytes(asset.bytes)} · used {usage.get(asset.id) ?? 0}× here</span>
-                <span className="small muted mono truncate" title={asset.sha256}>{asset.id} · sha256 {asset.sha256.slice(0, 12)}…</span>
-              </div>
-              <div className="card-actions"><Button icon="create" disabled={busy} onClick={() => setPlacing(asset)}>Place in world</Button></div>
-            </article>
-          ))}
-        </div>
+        {loaded.data === null && loaded.error ? <LoadFailed error={loaded.error} onRetry={loaded.reload} what="the asset catalogue" /> : null}
+        {loaded.data ? (
+          <InventoryGrid items={items} selectedId={selectedId} onSelect={setSelectedId} useDisabled={busy}
+            onUse={(item) => { const asset = byId.get(item.id); if (asset) setPlacing(asset); }}
+            detail={(item) => {
+              const asset = byId.get(item.id);
+              if (!asset) return null;
+              return (
+                <>
+                  <div className="row-tight" style={{ marginTop: 6 }}>{asset.kinds.map((k) => <Badge key={k}>{titleCase(k)}</Badge>)}</div>
+                  <div className="small muted">{asset.prefab.parts.length} primitive parts{asset.triangles ? ` · about ${asset.triangles} triangles` : ""} · {formatBytes(asset.bytes)}</div>
+                  <div className="small muted mono truncate" title={asset.sha256}>{asset.id} · sha256 {asset.sha256.slice(0, 12)}…</div>
+                </>
+              );
+            }} />
+        ) : null}
+        <p className="small muted">The frame colour shows the type: props snow, buildings lantern, nature meadow, characters sea, audio haze. The tab and each slot&apos;s name say it too. Placing opens a form here; dragging onto the world is in the native Kiln Studio editor.</p>
       </section>
 
       <div className="split-2">

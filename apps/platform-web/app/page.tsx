@@ -10,6 +10,7 @@ import type { Project, ProjectSummary, Provider, Release } from "@/lib/types";
 import { GameCard } from "@/components/GameCard";
 import { VoxelScene } from "@/components/kiln";
 import { Badge, Empty, ErrorState, Icon, Key, LinkButton, Loading, Quest, useLoad } from "@/components/ui";
+import { NewGameButton } from "@/components/Prefs";
 
 const IDEAS = [
   "A forest survival game at dusk where I gather wood and craft a camp",
@@ -139,7 +140,7 @@ export default function HomePage() {
         {releases.data === null && releases.loading ? <Loading label="Loading local games" /> : null}
         {releases.data === null && releases.error ? <ErrorState error={releases.error} onRetry={releases.reload} /> : null}
         {releases.data && list.length === 0 ? (
-          <Empty title="Your first world is waiting for the fire." action={<LinkButton href="/new" variant="primary" icon="create" shortcut="N">New game</LinkButton>}>
+          <Empty title="Your first world is waiting for the fire." action={<NewGameButton />}>
             Build a game and publish it on this computer to see it here. <code>scripts/setup.ps1</code> seeds three showcase worlds.
           </Empty>
         ) : null}

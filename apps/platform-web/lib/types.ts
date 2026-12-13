@@ -52,8 +52,11 @@ export interface ProjectSummary {
   id: string; name: string; current_revision: number; created_at: string; updated_at: string; origin: ProjectOrigin;
   title: string; genre: string; biome: string; lighting?: string; size_m?: number;
   new_game?: { origin: string; preset_id: string | null; title: string | null; cover: string | null };
+  /** Save-slot details: how many builds exist, the newest one, when the game was last opened to play, setup quests. */
+  builds?: number; last_played?: string | null; quests?: QuestProgress;
+  latest_build?: { id: string; revision: number; capture: boolean; current: boolean } | null;
 }
-export interface Project extends Omit<ProjectSummary, "title" | "genre" | "biome" | "new_game"> {
+export interface Project extends Omit<ProjectSummary, "title" | "genre" | "biome" | "new_game" | "builds" | "quests" | "latest_build" | "last_played"> {
   spec: GameSpec; revision_created_at: string; history: HistoryState; current_build: Release | null; builds: number;
   interpretation?: Interpretation | null; new_game?: NewGameInfo;
 }
@@ -132,4 +135,30 @@ export interface DiagnosticsReport {
   counts: { projects: number; releases: number; listed_releases: number; jobs: number; library: number };
   storage: Record<string, { files: number; bytes: number }>; provider: Provider; hosted_ai: HostedAiStatus; active_runtime_window: boolean;
   network: string; telemetry: string; native_build: { windows_player: boolean; linux_server: boolean };
+}
+
+// ---- builder progress, quests and options (starter pack spec 03) ------------------------------------------------
+export interface QuestProgress { done: number; total: number; dismissed: boolean }
+export interface SetupQuest { id: string; title: string; description: string; done: boolean; done_at: string | null; action: { label: string; href: string } }
+export interface KilnCheckView {
+  state: "none" | "not_run" | "passed" | "failed"; revision: number; message: string | null;
+  objectives: { id: string; label: string; ok: boolean }[]; errors?: string[];
+}
+export interface QuestsView { project_id: string; quests: SetupQuest[]; done: number; total: number; dismissed: boolean; showcase?: boolean; check: KilnCheckView }
+export interface BuilderBadge { id: string; name: string; description: string; art: string; earned: boolean; earned_at: string | null; have: number; need: number }
+export interface Profile {
+  name: string; named: boolean; xp: number; level: number; title: string;
+  next: { level: number; title: string; at_xp: number; from_xp: number; remaining: number };
+  counts: { worlds_fired: number; releases_shipped: number; plays_received: number | null }; plays_tracked: boolean;
+  sources: { id: string; label: string; rule: string; count: number; xp: number }[];
+  badges: BuilderBadge[];
+  quests: { done: number; total: number; items: { id: string; title: string; done: boolean; done_at: string | null }[] };
+  last_award_at: string | null; counted_from: string;
+}
+export interface KilnSettings {
+  reduced_motion: "system" | "on" | "off"; graphics_quality: string; window_mode: string; density: "comfortable" | "compact";
+  ui_sounds: "on" | "off"; ui_volume: number; display_name: string; shortcuts: Record<string, string>;
+}
+export interface SettingsResponse {
+  settings: KilnSettings; options?: Record<string, string[]>; shortcut_defaults?: Record<string, string>; shortcut_reserved?: string[];
 }

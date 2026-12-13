@@ -89,11 +89,15 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
 
   await test.step("publish locally and find it in Discover and Library", async () => {
     await page.getByRole("link", { name: "Publish", exact: true }).click();
-    await page.getByRole("button", { name: "Publish locally" }).click();
+    const newest = page.getByTestId("edition").first();                     // editions are listed newest first
+    await expect(newest).toHaveAttribute("aria-label", "E2E Forest, revision 2");
+    await expect(newest.getByText("Ready to play", { exact: true })).toBeVisible();
+    await newest.getByRole("button", { name: "Publish locally" }).click();
     const dialog = page.getByRole("dialog", { name: /Publish revision 2 locally/ });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Publish locally" }).click();
-    await expect(page.getByText("Listed in Discover", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("edition").first().getByText("In Discover", { exact: true })).toBeVisible();
+    await expect(page.locator(".toast", { hasText: "Release ready" })).toBeVisible();
     await page.goto("/discover");
     await page.getByLabel("Search games").fill("E2E Forest");
     const card = page.getByRole("link", { name: "E2E Forest", exact: true }).first();
@@ -113,18 +117,21 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await page.goto(`${projectPath}/world`);
     await expect(page.getByLabel("Lighting")).toHaveValue("dusk");
     await page.getByRole("button", { name: "Kiln Director" }).click();
-    const drawer = page.getByRole("dialog", { name: "Kiln Director" });
+    const drawer = page.getByRole("complementary", { name: "Kiln Director" });
+    await expect(drawer.getByTestId("director-state")).toHaveText("Ready for an instruction");
     await drawer.getByLabel("What should change?").fill("add a helicopter");
     await drawer.getByRole("button", { name: "Propose change" }).click();
-    await expect(drawer.getByText("This request isn't supported yet")).toBeVisible();
+    await expect(drawer.getByTestId("director-state")).toHaveText("Can't do that yet");   // the avatar's state is also said in words
     await drawer.getByLabel("What should change?").fill("make it day");
     await drawer.getByRole("button", { name: "Propose change" }).click();
-    await expect(drawer.getByRole("cell", { name: "dusk" })).toBeVisible();
-    await expect(drawer.getByRole("cell", { name: "day", exact: true })).toBeVisible();
+    const offer = drawer.getByTestId("quest-offer");
+    await expect(offer.getByText("dusk → day")).toBeVisible();
     await revision(page, 2);                                               // nothing applied before approval
-    await drawer.getByRole("button", { name: "Apply change" }).click();
-    await expect(drawer.getByText("Change applied")).toBeVisible();
-    await drawer.getByRole("button", { name: "Close" }).click();
+    await offer.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(offer.getByText(/Applied as revision 3/)).toBeVisible();
+    await expect(page.locator(".toast", { hasText: /Applied: / })).toBeVisible();   // the toast names what changed
+    await drawer.getByRole("button", { name: "Close Kiln Director" }).click();
+    await expect(drawer).toBeHidden();
     await revision(page, 3);
     await expect(page.getByLabel("Lighting")).toHaveValue("day");
     await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
@@ -163,12 +170,15 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await page.getByRole("button", { name: "Fire it", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Fired and ready to play." })).toBeVisible({ timeout: 240_000 });
     await page.getByRole("link", { name: "Publish", exact: true }).click();
-    await expect(page.getByRole("row")).toHaveCount(4);                      // header + three immutable builds
-    await page.getByRole("button", { name: "Publish locally" }).click();
+    const editions = page.getByTestId("edition");
+    await expect(editions).toHaveCount(3);                                   // three immutable builds, newest first
+    await expect(editions.first()).toHaveAttribute("data-status", "ready");
+    await editions.first().getByRole("button", { name: "Publish locally" }).click();
     const dialog = page.getByRole("dialog", { name: /Publish revision 6 locally/ });
     await expect(dialog.getByText(/replaces the revision of this game that is listed now/)).toBeVisible();
     await dialog.getByRole("button", { name: "Publish locally" }).click();
-    await expect(page.getByText("Listed in Discover", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("edition").first().getByText("In Discover", { exact: true })).toBeVisible();
+    await expect(page.locator(".toast", { hasText: "Release ready" })).toBeVisible();
     await page.goto("/discover");
     await page.getByLabel("Search games").fill("E2E Forest");
     await expect(page.getByRole("link", { name: "E2E Forest", exact: true })).toHaveCount(1);

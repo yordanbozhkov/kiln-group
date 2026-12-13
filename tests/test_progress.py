@@ -136,8 +136,10 @@ def test_showcase_games_installed_by_kiln_do_not_count(api):
     db.close()
     out = api.get("/profile").json()
     assert out["xp"] == 0 and out["counts"]["worlds_fired"] == 0
-    # The project's own quest list still shows what was done in it.
-    assert api.get(f"/projects/{project['id']}/quests").json()["done"] == 1
+    # A showcase has no setup quests of its own either: Kiln built and published it, not the builder.
+    q = api.get(f"/projects/{project['id']}/quests").json()
+    assert q["showcase"] is True and q["quests"] == [] and q["total"] == 0
+    assert api.get("/projects").json()["projects"][0]["quests"] == {"done": 0, "total": 0, "dismissed": False}
 
 
 def test_project_quests_list_dismiss_and_ownership(api):

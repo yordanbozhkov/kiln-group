@@ -9,6 +9,7 @@ import { useState } from "react";
 import { errorMessage } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import { Badge, Button, ConfirmDialog, Empty, ErrorState, LinkButton, Loading, Notice, useLoad, useToast } from "@/components/ui";
+import { NewGameButton } from "@/components/Prefs";
 
 interface UsageResponse { jobs: Job[]; provider: Provider; billing: string; total_cost: number }
 interface Tally { subject: string; count: number }
@@ -90,7 +91,7 @@ export default function UsagePage() {
       {loaded.data === null && loaded.loading ? <Loading label="Loading job history" lines={4} /> : null}
       {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
       {loaded.data && jobs.length === 0 ? (
-        <Empty title="No build jobs yet" action={<LinkButton href="/new" variant="primary" icon="create" shortcut="N">New game</LinkButton>}>Jobs appear here when you fire a game in a project.</Empty>
+        <Empty title="No build jobs yet" action={<NewGameButton />}>Jobs appear here when you fire a game in a project.</Empty>
       ) : null}
       {jobs.length > 0 ? (
         <section className="panel stack">

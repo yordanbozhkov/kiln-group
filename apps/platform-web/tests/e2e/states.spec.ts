@@ -17,7 +17,7 @@ test.describe("empty, error and recovery states", () => {
   test("unknown project, game and page explain themselves and offer a way back", async ({ page }) => {
     await page.goto("/projects/p-000000000000");
     await expect(page.getByRole("heading", { name: "This project doesn't exist" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to projects" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open another project" })).toBeVisible();
     await page.goto("/games/r-000000000000000000000000");
     await expect(page.getByRole("heading", { name: "This game isn't on this computer" })).toBeVisible();
     const missing = await page.goto("/no-such-page");
@@ -48,9 +48,12 @@ test.describe("empty, error and recovery states", () => {
   test("losing the local API shows a retry that recovers", async ({ page }) => {
     await page.route("**/api/q/projects", (route) => route.abort("connectionrefused"));
     await page.goto("/projects");
-    await expect(page.getByText("This could not be loaded")).toBeVisible();
+    const over = page.getByRole("alert", { name: "Can't reach the Kiln service" });
+    await expect(over).toBeVisible();
+    await expect(over).toHaveAttribute("data-scene", "offline");                  // a picture, a plain title, one action
+    await expect(over.getByRole("button")).toHaveCount(1);
     await page.unroute("**/api/q/projects");
-    await page.getByRole("button", { name: "Retry" }).click();
+    await over.getByRole("button", { name: "Try again" }).click();
     await expect(page.locator("article.card").first()).toBeVisible();
   });
 
@@ -58,21 +61,26 @@ test.describe("empty, error and recovery states", () => {
     const problems = watchConsole(page);
     await page.goto("/projects");
     const source = page.locator("article.card", { hasText: "Afterlight" }).first();
-    await source.getByRole("button", { name: "Duplicate" }).click();
+    await source.getByRole("button", { name: /^More actions for/ }).click();
+    await page.getByRole("menuitem", { name: "Duplicate" }).click();
     const copy = page.locator("article.card", { hasText: "Afterlight copy" });
     await expect(copy).toBeVisible();
-    await copy.getByRole("button", { name: "Rename" }).click();
+    await copy.getByRole("button", { name: /^More actions for/ }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
     const rename = page.getByRole("dialog", { name: "Rename project" });
     await rename.getByLabel("Project name").fill("Scratch project");
     await rename.getByRole("button", { name: "Save name" }).click();
     const renamed = page.locator("article.card", { hasText: "Scratch project" });
     await expect(renamed).toBeVisible();
-    await renamed.getByRole("button", { name: "Delete" }).click();
-    const confirm = page.getByRole("dialog", { name: /Delete “Scratch project”/ });
+    const more = renamed.getByRole("button", { name: /^More actions for/ });
+    await more.click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const confirm = page.getByRole("dialog", { name: "Delete Scratch project?" });
     await confirm.getByRole("button", { name: "Cancel" }).click();              // cancelling keeps the project
     await expect(renamed).toBeVisible();
-    await renamed.getByRole("button", { name: "Delete" }).click();
-    await page.getByRole("dialog", { name: /Delete “Scratch project”/ }).getByRole("button", { name: "Delete project" }).click();
+    await more.click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("dialog", { name: "Delete Scratch project?" }).getByRole("button", { name: "Delete project" }).click();
     await expect(renamed).toHaveCount(0);
     expect(problems).toEqual([]);
   });
@@ -104,23 +112,24 @@ test.describe("empty, error and recovery states", () => {
     await expect(page.getByLabel("Reduced motion")).toHaveValue("on");
     await expect(page.locator("html")).toHaveAttribute("data-motion", "reduce");
     await page.getByRole("button", { name: "Reset to defaults" }).click();
-    await page.getByRole("dialog", { name: "Reset preferences?" }).getByRole("button", { name: "Reset preferences" }).click();
+    await page.getByRole("dialog", { name: "Reset every option?" }).getByRole("button", { name: "Reset options" }).click();
     await expect(page.getByLabel("Reduced motion")).toHaveValue("system");
     await expect(page.locator("html")).not.toHaveAttribute("data-motion", "reduce");
+    await page.getByRole("tab", { name: "Storage and data" }).click();
     await expect(page.getByText(/loopback only/i)).toBeVisible();
   });
 
   test("keyboard: dialogs trap focus, Escape closes them and focus returns", async ({ page }) => {
     await page.goto(`/projects/${scratch}`);
-    const trigger = page.getByRole("button", { name: "Kiln Director" });
+    const trigger = page.getByRole("button", { name: "Shortcuts" });
     await trigger.focus();
     await page.keyboard.press("Enter");
-    const drawer = page.getByRole("dialog", { name: "Kiln Director" });
-    await expect(drawer).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(dialog).toBeVisible();
     for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
     expect(await page.evaluate(() => document.activeElement?.closest("dialog") !== null)).toBe(true);
     await page.keyboard.press("Escape");
-    await expect(drawer).toBeHidden();
+    await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
   });
 });

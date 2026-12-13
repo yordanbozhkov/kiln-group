@@ -9,8 +9,10 @@ import { Capture } from "@/components/GameCard";
 import { JobProgress } from "@/components/JobProgress";
 import { LaunchStatus, useLaunch } from "@/components/launch";
 import { useProject } from "@/components/project";
-import { Badge, Button, Diagnostics, Field, Icon, LinkButton, Loading, Notice, Quest, useLoad, useShortcut, useToast } from "@/components/ui";
+import { Badge, Button, Diagnostics, Field, Icon, LinkButton, Loading, Notice, Quest, useLoad, useToast } from "@/components/ui";
+import { useAction } from "@/components/Prefs";
 import { NewGameOrigin } from "@/components/newgame";
+import { playSound } from "@/lib/sound";
 
 const STEPS = ["Imagine", "Define", "Configure", "Fire", "Play"] as const;
 type Step = (typeof STEPS)[number];
@@ -55,7 +57,12 @@ export default function GameStudioPage() {
           finished.current = next.id;
           reload();
           setStep("Play");
-          toast("success", "Fired and ready to play.");
+          playSound("fire_ready");
+          toast("success", "Fired and ready to play.", { title: "World ready", icon: "kiln", action: next.release_id ? { label: "Game page", href: `/games/${next.release_id}` } : undefined });
+          window.dispatchEvent(new Event("kiln:progress"));       // the header re-reads the builder's level
+        } else if (next.state === "failed" && finished.current !== next.id) {
+          finished.current = next.id;
+          toast("error", next.error?.message ?? "The build failed.", { title: "Build failed" });
         }
       } catch (err) {
         // Keep polling through a transient outage: the job itself continues (or resumes) on the server.
@@ -84,6 +91,7 @@ export default function GameStudioPage() {
     try {
       const created = await api<Job>(`${base}/jobs`, { method: "POST", body: { expected_revision: project.current_revision }, idempotent: true });
       setJob(created);
+      playSound("fire_start");
       poll(created.id);
     } catch (err) {
       if (err instanceof ApiError && err.code === "revision.conflict") { reload(); setJobError("The project changed. It has been reloaded; fire it again."); }
@@ -99,7 +107,7 @@ export default function GameStudioPage() {
 
   const launch = useLaunch();
   const canPlay = step === "Play" && built !== null && !launch.active && !launch.starting;
-  useShortcut("p", () => { if (built) void launch.start(`/releases/${built.id}/launch`); }, canPlay);
+  const playKey = useAction("play", () => { if (built) void launch.start(`/releases/${built.id}/launch`); }, canPlay);
   const report = validation.data;
   const jobLive = job !== null && LIVE.includes(job.state);
   const jobForCurrent = job !== null && job.base_revision === project.current_revision;
@@ -278,7 +286,7 @@ export default function GameStudioPage() {
                 {built.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Kiln Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}</div>
               <div className="card-media" style={{ borderRadius: 12, overflow: "hidden" }}><Capture release={built} /></div>
               <div className="row">
-                <Button variant="primary" size="lg" icon="play" loading={launch.starting} disabled={launch.active} shortcut={launch.active ? undefined : "P"}
+                <Button variant="primary" size="lg" icon="play" loading={launch.starting} disabled={launch.active} shortcut={launch.active ? undefined : playKey}
                   onClick={() => launch.start(`/releases/${built.id}/launch`)}>
                   {launch.active ? "Playing" : "Play in Kiln"}
                 </Button>

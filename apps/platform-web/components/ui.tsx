@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { Diagnostic } from "@/lib/types";
 import { KILN_ICONS } from "@/lib/kiln-icons";
+import { playSound } from "@/lib/sound";
 
 // ---- icons ---------------------------------------------------------------------------------------------
 // Kiln icons (assets/icons: 24 px grid, 2 px stroke, square caps) are used wherever one exists. ALIASES maps the
@@ -324,37 +325,101 @@ export function ConfirmDialog({ open, title, body, confirmLabel, danger = false,
   );
 }
 
-// ---- toasts --------------------------------------------------------------------------------------------------
-interface Toast { id: number; kind: "success" | "error" | "info" | "locked"; message: string }
-const ToastContext = createContext<(kind: Toast["kind"], message: string) => void>(() => undefined);
+// ---- toasts (QuestToast) and the notifications list ---------------------------------------------------------------
+export type ToastKind = "success" | "error" | "info" | "locked";
+export interface ToastAction { label: string; href?: string; onClick?: () => void }
+export interface ToastOptions { title?: string; icon?: string; action?: ToastAction }
+export interface Notification { id: number; kind: ToastKind; message: string; title?: string; icon?: string; action?: ToastAction; at: number; read: boolean }
+type Push = (kind: ToastKind, message: string, options?: ToastOptions) => void;
+interface NotificationsValue { items: Notification[]; unread: number; markRead: () => void; clear: () => void }
 
+const ToastContext = createContext<Push>(() => undefined);
+const NotificationsContext = createContext<NotificationsValue>({ items: [], unread: 0, markRead: () => undefined, clear: () => undefined });
+export const MAX_TOASTS = 3;
+const MAX_NOTIFICATIONS = 30;
+const TOAST_ICONS: Record<ToastKind, string> = { success: "check", error: "alert", info: "info", locked: "lock" };
+
+/** Shows a toast: `toast("success", "Body text", { title: "Release ready", action: { label: "Play", href } })`. */
 export function useToast() {
   return useContext(ToastContext);
 }
 
+/** Everything shown as a toast this session, newest first. Toasts that left the stack are still listed here. */
+export function useNotifications() {
+  return useContext(NotificationsContext);
+}
+
+function ToastActionButton({ action, onDone }: { action: ToastAction; onDone: () => void }) {
+  if (action.href) return <Link className="btn toast-action" href={action.href} onClick={onDone}>{action.label}</Link>;
+  return <button type="button" className="btn toast-action" onClick={() => { action.onClick?.(); onDone(); }}>{action.label}</button>;
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toasts, setToasts] = useState<Notification[]>([]);
+  const [log, setLog] = useState<Notification[]>([]);
   const counter = useRef(0);
   const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), []);
-  const push = useCallback((kind: Toast["kind"], message: string) => {
+  const push = useCallback<Push>((kind, message, options) => {
     const id = ++counter.current;
-    setToasts((list) => [...list.slice(-3), { id, kind, message }]);
-    if (kind !== "error") window.setTimeout(() => dismiss(id), 4500);   // errors persist until dismissed
+    const entry: Notification = { id, kind, message, ...options, at: Date.now(), read: false };
+    // At most three on screen: the oldest leaves the stack and stays in the notifications list.
+    setToasts((list) => [...list.slice(-(MAX_TOASTS - 1)), entry]);
+    setLog((list) => [entry, ...list].slice(0, MAX_NOTIFICATIONS));
+    if (kind === "success") playSound("confirm"); else if (kind === "error") playSound("error");
+    if (kind !== "error") window.setTimeout(() => dismiss(id), options?.action ? 9000 : 4500);   // errors persist until dismissed
   }, [dismiss]);
-  const value = useMemo(() => push, [push]);
+  const markRead = useCallback(() => setLog((list) => list.some((n) => !n.read) ? list.map((n) => ({ ...n, read: true })) : list), []);
+  const clear = useCallback(() => { setLog([]); setToasts([]); }, []);
+  const notifications = useMemo(() => ({ items: log, unread: log.filter((n) => !n.read).length, markRead, clear }), [log, markRead, clear]);
   return (
-    <ToastContext.Provider value={value}>
-      {children}
-      <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className="toast" data-kind={t.kind} role={t.kind === "error" ? "alert" : "status"}>
-            <Icon name={t.kind === "success" ? "check" : t.kind === "error" ? "alert" : t.kind === "locked" ? "lock" : "info"} />
-            <span className="grow">{t.message}</span>
-            <IconButton label="Dismiss notification" icon="x" onClick={() => dismiss(t.id)} />
-          </div>
-        ))}
-      </div>
+    <ToastContext.Provider value={push}>
+      <NotificationsContext.Provider value={notifications}>
+        {children}
+        <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
+          {toasts.map((t) => (
+            <div key={t.id} className="toast" data-kind={t.kind} role={t.kind === "error" ? "alert" : "status"}>
+              <span className="toast-icon" aria-hidden="true"><Icon name={t.icon && hasIcon(t.icon) ? t.icon : TOAST_ICONS[t.kind]} /></span>
+              <span className="toast-text">
+                {t.title ? <strong className="toast-title">{t.title}</strong> : null}
+                <span className="toast-body">{t.message}</span>
+              </span>
+              {t.action ? <ToastActionButton action={t.action} onDone={() => dismiss(t.id)} /> : null}
+              <IconButton label="Dismiss notification" icon="x" onClick={() => dismiss(t.id)} />
+            </div>
+          ))}
+        </div>
+      </NotificationsContext.Provider>
     </ToastContext.Provider>
+  );
+}
+
+/** The bell: every toast from this session, including the ones that have left the stack. */
+export function NotificationsList({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { items, markRead, clear } = useNotifications();
+  useEffect(() => { if (open) markRead(); }, [open, markRead, items.length]);
+  return (
+    <Dialog open={open} onClose={onClose} title="Notifications" drawer
+      actions={items.length > 0 ? <Button variant="ghost" onClick={clear}>Clear list</Button> : undefined}>
+      {items.length === 0 ? <p className="muted">Nothing yet. Notices from this session are listed here.</p> : (
+        <ul className="notification-list">
+          {items.map((n) => (
+            <li key={n.id} className="notification" data-kind={n.kind}>
+              <span className="toast-icon" aria-hidden="true"><Icon name={n.icon && hasIcon(n.icon) ? n.icon : TOAST_ICONS[n.kind]} /></span>
+              <span className="toast-text">
+                {n.title ? <strong className="toast-title">{n.title}</strong> : null}
+                <span className="toast-body">{n.message}</span>
+                <span className="small muted">
+                  <span className="sr-only">{n.kind === "error" ? "Error, " : n.kind === "success" ? "Done, " : n.kind === "locked" ? "Not available, " : "Note, "}</span>
+                  {new Date(n.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                </span>
+              </span>
+              {n.action?.href ? <Link className="btn toast-action" href={n.action.href} onClick={onClose}>{n.action.label}</Link> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="small muted">Kept for this session only. Nothing here is stored or sent.</p>
+    </Dialog>
   );
 }
 

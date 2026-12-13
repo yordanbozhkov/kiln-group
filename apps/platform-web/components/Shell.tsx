@@ -6,8 +6,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "@/lib/api";
 import { STUDIOS } from "@/lib/format";
-import type { ProjectSummary, Release } from "@/lib/types";
-import { Badge, Dialog, Icon, IconButton, Key, LinkButton, Logo, ToastProvider, shortcutBlocked, useDebounced, useToast } from "./ui";
+import { playSound } from "@/lib/sound";
+import type { Profile, ProjectSummary, Release } from "@/lib/types";
+import { PrefsProvider, keyLabel, useAction, usePrefs } from "./Prefs";
+import { Badge, Dialog, Icon, IconButton, Key, LinkButton, Logo, NotificationsList, ToastProvider, shortcutBlocked, useDebounced, useNotifications, useToast } from "./ui";
 
 const NAV = [
   { href: "/new", label: "Create", icon: "spark" },
@@ -18,10 +20,11 @@ const NAV = [
 ];
 const MORE = [
   { href: "/studios", label: "Studios", icon: "studios" },
+  { href: "/profile", label: "Profile", icon: "player-card" },
   { href: "/usage", label: "Usage", icon: "usage" },
   { href: "/download", label: "Download", icon: "download" },
   { href: "/community", label: "Community", icon: "characters" },
-  { href: "/settings", label: "Settings", icon: "settings" },
+  { href: "/settings", label: "Options", icon: "settings" },
 ];
 const LEGAL = [
   { href: "/legal/privacy", label: "Privacy" },
@@ -77,6 +80,7 @@ function GlobalSearch() {
   const [failed, setFailed] = useState(false);
   const debounced = useDebounced(query.trim(), 220);
   const box = useRef<HTMLDivElement>(null);
+  const searchKey = usePrefs().keyFor("search");
 
   useEffect(() => {
     if (debounced.length === 0) { setResults(null); return; }
@@ -106,7 +110,7 @@ function GlobalSearch() {
       <Icon name="search" size={16} />
       <label className="sr-only" htmlFor="global-search">Search projects and games</label>
       <input id="global-search" className="input" type="search" placeholder="Search projects and games" autoComplete="off" value={query}
-        aria-keyshortcuts="/"
+        aria-keyshortcuts={searchKey}
         onChange={(e) => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
         onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); (e.target as HTMLInputElement).blur(); } }} />
       {open && results && debounced.length > 0 ? (
@@ -135,6 +139,7 @@ function GlobalSearch() {
 function Hotbar({ pathname, onShortcuts }: { pathname: string; onShortcuts: () => void }) {
   const router = useRouter();
   const toast = useToast();
+  const shortcutsKey = usePrefs().keyFor("shortcuts");
   const match = pathname.match(/^\/projects\/([^/]+)(?:\/([^/]+))?/);
   const inProject = match !== null && match[1] !== "";
   const [last, setLast] = useState<LastProject | null>(null);
@@ -194,8 +199,8 @@ function Hotbar({ pathname, onShortcuts }: { pathname: string; onShortcuts: () =
           ))}
         </nav>
         <div className="hotbar-extra">
-          <button type="button" className="btn btn-ghost" onClick={onShortcuts} aria-keyshortcuts="Shift+?">
-            <Icon name="keyboard" />Shortcuts<kbd aria-hidden="true">?</kbd>
+          <button type="button" className="btn btn-ghost" onClick={onShortcuts} aria-keyshortcuts={shortcutsKey}>
+            <Icon name="keyboard" />Shortcuts<kbd aria-hidden="true">{keyLabel(shortcutsKey)}</kbd>
           </button>
         </div>
       </div>
@@ -204,16 +209,22 @@ function Hotbar({ pathname, onShortcuts }: { pathname: string; onShortcuts: () =
 }
 
 function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { keyFor } = usePrefs();
+  const k = (action: Parameters<typeof keyFor>[0]) => <Key>{keyLabel(keyFor(action))}</Key>;
   return (
-    <Dialog open={open} onClose={onClose} title="Keyboard shortcuts">
+    <Dialog open={open} onClose={onClose} title="Keyboard shortcuts"
+      actions={<LinkButton href="/settings#controls" icon="controls">Change shortcuts</LinkButton>}>
       <div className="shortcut-list">
         <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Switch studio (5 and 6 are planned). In New game, <Key>1</Key>–<Key>9</Key> pick a card</span>
-        <span className="keys"><Key>N</Key></span><span>New game</span>
-        <span className="keys"><Key>/</Key></span><span>Search projects and games</span>
-        <span className="keys"><Key>P</Key></span><span>Play, on a game page or in a project</span>
+        <span className="keys">{k("new_game")}</span><span>New game</span>
+        <span className="keys">{k("search")}</span><span>Search projects and games</span>
+        <span className="keys">{k("play")}</span><span>Play, on a game page or in a project</span>
+        <span className="keys">{k("director")}</span><span>Open Kiln Director, in a project</span>
+        <span className="keys">{k("notifications")}</span><span>Open notifications</span>
+        <span className="keys"><Key>E</Key></span><span>Place the selected asset, in Asset Studio</span>
         <span className="keys"><Key>Enter</Key></span><span>Fire it, in the prompt console</span>
-        <span className="keys"><Key>Esc</Key></span><span>Close a dialog or drawer</span>
-        <span className="keys"><Key>?</Key></span><span>Show this list</span>
+        <span className="keys"><Key>Esc</Key></span><span>Close a dialog or Kiln Director</span>
+        <span className="keys">{k("shortcuts")}</span><span>Show this list</span>
       </div>
       <p className="small muted">Shortcuts don&apos;t fire while you are typing in a field.</p>
     </Dialog>
@@ -237,37 +248,81 @@ function SiteFooter() {
   );
 }
 
-function GlobalShortcuts({ onShortcuts }: { onShortcuts: () => void }) {
+function GlobalShortcuts({ onShortcuts, onNotifications }: { onShortcuts: () => void; onNotifications: () => void }) {
   const router = useRouter();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "/" && !shortcutBlocked(e)) {
-        const input = document.getElementById("global-search");
-        if (input && input.offsetParent !== null) { e.preventDefault(); input.focus(); }
-        return;
-      }
-      if (e.key === "?" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && document.querySelector("dialog[open]") === null) {
-        e.preventDefault(); onShortcuts(); return;
-      }
-      if (shortcutBlocked(e) || e.repeat || e.shiftKey) return;
-      if (e.key.toLowerCase() === "n") { e.preventDefault(); router.push("/new"); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onShortcuts, router]);
+  useAction("new_game", () => router.push("/new"));
+  useAction("search", () => {
+    const input = document.getElementById("global-search");
+    if (input && input.offsetParent !== null) input.focus();
+  });
+  useAction("shortcuts", onShortcuts);
+  useAction("notifications", onNotifications);
   return null;
+}
+
+/** The builder's level in the header. Tells the builder when a level is reached; the number comes from GET /profile. */
+function BuilderChip({ pathname }: { pathname: string }) {
+  const toast = useToast();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const load = useCallback(() => {
+    api<Profile>("/profile").then((next) => {
+      setProfile(next);
+      try {
+        const seen = Number(window.localStorage.getItem("kiln.level_seen") ?? "-1");
+        if (seen >= 0 && next.level > seen) {
+          playSound("level_up");
+          toast("success", `You are now a level ${next.level} ${next.title.toLowerCase()}.`, { title: `Level ${next.level}`, icon: "badge", action: { label: "Profile", href: "/profile" } });
+        }
+        window.localStorage.setItem("kiln.level_seen", String(next.level));
+      } catch { /* private mode: no level notice */ }
+    }, () => undefined);
+  }, [toast]);
+  useEffect(() => { load(); }, [load, pathname]);
+  useEffect(() => {
+    window.addEventListener("kiln:progress", load);
+    return () => window.removeEventListener("kiln:progress", load);
+  }, [load]);
+  if (!profile) return null;
+  const parts = profile.name.trim().split(/\s+/);
+  const initials = ((parts[0]?.[0] ?? "K") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+  return (
+    <Link href="/profile" className="chip-link builder-chip" title="Builder profile"
+      aria-current={pathname === "/profile" ? "page" : undefined} data-testid="builder-chip">
+      <span className="avatar" aria-hidden="true">{initials}</span>Level {profile.level}<span className="sr-only">, {profile.title}. Builder profile</span>
+    </Link>
+  );
+}
+
+function Bell({ onOpen }: { onOpen: () => void }) {
+  const { unread } = useNotifications();
+  const key = usePrefs().keyFor("notifications");
+  return (
+    <button type="button" className="btn btn-ghost btn-icon bell" aria-label={unread > 0 ? `Notifications, ${unread} new` : "Notifications"}
+      title="Notifications" aria-keyshortcuts={key} onClick={onOpen}>
+      <Icon name="notifications" />
+      {unread > 0 ? <span className="bell-count" aria-hidden="true">{unread}</span> : null}
+    </button>
+  );
+}
+
+function HeaderNewGame() {
+  const key = keyLabel(usePrefs().keyFor("new_game"));
+  return <LinkButton href="/new" icon="create" shortcut={key} className="header-cta">New game</LinkButton>;
 }
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const openNotifications = useCallback(() => setNotificationsOpen(true), []);
   useMotionPreference();
   useEffect(() => setMenuOpen(false), [pathname]);
   const home = pathname === "/";
 
   return (
+    <PrefsProvider>
     <ToastProvider>
       <a className="skip-link" href="#main">Skip to content</a>
       <header className="site-header">
@@ -281,8 +336,10 @@ export function Shell({ children }: { children: ReactNode }) {
           <GlobalSearch />
           <span className="grow" />
           <span className="local-badge"><Badge>Local preview</Badge></span>
-          <LinkButton href="/new" icon="create" shortcut="N" className="header-cta">New game</LinkButton>
-          <Link href="/settings" className="btn btn-ghost btn-icon" aria-label="Settings" title="Settings"
+          <BuilderChip pathname={pathname} />
+          <HeaderNewGame />
+          <Bell onOpen={openNotifications} />
+          <Link href="/settings" className="btn btn-ghost btn-icon" aria-label="Options" title="Options"
             aria-current={isCurrent(pathname, "/settings") ? "page" : undefined}><Icon name="settings" /></Link>
           <IconButton className="menu-button" label={menuOpen ? "Close navigation" : "Open navigation"} icon={menuOpen ? "x" : "menu"}
             aria-expanded={menuOpen} aria-controls="mobile-nav" onClick={() => setMenuOpen((v) => !v)} />
@@ -296,8 +353,10 @@ export function Shell({ children }: { children: ReactNode }) {
       <Hotbar pathname={pathname} onShortcuts={openShortcuts} />
       <main id="main" className={home ? "main" : "main content"} tabIndex={-1}>{children}</main>
       <SiteFooter />
-      <GlobalShortcuts onShortcuts={openShortcuts} />
+      <GlobalShortcuts onShortcuts={openShortcuts} onNotifications={openNotifications} />
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <NotificationsList open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </ToastProvider>
+    </PrefsProvider>
   );
 }

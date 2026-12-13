@@ -8,7 +8,8 @@ import { formatWhen, titleCase } from "@/lib/format";
 import type { Project, Release } from "@/lib/types";
 import { Capture, ReleaseBadges } from "@/components/GameCard";
 import { LaunchStatus, useLaunch } from "@/components/launch";
-import { Badge, Button, Empty, ErrorState, Icon, Key, LinkButton, Loading, Notice, Quest, useLoad, useShortcut, useToast } from "@/components/ui";
+import { Badge, Button, Empty, ErrorState, Icon, Key, LinkButton, Loading, Notice, Quest, useLoad, useToast } from "@/components/ui";
+import { useAction } from "@/components/Prefs";
 
 export default function GamePage() {
   const { id } = useParams<{ id: string }>();
@@ -19,7 +20,7 @@ export default function GamePage() {
   const [busy, setBusy] = useState<string | null>(null);
   const release = loaded.data;
   const playable = release !== null && release.installed === true && release.compatible;
-  useShortcut("p", () => { if (release) void launch.start(`/releases/${release.id}/launch`); }, playable && !launch.active && !launch.starting);
+  const playKey = useAction("play", () => { if (release) void launch.start(`/releases/${release.id}/launch`); }, playable && !launch.active && !launch.starting);
 
   if (release === null) {
     if (loaded.loading) return <Loading label="Loading game" lines={5} />;
@@ -71,7 +72,7 @@ export default function GamePage() {
             <ReleaseBadges release={release} />
             {!release.compatible ? <Notice kind="error" title="Not compatible with the installed runtime">This release needs runtime {release.runtime_version}.</Notice> : null}
             {release.installed === false ? <Notice kind="error" title="Package missing">The release files are no longer on this computer. Build it again from its project.</Notice> : null}
-            <Button variant="primary" size="lg" icon="play" disabled={!playable || launch.active} loading={launch.starting} shortcut={playable && !launch.active ? "P" : undefined}
+            <Button variant="primary" size="lg" icon="play" disabled={!playable || launch.active} loading={launch.starting} shortcut={playable && !launch.active ? playKey : undefined}
               onClick={() => launch.start(`/releases/${release.id}/launch`)}>{launch.active ? "Playing" : "Play"}</Button>
             <LaunchStatus state={launch} />
             <div className="row-tight">

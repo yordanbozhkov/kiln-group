@@ -86,6 +86,7 @@ export default function DocsPage() {
           <li>Hostile characters are one experimental sentry drone with straight-line movement. Survival needs and construction are planned modules.</li>
           <li>The native editor supports selecting, moving, rotating, scaling, adding and deleting objects with undo and redo. Terrain sculpting is not available.</li>
         </ul>
+        <p className="small muted">Building Kiln itself? The <a className="link" href="/docs/components">component preview</a> shows every game-style component in each state, on sample data.</p>
       </div>
     </div>
   );
