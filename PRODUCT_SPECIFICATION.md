@@ -1,7 +1,7 @@
 # Product specification
 
 ## Vision and users
-Quanta makes creating games as accessible as playing them. Build the game you've always wanted to play. Small ideas. Entire worlds. Primary users: PC gamers with ideas but no coding background, modders, indie creators and players. Start with Windows-native 3D survival/exploration/scavenging; expand to competitive multiplayer, RPG, racing and simulations only after reusable systems are proven. No copying protected game IP. Product-first specialised tools inspired by Higgsfield; shared discovery and library akin to game platforms. Distinction: actual playable data-driven PC games, not generated videos or browser-only mockups.
+Kiln (working name; formerly Quanta) makes creating games as accessible as playing them. Build the game you've always wanted to play. Fire up a world. Primary users: PC gamers with ideas but no coding background, modders, indie creators and players. Start with Windows-native 3D survival/exploration/scavenging; expand to competitive multiplayer, RPG, racing and simulations only after reusable systems are proven. No copying protected game IP. Product-first specialised tools inspired by Higgsfield; shared discovery and library akin to game platforms. Distinction: actual playable data-driven PC games, not generated videos or browser-only mockups.
 
 ## Scope and priorities
 | Capability | P0 mandatory | P1 stretch | P2 deferred |
@@ -20,7 +20,7 @@ P0 includes the basic native editor but the first working runtime and end-to-end
 - As a creator I can create, rename, duplicate and delete a project (confirm delete; restore revisions, not necessarily deleted projects). All mutations persist. Project IDs are generated, never path fragments.
 - As a beginner I can select a supported template or enter a supported description; see what was interpreted, change settings, identify unsupported requests; approve generation. The deterministic provider is explicitly labelled and supports documented intents, not arbitrary AI.
 - As a creator I can change environment, movement, inventory, recipes and objectives through typed commands with expected revision, see changes, undo/redo and recover from conflicts. Invalid changes do not mutate data.
-- As a player I can launch a compiled game, move, interact, gather/loot, craft where enabled and complete its objective, then return to Quanta. Save state belongs to a release and is not overwritten by editing a draft.
+- As a player I can launch a compiled game, move, interact, gather/loot, craft where enabled and complete its objective, then return to Kiln. Save state belongs to a release and is not overwritten by editing a draft.
 - As a creator I can validate a draft, make a local immutable release, inspect diagnostics and launch it from Discover; I can remix only permitted data/assets. Unsupported runtime versions fail safely.
 - As a player I can search/filter real local games, add/remove library entries and see actual last-played times. No fictitious popularity or community activity.
 

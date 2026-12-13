@@ -12,23 +12,29 @@ Licences are copied from each package's own metadata and have not been legally r
 | uv | 0.13.15 | Apache-2.0 OR MIT | Python environment manager |
 | CPython | 3.13 | PSF-2.0 | API, compiler and tests |
 
-## Python packages (28)
+## Python packages (36)
 
 | Package | Version | Licence (as declared) | Use |
 |---|---|---|---|
 | annotated-doc | 0.0.7 | MIT | transitive |
 | annotated-types | 0.8.0 | MIT | transitive |
+| anthropic | 2.17.0 | Apache Software License | transitive |
 | anyio | 4.16.0 | MIT | transitive |
 | attrs | 26.1.0 | MIT | transitive |
 | certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) | transitive |
 | click | 8.5.1 | BSD-3-Clause | transitive |
 | colorama | 0.4.6 | BSD License | transitive |
+| docstring-parser | 0.18.0 | MIT License | transitive |
 | fastapi | 0.168.0 | MIT | direct |
 | h11 | 0.16.0 | MIT License | transitive |
 | httpcore | 1.0.9 | BSD-3-Clause | transitive |
+| httpcore2 | 2.18.1 | BSD-3-Clause | transitive |
 | httpx | 0.29.0 | BSD-3-Clause | direct |
+| httpx2 | 2.18.1 | BSD-3-Clause | transitive |
+| httpx2-jsfetch | 1.0 | not installed on this platform | transitive |
 | idna | 3.22 | BSD-3-Clause | transitive |
 | iniconfig | 2.3.1 | MIT | transitive |
+| jiter | 0.19.0 | MIT | transitive |
 | jsonschema | 4.26.0 | MIT | direct |
 | jsonschema-specifications | 2025.9.1 | MIT | transitive |
 | opentelemetry-api | 1.46.1 | Apache-2.0 | transitive |
@@ -40,7 +46,9 @@ Licences are copied from each package's own metadata and have not been legally r
 | pytest | 9.2.0 | MIT | direct |
 | referencing | 0.37.0 | MIT | transitive |
 | rpds-py | 2026.9.1 | MIT | transitive |
+| sniffio | 1.3.1 | MIT License, Apache Software License | transitive |
 | starlette | 1.10.0 | BSD-3-Clause | transitive |
+| truststore | 0.10.5 | MIT | transitive |
 | typing-extensions | 4.16.0 | PSF-2.0 | transitive |
 | typing-inspection | 0.4.5 | MIT | transitive |
 | uvicorn | 0.56.0 | BSD-3-Clause | direct |
@@ -51,7 +59,8 @@ Licences are copied from each package's own metadata and have not been legally r
 |---|---|---|---|
 | @axe-core/playwright | 4.14.1 | MPL-2.0 | direct, development only |
 | @emnapi/runtime | 1.11.3 | MIT | transitive |
-| @fontsource-variable/space-grotesk | 5.3.1 | OFL-1.1 | direct |
+| @fontsource-variable/rubik | 5.3.0 | OFL-1.1 | direct |
+| @fontsource-variable/unbounded | 5.3.0 | OFL-1.1 | direct |
 | @img/colour | 1.1.0 | MIT | transitive |
 | @img/sharp-darwin-arm64 | 0.35.6 | Apache-2.0 | transitive |
 | @img/sharp-darwin-x64 | 0.35.6 | Apache-2.0 | transitive |
@@ -131,7 +140,6 @@ Licences are copied from each package's own metadata and have not been legally r
 | client-only | 0.0.1 | MIT | transitive |
 | csstype | 3.2.4 | MIT | transitive, development only |
 | detect-libc | 2.1.2 | Apache-2.0 | transitive |
-| geist | 1.10.0 | OFL-1.1 | direct |
 | nanoid | 3.3.20 | MIT | transitive |
 | next | 16.5.1 | MIT | direct |
 | picocolors | 1.1.1 | ISC | transitive |

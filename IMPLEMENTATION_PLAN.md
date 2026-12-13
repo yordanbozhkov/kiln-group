@@ -12,9 +12,9 @@ Each phase must leave runnable/testable code, evidence and ledger entry. P0 gate
 | E06 | Thin web shell/API/project/blueprint/generate/launch | end-to-end local journey works |
 | E07 | Core crafting/loot/combat/attributes/rules | module and combination tests |
 | E08 | Three original showcase releases | same runtime, three distinct objective chains |
-| E09 | Quanta brand/design system, homepage, dashboard | token consistency, screenshot and browser checks |
+| E09 | Brand/design system (Quanta at the time; now Kiln, see DECISIONS D-029), homepage, dashboard | token consistency, screenshot and browser checks |
 | E10 | Complete Game Studio job UX | durable stages, cancellation, conflict, errors |
-| E11 | Game Director command tools | deterministic label, authorization, undo, unsupported intents |
+| E11 | Game Director (now Kiln Director) command tools | deterministic label, authorization, undo, unsupported intents |
 | E12 | Native editor | select/place/transform/save/undo/playtest |
 | E13 | World Studio | seeded settings, validation, revision rebuild |
 | E14 | Gameplay Studio | module config, typed objectives/rules |

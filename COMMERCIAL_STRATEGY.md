@@ -1,3 +1,7 @@
 # Commercial strategy (hypotheses; not launch commitments)
 
 PC players free; proposed Creator €19.99/month, Pro €49.99, Studio €149.99, usage credits, multiplayer hosting and eventual marketplace commissions. Validate willingness to pay, retention, actual provider costs, taxes, hosting and licence rights. No live billing in pre-alpha. Manual/local editing and reuse should remain inexpensive; meter paid generation only with explicit budget. Maintain provider-independent credit ledger later. Direct generation cost = model tokens + accepted asset costs + retries + processing + audio + storage attributable to job; target contribution price = cost/(1-target margin), excluding overhead/taxes unless modelled separately. Hosting cost depends on measured CPU/RAM/bandwidth and utilisation, not player count alone. Self-host only when equivalent accepted asset quality and throughput yield credible savings. Test initial creator experience with gamers/modders after internal end-to-end quality review. Quanta name conflict identified with an existing game engine; trademark/domain and asset rights require clearance before public release. No registration mark. Do not market concept images as engine output.
+
+December 2026: the working name changed from Quanta to Kiln because of the conflict noted above. Kiln has not been
+cleared either: run a trademark search in the target markets (at least EU, UK and US, classes 9, 41 and 42) before any
+public use. Until then, legal and marketing copy describes Kiln as a working name and uses no ® or ™.

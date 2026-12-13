@@ -19,7 +19,7 @@ Pass only with actual evidence; fail or not run otherwise. P0 local pre-alpha is
 | AC13 | Native editor select/place/transform/save/playtest | native test, actual screenshot |
 | AC14 | Discover/search/library launches actual release | browser + bridge test |
 | AC15 | Asset catalogue/provenance and safe import or explicitly unavailable | validation tests |
-| AC16 | Quanta tokens, accurate enabled controls, no fake stats | screenshot/UI audit |
+| AC16 | Kiln Dusk tokens (formerly Quanta tokens), accurate enabled controls, no fake stats | screenshot/UI audit |
 | AC17 | Keyboard/focus/reduced motion, responsive web and 1280x720 editor | browser and manual audit |
 | AC18 | Authorization, traversal, origin/token, schema/limits tests pass | negative suite |
 | AC19 | Local-only, no keys/charges/public deployment | config and logs inspection |

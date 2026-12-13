@@ -1,12 +1,11 @@
 # Visual reference index
 
-All images are generated concept artwork, not screenshots of a working application. Do not copy fabricated stats, registered symbols, unsupported features or text errors. Written specifications take precedence.
+The concept images supplied with the original Quanta handoff are kept in `archive/` for history. They show the
+pre-rebrand Midnight and Solar look and are **superseded** by the Kiln Dusk direction (DECISIONS D-029,
+`docs/kiln/KILN_REBRAND_HANDOVER.md`, `design/tokens/kiln.json`). Do not design from them.
 
-- `brand-board.png` — brand board art direction.
-- `dashboard.png` — dashboard art direction.
-- `homepage.png` — homepage art direction.
-- `native-editor.png` — native editor art direction.
-- `studio-overview.png` — studio overview art direction.
-- `discover-concept.png` — discover concept art direction.
+All of them are generated concept artwork, not screenshots of a working application. Real screenshots of the
+current product are in `artifacts/evidence/screenshots/`.
 
-The full individual specialized studio, game detail and library screens were not rendered; UX_SPECIFICATION supplies their layout and behavior.
+- `archive/brand-board.png`, `archive/dashboard.png`, `archive/homepage.png`, `archive/native-editor.png`,
+  `archive/studio-overview.png`, `archive/discover-concept.png`: Quanta-era art direction.

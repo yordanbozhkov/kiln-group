@@ -32,8 +32,16 @@ foreach ($port in @($ApiPort, $WebPort)) {
 if (-not (Test-Path $GodotExe)) { Write-Warning 'The Godot runtime is not installed: games can be compiled but not played. Run scripts\setup.ps1.' }
 
 $nextBin = Join-Path $WebDir 'node_modules\next\dist\bin\next'
-if (-not $Dev -and -not (Test-Path (Join-Path $WebDir '.next\BUILD_ID'))) {
-    Write-Step 'Building web app (first start)'
+$buildId = Join-Path $WebDir '.next\BUILD_ID'
+# Rebuild when the source is newer than the last build (for example after pulling an update), not only on first start.
+$staleBuild = $false
+if (Test-Path $buildId) {
+    $builtAt = (Get-Item $buildId).LastWriteTime
+    $staleBuild = $null -ne (Get-ChildItem -Path (Join-Path $WebDir 'app'), (Join-Path $WebDir 'components'), (Join-Path $WebDir 'lib'), (Join-Path $WebDir 'public') -Recurse -File |
+        Where-Object { $_.LastWriteTime -gt $builtAt } | Select-Object -First 1)
+}
+if (-not $Dev -and (-not (Test-Path $buildId) -or $staleBuild)) {
+    Write-Step $(if ($staleBuild) { 'Rebuilding web app (source changed since the last build)' } else { 'Building web app (first start)' })
     Push-Location $WebDir
     try { & $NodeExe $nextBin build; if ($LASTEXITCODE -ne 0) { throw "web build failed ($LASTEXITCODE)" } } finally { Pop-Location }
 }

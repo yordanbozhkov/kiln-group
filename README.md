@@ -1,24 +1,44 @@
-# Quanta: local pre-alpha
+# Kiln: local pre-alpha
 
-Quanta turns a short description or a template into an editable game blueprint, compiles it into a validated,
+*Kiln is a working name (formerly Quanta); it is not trademark-cleared.* **Build the game you've always wanted to play.**
+
+Kiln turns a short description or a template into an editable game blueprint, compiles it into a validated,
 data-only game package, and runs it in a native 3D player. This repository is a **local-first pre-alpha for
 Windows**. Everything runs on your computer; there are no accounts, no cloud services, no billing and no public
 publishing.
 
 Read [BUILD_REPORT.md](BUILD_REPORT.md) first: it says what works, what does not, and where the evidence is.
-The original specification package is described in [HANDOFF.md](HANDOFF.md).
+The original specification package is described in [HANDOFF.md](HANDOFF.md) (written when the project was called
+Quanta). [LAUNCH_READINESS.md](LAUNCH_READINESS.md) lists what is ready and what the owner still has to do before launch.
 
 ## What you can do
 
 - Describe a game ("a forest survival game at dusk where I gather wood") or pick one of three templates.
 - Review and edit the blueprint: title, objectives, rules, modules, world settings, placed objects.
-- Generate a real game package, watch the actual pipeline stages, and play it in the Quanta window.
-- Change the project (web studios, native editor or the Game Director), undo, regenerate and play the new version.
+- Fire it: build a real game package, watch the actual pipeline stages, and play it in the Kiln window.
+- Change the project (studio hotbar keys 1 to 6, Kiln Studio or the Kiln Director), undo, fire again and play the new version.
 - Publish locally to Discover, add games to your Library, and launch the three showcase games
   (Afterlight, The Last Coast, Sector 17), which use the same runtime with different data.
 
-The "Game Director" and prompt interpretation use a **deterministic keyword provider, not an AI model**. It
-understands the terms listed on the Docs page and tells you which parts of a request it cannot do.
+The Kiln Director and prompt interpretation use a **deterministic keyword provider, not an AI model**, unless you
+turn on the optional hosted interpreter (below). It understands the terms listed on the Docs page and tells you
+which parts of a request it cannot do. Its 110-case evaluation is in `artifacts/evidence/director-eval.md`.
+
+### Optional: hosted interpretation with Claude
+
+Off by default. When on, new game descriptions are sent to Anthropic, and Claude may only choose from Kiln's
+supported settings; the blueprint is still built and checked locally, edits stay deterministic, and any failure
+falls back to the keyword provider with the reason shown. Usage is billed by Anthropic to the account that owns the
+credential; Kiln does not show prices.
+
+```powershell
+.tools\uv\uv.exe sync --locked --group hosted-ai
+```
+
+Then sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`), set `QUANTA_HOSTED_AI=anthropic` (optionally
+`QUANTA_HOSTED_AI_MODEL`, default `claude-opus-5-5`, and `QUANTA_HOSTED_AI_DAILY_LIMIT`, default 100) in the same
+terminal and start Kiln. Settings shows whether it is on. Token usage is logged to
+`.quanta\logs\hosted-ai-usage.jsonl` without the descriptions.
 
 ## Requirements
 
@@ -47,6 +67,9 @@ Add `-ExportTemplates` to also download the Godot export templates (about 1 GB),
 building standalone executables.
 
 ## Start
+
+Double-click **Start Kiln.cmd** in the repository folder. On first use it runs `scripts\setup.ps1`, then it
+starts Kiln and opens the browser; **Stop Kiln.cmd** stops it. The same from a terminal:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
@@ -81,19 +104,24 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 Runs the Python suites (contracts, validation, world generation, compiler, commands, API, Godot runtime, native
 editor, integration), the web typecheck and build, and the browser tests against a throwaway real stack. Outputs
 are written to `artifacts\evidence\`. The run takes roughly 10 to 15 minutes and briefly opens game windows.
-Use `-SkipWindowed` to avoid windows, or `-SkipE2E` to skip the browser tests. Quanta does not need to be running,
+Use `-SkipWindowed` to avoid windows, or `-SkipE2E` to skip the browser tests. Kiln does not need to be running,
 and the tests use their own ports (8791, 3111) and data folders.
 
 ## First run walkthrough
 
-1. **Create.** Open Create, type a description or choose a template, and press "Create blueprint".
-2. **Game Studio.** Edit the title and description, check the objectives, then press "Generate game". The stage
-   list shows what actually happens: validation, asset resolution, world generation, package compile, a scripted
-   Game Check in the real runtime, and delivery.
-3. **Play.** Press "Play in Quanta". The game opens in its own window.
-4. **Change something.** Use World Studio, Gameplay Studio, Asset Studio, the Game Director button, or
-   Playtest > "Open native editor". Every change is a new revision; Undo and Redo are in the project header.
-5. **Regenerate and publish.** Generate again, then Publish > "Publish locally" to list it in Discover.
+The home page shows a "Your first world" quest that ticks off these steps from real project state.
+
+1. **Describe.** Type into "What should we fire up?" on the home page (Enter) or open New project (N), and press
+   "Create blueprint".
+2. **Game Studio.** Edit the title and description, check the objectives, then press "Fire it". The firing loader
+   and stage list show what actually happens: validation, asset resolution, world generation, package compile,
+   Kiln Check (a scripted playthrough in the real runtime) and delivery.
+3. **Play.** Press "Play in Kiln" (P). The game opens in its own window.
+4. **Change something.** Use the studio hotbar (1 to 4), the Kiln Director button, or Playtest > "Open native
+   editor" for Kiln Studio. Every change is a new revision; Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) are in the header.
+5. **Fire again and publish.** Fire it again, then Publish > "Publish locally" to list it in Discover.
+
+Press ? anywhere on the web app for the list of shortcuts.
 
 ### Controls in the player
 
@@ -114,6 +142,8 @@ and the tests use their own ports (8791, 3111) and data folders.
 | Fly | Hold right mouse button, then W A S D, Q and E; mouse wheel changes speed |
 | Select, move, rotate, scale tool | Q, W, E, R |
 | Use a tool | Left click an object, or drag it with Move, Rotate or Scale |
+| Move along one axis | With Move, drag the X (orange) or Z (blue) handle |
+| Place a catalogue asset | Assets tab: choose it, press "Place by clicking", then click on the ground |
 | Focus the selection | F |
 | Save pending inspector changes | Ctrl+S |
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z |
@@ -125,7 +155,7 @@ and the tests use their own ports (8791, 3111) and data folders.
 | Path | Contents |
 |---|---|
 | `apps/platform-web/` | Web app (Next.js, React, TypeScript). `tests/e2e/` holds the browser tests. |
-| `apps/game-runtime/` | Godot project: player, scripted Game Check, capture, and the native editor (`studio/`). |
+| `apps/game-runtime/` | Godot project: player, scripted Kiln Check, capture, and Kiln Studio, the native editor (`studio/`). |
 | `services/platform-api/` | Local API (FastAPI, SQLite): projects, revisions, jobs, releases, launch bridge. |
 | `engine/quanta_engine/` | Contracts, semantic validation, world generation, compiler, typed commands, director. |
 | `contracts/`, `fixtures/` | JSON Schema contracts and the three showcase fixtures from the handoff. |
@@ -135,7 +165,7 @@ and the tests use their own ports (8791, 3111) and data folders.
 | `artifacts/evidence/` | Real test outputs, benchmark data and actual screenshots. |
 | `.tools/`, `.venv/`, `.quanta/` | Toolchain, Python environment, and local data. Not committed. |
 
-Local data (database, packages, saves, logs) lives in `.quanta\`. Deleting that folder resets Quanta; run
+Local data (database, packages, saves, logs) lives in `.quanta\`. Deleting that folder resets Kiln; run
 `scripts\setup.ps1` again to re-seed the showcases.
 
 ## Documents
@@ -146,7 +176,9 @@ Local data (database, packages, saves, logs) lives in `.quanta\`. Deleting that 
 | [IMPLEMENTATION_LEDGER.md](IMPLEMENTATION_LEDGER.md) | Phase-by-phase record: commands, results, evidence, deviations |
 | [DECISIONS.md](DECISIONS.md) | Engineering decisions and assumptions made during the build |
 | [DEPENDENCIES.md](DEPENDENCIES.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dependency inventory and licences |
-| [HANDOFF.md](HANDOFF.md) and the specification files beside it | The original product, design and engineering baseline |
+| [LAUNCH_READINESS.md](LAUNCH_READINESS.md) | What is ready for launch, and the owner's checklist (company, trademark, signing, legal) |
+| [BRAND_GUIDELINES.md](BRAND_GUIDELINES.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), [docs/kiln/](docs/kiln/) | Kiln brand, Dusk design system and the rebrand handover |
+| [HANDOFF.md](HANDOFF.md) and the specification files beside it | The original product, design and engineering baseline (Quanta era) |
 
 ## Security boundaries in this build
 
