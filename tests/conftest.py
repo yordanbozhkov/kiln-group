@@ -29,6 +29,12 @@ def has_godot() -> bool:
 requires_godot = pytest.mark.skipif(not has_godot(), reason="Godot runtime not installed (.tools/godot)")
 
 
+@pytest.fixture(autouse=True)
+def _no_hosted_ai(monkeypatch):
+    """Tests never call a hosted model, even if the developer's shell turned the hosted interpreter on."""
+    monkeypatch.delenv("QUANTA_HOSTED_AI", raising=False)
+
+
 @pytest.fixture(scope="session")
 def fixtures() -> dict:
     return {name: json.loads((ROOT / "fixtures" / f"{name}.json").read_text(encoding="utf-8"))

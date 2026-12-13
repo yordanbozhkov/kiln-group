@@ -78,7 +78,7 @@ export default function ProjectOverviewPage() {
               <p className="secondary">Created from this description:</p>
               <blockquote className="log" style={{ whiteSpace: "pre-wrap", maxHeight: 160 }}>{origin.prompt}</blockquote>
               {(origin.unsupported ?? []).map((u) => <Notice key={u.term} kind="warning">“{u.term}” was left out: {u.message}</Notice>)}
-              <p className="small muted">Interpreted by the deterministic development provider (keyword matching, not AI).</p>
+              <p className="small muted">{origin.provider === "anthropic-claude" ? "Interpreted by Claude (hosted by Anthropic), limited to supported settings. The blueprint was built and checked locally." : "Interpreted by the deterministic development provider (keyword matching, not AI)."}</p>
             </>
           ) : origin.kind === "template" ? <p className="secondary">Created from the {titleCase(origin.template_id ?? "")} template.</p>
             : origin.kind === "duplicate" ? <p className="secondary">Duplicated from another project.</p>

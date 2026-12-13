@@ -29,9 +29,10 @@ export interface GameSpec {
 export interface Diagnostic { code: string; message: string; path?: string; severity: "error" | "warning" | "info" }
 export interface HistoryState { can_undo: boolean; can_redo: boolean; undo_to: number | null; redo_to: number | null }
 
-export interface Provider { id: string; label: string; ai: boolean; cost_per_job: number; note: string }
+export interface Provider { id: string; label: string; ai: boolean; cost_per_job: number | null; note: string; model?: string }
+export interface HostedAiStatus { available: boolean; requested: boolean; provider: string; model: string; daily_limit: number; calls_today: number; reason: string; scope: string }
 export interface Interpretation {
-  status: "ok" | "choice_required"; provider: Provider;
+  status: "ok" | "choice_required"; provider: Provider; fallback?: { from: string; reason: string };
   interpreted: { field: string; value: string | number; source: string; matched: string | null }[];
   unsupported: { term: string; message: string }[];
   choices: { field: string; options: string[]; reason: string }[];
@@ -90,7 +91,7 @@ export interface ModuleInfo {
 export interface FieldSpec { type?: string; minimum?: number; maximum?: number; enum?: (string | number)[] }
 export interface Template { id: string; name: string; genre: string; biome: string; summary: string }
 export interface Capabilities {
-  provider: Provider; runtime_version: string; generator_version: string; catalogue_version: string; runtime_available: boolean;
+  provider: Provider; hosted_ai: HostedAiStatus; runtime_version: string; generator_version: string; catalogue_version: string; runtime_available: boolean;
   modules: ModuleInfo[]; templates: Template[];
   intents: { biome: Record<string, string[]>; genre: Record<string, string[]>; lighting: Record<string, string[]>; modifiers: Record<string, string[]> };
   unsupported: { terms: string[]; message: string }[]; edit_commands: string[]; job_stages: string[];
@@ -120,6 +121,6 @@ export interface DirectorProposal {
 export interface DiagnosticsReport {
   runtime_available: boolean; runtime_version: string; database_schema: number;
   counts: { projects: number; releases: number; listed_releases: number; jobs: number; library: number };
-  storage: Record<string, { files: number; bytes: number }>; provider: Provider; active_runtime_window: boolean;
+  storage: Record<string, { files: number; bytes: number }>; provider: Provider; hosted_ai: HostedAiStatus; active_runtime_window: boolean;
   network: string; telemetry: string; native_build: { windows_player: boolean; linux_server: boolean };
 }

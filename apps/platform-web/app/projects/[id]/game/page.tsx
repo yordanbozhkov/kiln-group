@@ -253,7 +253,7 @@ export default function GameStudioPage() {
           <aside className="panel stack">
             <h3>Provider and cost</h3>
             <dl className="kv">
-              <dt>Provider</dt><dd>{caps.data?.provider.label ?? "Deterministic development provider"} <Badge>Not AI</Badge></dd>
+              <dt>Builder</dt><dd>Kiln compiler on this computer <Badge>Not AI</Badge></dd>
               <dt>Estimated cost</dt><dd>0 (local, nothing is billed)</dd>
               <dt>Runs on</dt><dd>This computer only</dd>
               <dt>Typical time</dt><dd>Under a minute. Kiln Check plays the game at accelerated speed.</dd>

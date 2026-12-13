@@ -76,7 +76,8 @@ export default function SettingsPage() {
             <dl className="kv">
               <dt>Native runtime</dt><dd>{d.runtime_available ? <Badge kind="success">Installed</Badge> : <Badge kind="warning">Not installed</Badge>} version {d.runtime_version}</dd>
               <dt>Runtime window</dt><dd>{d.active_runtime_window ? "A game or editor window is open" : "None open"}</dd>
-              <dt>Interpretation provider</dt><dd>{d.provider.label} (not AI, no cost)</dd>
+              <dt>Interpretation provider</dt><dd>{d.provider.label} {d.provider.ai ? <Badge kind="info">AI</Badge> : <Badge>Not AI</Badge>}<div className="small muted">{d.provider.ai ? "Descriptions are sent to Anthropic. Usage is billed to the account that owns the credential." : "Keyword and template matching on this computer. No cost."}</div></dd>
+              <dt>Hosted AI (optional)</dt><dd>{d.hosted_ai.available ? <Badge kind="success">On</Badge> : <Badge>Off</Badge>} <span className="small muted">{d.hosted_ai.reason}{d.hosted_ai.available ? ` ${d.hosted_ai.calls_today} of ${d.hosted_ai.daily_limit} interpretations used today.` : ""}</span></dd>
               <dt>Network</dt><dd>{titleCase(d.network)}</dd>
               <dt>Telemetry</dt><dd>{titleCase(d.telemetry)}</dd>
               <dt>Database schema</dt><dd>Version {d.database_schema}</dd>

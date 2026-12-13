@@ -17,6 +17,7 @@ from logging.handlers import RotatingFileHandler
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from quanta_engine import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
@@ -27,6 +28,7 @@ from quanta_engine.worldgen import generate_cached
 
 from .bridge import BridgeError, RuntimeBridge
 from .config import Settings
+from .hosted_ai import HostedInterpreter
 from .jobs import MAX_UNFINISHED_PER_OWNER, STAGES, JobRunner
 from .store import Conflict, NotFound, Store
 
@@ -58,8 +60,9 @@ def _json(status: int, payload) -> JSONResponse:
     return JSONResponse(payload, status_code=status)
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, interpreter: HostedInterpreter | None = None) -> FastAPI:
     store = Store(settings.db_path)
+    interpreter = interpreter if interpreter is not None else HostedInterpreter(settings.data_dir)
     bridge = RuntimeBridge(settings, store)
     runner = JobRunner(settings, store, bridge)
     log = logging.getLogger("quanta.api.%s" % uuid.uuid4().hex[:6])
@@ -261,7 +264,7 @@ def create_app(settings: Settings) -> FastAPI:
         world_props = contract_schema("world")["properties"]
         rule_props = contract_schema("game")["properties"]["rules"]["items"]["properties"]
         return {
-            "provider": director.PROVIDER, "runtime_version": RUNTIME_VERSION, "generator_version": GENERATOR_VERSION,
+            "provider": interpreter.provider(), "hosted_ai": interpreter.status(), "runtime_version": RUNTIME_VERSION, "generator_version": GENERATOR_VERSION,
             "catalogue_version": CATALOGUE_VERSION, "runtime_available": bridge.available(),
             "modules": [dict(m, support=reg["support"][m["id"]], config_fields=config_fields.get(m["id"], {}),
                              default_config=director.MODULE_DEFAULTS.get(m["id"], {})) for m in reg["modules"].values()],
@@ -286,12 +289,12 @@ def create_app(settings: Settings) -> FastAPI:
             return {"files": len(files), "bytes": sum(p.stat().st_size for p in files)}
         return {"runtime_available": bridge.available(), "runtime_version": RUNTIME_VERSION, "database_schema": store.schema_version(),
                 "counts": store.counts(owner), "storage": {n: folder(n) for n in ("releases", "drafts", "saves", "captures", "logs")},
-                "provider": director.PROVIDER, "active_runtime_window": bridge.active_launch() is not None,
+                "provider": interpreter.provider(), "hosted_ai": interpreter.status(), "active_runtime_window": bridge.active_launch() is not None,
                 "network": "loopback only", "telemetry": "none",
                 "native_build": {"windows_player": (settings.runtime_project.parents[1] / "build" / "windows" / "Kiln.exe").is_file(),
                                  "linux_server": (settings.runtime_project.parents[1] / "build" / "linux-server" / "kiln-server.x86_64").is_file()}}
 
-    # ---- director (deterministic provider) ----------------------------------------------------------------
+    # ---- director (deterministic provider; optional hosted interpreter) ----------------------------------------------------------------
     @app.post("/director/interpret")
     async def director_interpret(request: Request):
         body = await body_of(request)
@@ -300,11 +303,11 @@ def create_app(settings: Settings) -> FastAPI:
         if not (1 <= len(prompt.strip()) <= 2000):
             raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
         choices = field(body, "choices", dict, required=False, default={})
-        return director.interpret(prompt, {k: v for k, v in choices.items() if isinstance(v, str)})
+        return await run_in_threadpool(interpreter.interpret, prompt, choices)
 
     @app.get("/templates")
     async def templates():
-        return {"templates": director.TEMPLATES, "provider": director.PROVIDER}
+        return {"templates": director.TEMPLATES, "provider": interpreter.provider()}
 
     # ---- projects ---------------------------------------------------------------------------------------
     @app.get("/projects")
@@ -342,13 +345,13 @@ def create_app(settings: Settings) -> FastAPI:
             if not (1 <= len(prompt.strip()) <= 2000):
                 raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
             choices = field(body, "choices", dict, required=False, default={})
-            interpretation = director.interpret(prompt, {k: v for k, v in choices.items() if isinstance(v, str)})
+            interpretation = await run_in_threadpool(interpreter.interpret, prompt, choices)
             if interpretation["status"] != "ok":
                 raise ApiError(422, "director.choice_required", "The description needs a choice before a blueprint can be made",
                                details=interpretation)
             params, description = interpretation["params"], prompt.strip()
             default_name = director.default_title(params)
-            origin = {"kind": "prompt", "prompt": prompt.strip(), "provider": director.PROVIDER["id"],
+            origin = {"kind": "prompt", "prompt": prompt.strip(), "provider": interpretation["provider"]["id"],
                       "interpreted": interpretation["interpreted"], "unsupported": interpretation["unsupported"]}
         name = clean_name(field(body, "name", str, required=False, default=default_name))
         project_id = store.new_project_id()

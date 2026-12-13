@@ -88,7 +88,7 @@ export default function CreatePage() {
     <div className="stack-lg">
       <div className="page-head">
         <div><h1>New project</h1><p>Describe a small first-person game, or start from a template. You&apos;ll review an editable blueprint before anything is built.</p></div>
-        {templates.data ? <Badge kind="info">{templates.data.provider.label} · not AI</Badge> : null}
+        {templates.data ? <Badge kind="info">{templates.data.provider.label}{templates.data.provider.ai ? " · AI" : " · not AI"}</Badge> : null}
       </div>
 
       <form className="panel stack" onSubmit={(e) => { e.preventDefault(); if (prompt.trim()) void interpret(); }}>
@@ -116,12 +116,14 @@ export default function CreatePage() {
           <div className="stack" aria-live="polite">
             <hr className="divider" />
             <h3>How this was understood</h3>
+            {interpretation.provider.ai ? <p className="small muted">Interpreted by {interpretation.provider.label}{interpretation.provider.model ? ` (${interpretation.provider.model})` : ""}. It can only choose supported settings; the blueprint is built and checked locally.</p> : null}
+            {interpretation.fallback ? <Notice kind="warning" title="The hosted interpreter wasn't used">{interpretation.fallback.reason} The deterministic interpreter was used instead.</Notice> : null}
             {interpretation.interpreted.length > 0 ? (
               <dl className="kv">
                 {interpretation.interpreted.map((i) => (
                   <div key={i.field} style={{ display: "contents" }}>
                     <dt>{titleCase(i.field)}</dt>
-                    <dd>{String(i.value)} <span className="small muted">· {i.source === "keyword" ? `matched “${i.matched}”` : i.source === "default" ? "default" : i.source}</span></dd>
+                    <dd>{String(i.value)} <span className="small muted">· {i.source === "keyword" ? `matched “${i.matched}”` : i.source === "default" ? "default" : i.source === "hosted_ai" ? "chosen by Claude" : i.source}</span></dd>
                   </div>
                 ))}
               </dl>
