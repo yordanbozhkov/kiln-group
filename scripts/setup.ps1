@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installs the pinned Quanta toolchain into .tools/ and project dependencies. No administrator rights,
+  Installs the pinned Kiln toolchain into .tools/ and project dependencies. No administrator rights,
   no system-wide changes: everything lands inside this repository.
 .PARAMETER ExportTemplates
   Also download the Godot export templates (about 1 GB) needed for Windows/Linux exports.

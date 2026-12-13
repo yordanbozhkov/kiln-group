@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-  Exports the Quanta runtime as standalone executables and launch-tests the Windows one.
-    build\windows\Quanta.exe (+ Quanta.pck)                       Windows x64 release
-    build\linux-server\quanta-server.x86_64 (+ .pck)               Linux x64 dedicated-server export
+  Exports the Kiln runtime as standalone executables and launch-tests the Windows one.
+    build\windows\Kiln.exe (+ Kiln.pck)                           Windows x64 release
+    build\linux-server\kiln-server.x86_64 (+ .pck)                 Linux x64 dedicated-server export
   Needs the Godot export templates (about 1 GB); they are downloaded and checksum-verified on first use.
   The Windows build is then started headless against a showcase release: its own unit tests, package
   validation, and a scripted playthrough. The Linux build cannot be started on Windows and is reported as not run.
@@ -15,6 +15,9 @@ $evidence = Join-Path $RepoRoot 'artifacts\evidence'
 $build = Join-Path $RepoRoot 'build'
 $winDir = Join-Path $build 'windows'; $linuxDir = Join-Path $build 'linux-server'
 New-Item -ItemType Directory -Force $evidence, $winDir, $linuxDir | Out-Null
+# Output of builds from before the Kiln rename (Quanta.exe, quanta-server.x86_64) is our own export output: remove it
+# so the file list and checksums describe only this build.
+Remove-Item (Join-Path $winDir 'Quanta.*'), (Join-Path $linuxDir 'quanta-server.*') -Force -ErrorAction SilentlyContinue
 
 function Invoke-Export([string]$Preset, [string]$Target) {
     Write-Step "Exporting '$Preset'"
@@ -33,12 +36,12 @@ function Invoke-Export([string]$Preset, [string]$Target) {
     [pscustomobject]@{ preset = $Preset; exported = $ok; exit_code = $proc.ExitCode; files = $files; errors = $errors }
 }
 
-$windows = Invoke-Export 'Windows Desktop' (Join-Path $winDir 'Quanta.exe')
-$linux = Invoke-Export 'Linux Server' (Join-Path $linuxDir 'quanta-server.x86_64')
+$windows = Invoke-Export 'Windows Desktop' (Join-Path $winDir 'Kiln.exe')
+$linux = Invoke-Export 'Linux Server' (Join-Path $linuxDir 'kiln-server.x86_64')
 
 # --- launch tests of the exported Windows build against an installed showcase release --------------------
 $launch = @()
-$exported = Join-Path $winDir 'Quanta.exe'
+$exported = Join-Path $winDir 'Kiln.exe'
 $package = Get-ChildItem (Join-Path $DataDir 'releases') -Directory -ErrorAction SilentlyContinue |
     Where-Object { Test-Path (Join-Path $_.FullName 'manifest.json') } | Select-Object -First 1
 if ($windows.exported -and $package) {

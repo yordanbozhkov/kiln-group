@@ -14,14 +14,14 @@ async function targets(page: import("@playwright/test").Page): Promise<Target[]>
   const base = `/projects/${project.id}`;
   return [
     { name: "01-home", path: "/", ready: "Build the game you've always wanted to play." },
-    { name: "02-create", path: "/create", ready: "What do you want to create?" },
+    { name: "02-create", path: "/create", ready: "New project" },
     { name: "03-projects", path: "/projects", ready: "Projects" },
     { name: "04-studios", path: "/studios", ready: "Studios" },
     { name: "05-discover", path: "/discover", ready: "Discover" },
     { name: "06-game-detail", path: `/games/${showcase.id}`, ready: showcase.summary.title },
     { name: "07-library", path: "/library", ready: "Library" },
     { name: "08-project-overview", path: base, ready: "Revision history" },
-    { name: "09-game-studio", path: `${base}/game`, ready: /Ready to play\.|Define/ },
+    { name: "09-game-studio", path: `${base}/game`, ready: /Fired and ready to play\.|Define/ },
     { name: "10-world-studio", path: `${base}/world`, ready: "Map preview" },
     { name: "11-gameplay-studio", path: `${base}/gameplay`, ready: "Objectives" },
     { name: "12-asset-studio", path: `${base}/assets`, ready: "Built-in catalogue" },
@@ -58,12 +58,12 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
   await test.step("overlays", async () => {
     const list = await targets(page);
     await page.goto(list[7].path);
-    await page.getByRole("button", { name: "Game Director" }).click();
-    const drawer = page.getByRole("dialog", { name: "Game Director" });
+    await page.getByRole("button", { name: "Kiln Director" }).click();
+    const drawer = page.getByRole("dialog", { name: "Kiln Director" });
     await drawer.getByLabel("What should change?").fill("set walk speed to 6");
     await drawer.getByRole("button", { name: "Propose change" }).click();
     await expect(drawer.getByText("Proposed change")).toBeVisible();
-    await shot(page, group, "22-game-director-proposal");
+    await shot(page, group, "22-kiln-director-proposal");
     await drawer.getByRole("button", { name: "Decline" }).click();
     await page.keyboard.press("Escape");
     if (testInfo.project.name === "screens-mobile") {

@@ -283,3 +283,24 @@ def test_gameplay_modules_have_no_io_or_network_access():
     net = re.compile(r"HTTPRequest|HTTPClient|StreamPeerTCP|WebSocketPeer|ENetMultiplayerPeer")
     users = sorted({p.relative_to(RUNTIME).parts[0] for p in runtime_sources() if net.search(p.read_text(encoding="utf-8"))})
     assert users in ([], ["studio"]), users
+
+
+def test_save_from_the_pre_kiln_build_still_loads(tmp_path, packages):
+    """A save written by the runtime before the Kiln rebrand (commit fffd497) loads unchanged (handover: never lose player data)."""
+    old = ROOT / "fixtures" / "saves" / "pre-kiln-afterlight.json"
+    saved = json.loads(old.read_text(encoding="utf-8"))
+    save_dir = tmp_path / "saves" / "pre-kiln"
+    save_dir.mkdir(parents=True)
+    shutil.copyfile(old, save_dir / "save.json")
+    code, result, out = run_runtime("test", tmp_path, packages["afterlight"], extra=["--save-dir=" + save_dir.as_posix()])
+    assert result is not None, out
+    assert result["release_id"] == saved["release_id"], "the fixture package must compile to the release the old save names"
+    assert code == 0 and result["load_message"] == "Save loaded" and result["ok"], out
+    assert result["inventory"].get("camp_kit") == 1                       # progress from the old build is still there
+
+
+def test_project_keeps_the_pre_rebrand_save_folder():
+    """Saves and settings live in user://, which custom_user_dir_name maps to %APPDATA%/QuantaPreAlpha. It must not change."""
+    text = (RUNTIME / "project.godot").read_text(encoding="utf-8")
+    assert 'config/custom_user_dir_name="QuantaPreAlpha"' in text and 'config/use_custom_user_dir=true' in text
+    assert 'config/name="Kiln"' in text

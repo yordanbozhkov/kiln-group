@@ -1,4 +1,4 @@
-# Shared helpers for Quanta scripts. Dot-source this file; it changes nothing on its own.
+# Shared helpers for Kiln scripts (function and variable names keep the pre-rebrand Quanta prefix). Dot-source this file; it changes nothing on its own.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -66,7 +66,7 @@ function Test-PortFree([int]$Port) {
 }
 
 function Install-ExportTemplates {
-    # Downloads the pinned Godot export templates (about 1 GB) and extracts only the release templates Quanta uses.
+    # Downloads the pinned Godot export templates (about 1 GB) and extracts only the release templates Kiln uses.
     $tplRoot = Join-Path $GodotDir "editor_data\export_templates\$($Toolchain.godot_export_templates.version)"
     if (Test-Path (Join-Path $tplRoot 'windows_release_x86_64.exe')) { return $tplRoot }
     $downloads = Join-Path $ToolsDir 'downloads'

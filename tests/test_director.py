@@ -1,4 +1,4 @@
-"""Deterministic Game Director: transparent interpretation, explicit unsupported output, valid blueprints (AC02/AC12/AC15)."""
+"""Deterministic Kiln Director: transparent interpretation, explicit unsupported output, valid blueprints (AC02/AC12/AC15)."""
 import pytest
 
 from quanta_engine import commands, compiler, director, semantic

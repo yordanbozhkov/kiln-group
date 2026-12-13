@@ -55,7 +55,7 @@ test.describe("empty, error and recovery states", () => {
     await page.route("**/api/q/**", (route) => route.abort("connectionrefused"));
     await page.getByRole("button", { name: "Interpret description" }).click();
     await expect(page.getByText("That didn't work")).toBeVisible();
-    await expect(page.getByText(/Quanta is not reachable/)).toBeVisible();
+    await expect(page.getByText(/Kiln is not reachable/)).toBeVisible();
     await expect(page.getByLabel("Describe your game")).toHaveValue("an island exploration game");
     await page.unroute("**/api/q/**");
     await page.getByRole("button", { name: "Retry" }).click();
@@ -128,10 +128,10 @@ test.describe("empty, error and recovery states", () => {
 
   test("keyboard: dialogs trap focus, Escape closes them and focus returns", async ({ page }) => {
     await page.goto(`/projects/${scratch}`);
-    const trigger = page.getByRole("button", { name: "Game Director" });
+    const trigger = page.getByRole("button", { name: "Kiln Director" });
     await trigger.focus();
     await page.keyboard.press("Enter");
-    const drawer = page.getByRole("dialog", { name: "Game Director" });
+    const drawer = page.getByRole("dialog", { name: "Kiln Director" });
     await expect(drawer).toBeVisible();
     for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
     expect(await page.evaluate(() => document.activeElement?.closest("dialog") !== null)).toBe(true);

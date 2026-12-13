@@ -183,7 +183,7 @@ class JobRunner:
                 return "Godot runtime not installed; package was verified by the compiler only"
             if not self.settings.game_check_enabled:
                 entry["state"] = "skipped"
-                return "Game Check disabled by configuration"
+                return "Kiln Check disabled by configuration"
             try:
                 loaded = self.bridge.run_headless("validate", ctx["path"], 60)
             except BridgeError as exc:
@@ -195,12 +195,12 @@ class JobRunner:
                                   {"result": loaded["result"], "output": loaded["output"][-10:]})
             check = self.bridge.run_headless("test", ctx["path"], 240)
             if check["timed_out"]:
-                raise StageFailed("game_check.timeout", "Game Check did not finish in time", transient=True)
+                raise StageFailed("game_check.timeout", "Kiln Check did not finish in time", transient=True)
             result = check["result"] or {}
             ctx["game_check"] = {"ok": bool(result.get("ok")), "objectives": result.get("objectives", []),
                                  "sim_seconds": result.get("sim_seconds"), "errors": result.get("errors", [])}
             if not result.get("ok"):
-                raise StageFailed("game_check.failed", "Game Check: the scripted player could not complete every objective",
+                raise StageFailed("game_check.failed", "Kiln Check: the scripted player could not complete every objective",
                                   {"game_check": ctx["game_check"], "output": check["output"][-10:]})
             return "Runtime loaded the package; scripted player completed %d objectives in %.0fs of game time" % (
                 len(result.get("objectives", [])), float(result.get("sim_seconds") or 0))

@@ -1,4 +1,4 @@
-"""Quanta platform API (local pre-alpha). JSON over loopback HTTP.
+"""Kiln platform API (local pre-alpha; the Python package keeps its pre-rebrand name quanta_api). JSON over loopback HTTP.
 
 Security posture: loopback bind, Host and Origin allowlists, per-run bearer token on every route except
 GET /health, owner checks in every query, strict JSON parsing with size limits, typed commands with
@@ -81,7 +81,7 @@ def create_app(settings: Settings) -> FastAPI:
         handler.close()
         store.close()
 
-    app = FastAPI(title="Quanta platform API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="Kiln platform API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.store, app.state.bridge, app.state.runner, app.state.settings = store, bridge, runner, settings
 
     # ---- gatekeeping middleware --------------------------------------------------------------------------
@@ -109,9 +109,9 @@ def create_app(settings: Settings) -> FastAPI:
 
         host = (request.headers.get("host") or "").lower()
         if host not in settings.allowed_hosts:
-            return finish(_json(403, {"code": "forbidden.host", "message": "Requests must be addressed to the local Quanta API"}))
+            return finish(_json(403, {"code": "forbidden.host", "message": "Requests must be addressed to the local Kiln API"}))
         if origin is not None and origin not in settings.allowed_origins:
-            return finish(_json(403, {"code": "forbidden.origin", "message": "This origin is not allowed to call the Quanta API"}))
+            return finish(_json(403, {"code": "forbidden.origin", "message": "This origin is not allowed to call the Kiln API"}))
         if request.method == "OPTIONS":
             return finish(Response(status_code=204))
         length = request.headers.get("content-length")
@@ -288,8 +288,8 @@ def create_app(settings: Settings) -> FastAPI:
                 "counts": store.counts(owner), "storage": {n: folder(n) for n in ("releases", "drafts", "saves", "captures", "logs")},
                 "provider": director.PROVIDER, "active_runtime_window": bridge.active_launch() is not None,
                 "network": "loopback only", "telemetry": "none",
-                "native_build": {"windows_player": (settings.runtime_project.parents[1] / "build" / "windows" / "QuantaPlayer.exe").is_file(),
-                                 "linux_server": (settings.runtime_project.parents[1] / "build" / "linux-server" / "quanta-server.x86_64").is_file()}}
+                "native_build": {"windows_player": (settings.runtime_project.parents[1] / "build" / "windows" / "Kiln.exe").is_file(),
+                                 "linux_server": (settings.runtime_project.parents[1] / "build" / "linux-server" / "kiln-server.x86_64").is_file()}}
 
     # ---- director (deterministic provider) ----------------------------------------------------------------
     @app.post("/director/interpret")

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Starts Quanta locally: the platform API (loopback :8765) and the web app (loopback :3000).
+  Starts Kiln locally: the platform API (loopback :8765) and the web app (loopback :3000).
   A fresh random session token is generated for every start. It lives only in the environment of the
   two child processes: it is never written to disk, printed, or sent to the browser.
 .PARAMETER Dev
@@ -23,7 +23,7 @@ $pidFile = Join-Path $runDir 'pids.json'
 
 if (Test-Path $pidFile) {
     $alive = @(Get-Content $pidFile -Raw | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { Get-Process -Id $_.pid -ErrorAction SilentlyContinue })
-    if ($alive.Count -gt 0) { throw "Quanta already appears to be running (see $pidFile). Run scripts\stop.ps1 first." }
+    if ($alive.Count -gt 0) { throw "Kiln already appears to be running (see $pidFile). Run scripts\stop.ps1 first." }
     Remove-Item $pidFile -Force
 }
 foreach ($port in @($ApiPort, $WebPort)) {
@@ -69,7 +69,7 @@ try {
         if (-not $webReady) { try { $webReady = (Invoke-WebRequest -Uri "http://127.0.0.1:$WebPort/" -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { } }
         if (-not ($apiReady -and $webReady)) { Start-Sleep -Milliseconds 500 }
     }
-    if (-not ($apiReady -and $webReady)) { throw "Quanta did not become ready within 90 seconds (api=$apiReady web=$webReady). See $logDir." }
+    if (-not ($apiReady -and $webReady)) { throw "Kiln did not become ready within 90 seconds (api=$apiReady web=$webReady). See $logDir." }
 } catch {
     foreach ($p in $started) { & taskkill.exe /PID $p.pid /T /F 2>$null | Out-Null }
     if (Test-Path $pidFile) { Remove-Item $pidFile -Force }
@@ -78,7 +78,7 @@ try {
     Remove-Item Env:QUANTA_TOKEN -ErrorAction SilentlyContinue
 }
 
-Write-Step 'Quanta is running'
+Write-Step 'Kiln is running'
 "  Web app   http://127.0.0.1:$WebPort"
 "  API       http://127.0.0.1:$ApiPort (loopback only, token-protected)"
 "  Data      $DataDir"

@@ -1,4 +1,4 @@
-"""Game Director: deterministic local development provider.
+"""Kiln Director (formerly Game Director): deterministic local development provider.
 
 This is NOT a general-purpose AI. It matches documented keywords, fills a blueprint from parameterised
 templates and reports everything it could not interpret. Unsupported or conflicting requests produce
@@ -358,7 +358,7 @@ def default_title(params: dict) -> str:
     return "%s %s" % (params["biome"].capitalize(), params["genre"])
 
 
-# ---- project edit proposals (Game Director command tools) ----------------------------------------------
+# ---- project edit proposals (Kiln Director command tools) ----------------------------------------------
 
 _NUM = r"(-?\d+(?:\.\d+)?)"
 SUPPORTED_EDITS = [
@@ -495,7 +495,7 @@ def propose_edit(spec: dict, text: str) -> dict:
             if _find(t, terms):
                 return {"status": "unsupported", "message": message, "provider": PROVIDER, "supported": SUPPORTED_EDITS}
         return {"status": "unsupported", "provider": PROVIDER, "supported": SUPPORTED_EDITS,
-                "message": "This request isn't supported by the deterministic Game Director. It understands a fixed list of edit commands."}
+                "message": "This request isn't supported by the deterministic Kiln Director. It understands a fixed list of edit commands."}
     destructive = any(c["command"] in ("entity.delete", "module.disable") for c in commands) or \
         any(c["command"] == "world.configure" and (c["parameters"]["seed"] != spec["world"]["seed"]
                                                    or c["parameters"]["size_m"] != spec["world"]["size_m"]

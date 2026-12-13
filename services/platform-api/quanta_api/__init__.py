@@ -1,1 +1,1 @@
-"""Quanta platform API (local pre-alpha)."""
+"""Kiln platform API (local pre-alpha)."""

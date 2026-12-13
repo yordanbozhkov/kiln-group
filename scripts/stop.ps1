@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Stops the Quanta processes that scripts\dev.ps1 started, and nothing else. Each recorded process id is
+  Stops the Kiln processes that scripts\dev.ps1 started, and nothing else. Each recorded process id is
   checked against its recorded start time first, so a reused id belonging to another program is left alone.
 #>
 param([string]$DataDir = '')
 . (Join-Path $PSScriptRoot '_common.ps1')
 if ($DataDir -eq '') { $DataDir = $script:DataDir }
 $pidFile = Join-Path $DataDir 'run\pids.json'
-if (-not (Test-Path $pidFile)) { 'Quanta is not running (no process record found).'; return }
+if (-not (Test-Path $pidFile)) { 'Kiln is not running (no process record found).'; return }
 
 $records = @(Get-Content $pidFile -Raw | ConvertFrom-Json | ForEach-Object { $_ })
 foreach ($record in $records) {
@@ -22,4 +22,4 @@ foreach ($record in $records) {
     "  $($record.name): stopped (pid $($record.pid))"
 }
 Remove-Item $pidFile -Force
-'Quanta stopped.'
+'Kiln stopped.'

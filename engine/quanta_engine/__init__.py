@@ -1,4 +1,4 @@
-"""Quanta engine: contracts, semantic validation, deterministic world generation and the package compiler.
+"""Kiln engine (package name quanta_engine kept): contracts, semantic validation, deterministic world generation and the package compiler.
 
 Everything in this package is pure data processing. It never executes game content, never touches the
 network and only writes inside directories handed to it by the caller.

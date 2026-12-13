@@ -2,7 +2,7 @@
 
 The editor is started exactly as the launch bridge starts it (same arguments, token in the environment) plus
 --selftest, which drives the editor's own UI code paths: pick, move, inspector edit, save, undo, redo, refused
-edit, conflict, place, delete, validate, Game Director and play-in-editor. The assertions here then check the
+edit, conflict, place, delete, validate, Kiln Director and play-in-editor. The assertions here then check the
 server-side revision history independently of what the editor reported.
 
 The windowed run also writes real screenshots. Set QUANTA_SKIP_WINDOWED=1 to run headless without them.
@@ -101,7 +101,7 @@ def test_native_editor_select_transform_save_undo_and_play(live_api, tmp_path):
     assert "Moved" in summaries or "transform" in summaries.lower()
     final = client.get(f"/projects/{pid}").json()
     walk = next(m for m in final["spec"]["modules"] if m["id"] == "movement")["config"]["walk_speed"]
-    assert walk == 6                                                         # the approved Game Director change
+    assert walk == 6                                                         # the approved Kiln Director change
     target = next(e for e in final["spec"]["entities"] if e["scale"][0] == 1.5)   # the redo'd inspector edit survived
     assert target["rotation_deg"][1] == 90
     assert all(isinstance(v, int) for v in [final["spec"]["world"]["seed"], final["spec"]["revision"]])   # integer fields stayed integers

@@ -1,4 +1,4 @@
-"""End-to-end: API + compiler + real Godot runtime. Create -> generate -> Game Check -> publish -> launch ->
+"""End-to-end: API + compiler + real Godot runtime. Create -> generate -> Kiln Check -> publish -> launch ->
 edit -> undo -> regenerate (AC03, AC05, AC07, AC08, AC14, AC16, AC17).
 
 The launch test opens a real runtime window for a few seconds. Set QUANTA_SKIP_WINDOWED=1 to skip it.
@@ -58,7 +58,7 @@ def test_create_generate_edit_undo_regenerate(tmp_path):
         api.post(f"/projects/{pid}/releases", {"confirm": True})
         assert [r["id"] for r in api.get("/releases").json()["releases"]] == [release1["id"]]
 
-        # 3. Edit through the Game Director proposal + typed command path.
+        # 3. Edit through the Kiln Director proposal + typed command path.
         proposal = api.post(f"/projects/{pid}/director", {"text": "make it overcast"}, idem=False).json()
         assert proposal["status"] == "proposal" and proposal["blocked"] == []
         edited = api.command(pid, proposal["commands"][0]["command"], proposal["commands"][0]["parameters"], 1)
@@ -146,5 +146,5 @@ def test_launch_bridge_starts_and_stops_the_real_player(tmp_path):
         while time.time() < deadline and api.get(f"/launches/{launch_id}").json()["state"] == "running":
             time.sleep(0.3)
         final = api.get(f"/launches/{launch_id}").json()
-        assert final["state"] == "exited" and final["message"] == "Stopped from Quanta", final
+        assert final["state"] == "exited" and final["message"] == "Stopped from Kiln", final
         assert client.app.state.bridge.active_launch() is None

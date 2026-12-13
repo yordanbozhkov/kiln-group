@@ -36,7 +36,7 @@ class RuntimeBridge:
         self._procs: dict[str, subprocess.Popen] = {}      # launch id -> process (only processes we started)
         self._output: dict[str, list[str]] = {}
         self._threads: list[threading.Thread] = []
-        self._stopped: set[str] = set()                     # launches the user stopped from Quanta
+        self._stopped: set[str] = set()                     # launches the user stopped from Kiln
 
     def available(self) -> bool:
         return self.settings.runtime_available()
@@ -130,7 +130,7 @@ class RuntimeBridge:
         if not self.available():
             raise BridgeError("runtime.unavailable", "The Godot runtime is not installed. Run scripts/setup.ps1.")
         if self.active_launch() is not None:
-            raise BridgeError("launch.already_running", "A Quanta runtime window is already open. Close it before starting another.")
+            raise BridgeError("launch.already_running", "A Kiln runtime window is already open. Close it before starting another.")
         launch = self.store.create_launch(owner, kind, release_id, project_id)
         argv = self._argv(self.settings.godot_exe, [], ["--package=" + package.as_posix(), *user_args])
         try:
@@ -176,7 +176,7 @@ class RuntimeBridge:
             stopped = launch_id in self._stopped
             self._stopped.discard(launch_id)
         if stopped:
-            self.store.update_launch(launch_id, state="exited", exit_code=code, message="Stopped from Quanta", ended_at=now())
+            self.store.update_launch(launch_id, state="exited", exit_code=code, message="Stopped from Kiln", ended_at=now())
         elif rejected is None:
             self.store.update_launch(launch_id, state="exited" if code == 0 else "failed", exit_code=code,
                                      message="Runtime closed" if code == 0 else "Runtime exited with code %d" % code, ended_at=now())

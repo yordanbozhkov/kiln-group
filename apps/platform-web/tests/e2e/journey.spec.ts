@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { watchConsole } from "./helpers";
 
-// The core journey against the real stack: prompt -> blueprint -> generate (real compiler and Godot Game Check)
+// The core journey against the real stack: prompt -> blueprint -> fire (real compiler and Godot Kiln Check)
 // -> play in the native runtime -> publish -> discover -> edit -> undo/redo -> world change -> regenerate.
 test.describe.configure({ mode: "serial" });
 
@@ -15,12 +15,12 @@ function steps(page: Page) {
   return page.getByRole("list", { name: "Game Studio steps" });
 }
 
-test("create, generate, play, publish, edit, undo and regenerate", async ({ page }) => {
+test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) => {
   const problems = watchConsole(page);
 
   await test.step("describe a game and see how it was understood", async () => {
     await page.goto("/create");
-    await expect(page.getByRole("heading", { name: "What do you want to create?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "New project" })).toBeVisible();
     await page.getByLabel("Describe your game").fill(PROMPT);
     await page.reload();                                                   // the draft survives a reload
     await expect(page.getByLabel("Describe your game")).toHaveValue(PROMPT);
@@ -36,7 +36,7 @@ test("create, generate, play, publish, edit, undo and regenerate", async ({ page
     await page.waitForURL(/\/projects\/p-[0-9a-f]+\/game$/);
     projectPath = new URL(page.url()).pathname.replace(/\/game$/, "");
     await revision(page, 1);
-    await expect(page.getByText("Not generated", { exact: true })).toBeVisible();
+    await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Description")).toHaveValue(PROMPT);
   });
 
@@ -53,22 +53,22 @@ test("create, generate, play, publish, edit, undo and regenerate", async ({ page
     await expect(page.getByText("No blocking problems")).toBeVisible();
   });
 
-  await test.step("generate through the real pipeline", async () => {
-    await steps(page).getByRole("button", { name: /Generate/ }).click();
-    await page.getByRole("button", { name: "Generate game" }).click();
+  await test.step("fire it through the real pipeline", async () => {
+    await steps(page).getByRole("button", { name: /Fire/ }).click();
+    await page.getByRole("button", { name: "Fire it", exact: true }).click();
     await expect(page.getByText("Blueprint validation")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Ready to play." })).toBeVisible({ timeout: 240_000 });
-    await expect(page.getByText("Game Check passed").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Fired and ready to play." })).toBeVisible({ timeout: 240_000 });
+    await expect(page.getByText("Kiln Check passed").first()).toBeVisible();
     const capture = page.getByRole("img", { name: /Runtime screenshot of E2E Forest/ });
     await expect(capture).toBeVisible();
     expect(await capture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(300);   // a real image was served
-    await expect(page.locator(".workspace-head").getByText("Generated", { exact: true })).toBeVisible();
+    await expect(page.locator(".workspace-head").getByText("Fired", { exact: true })).toBeVisible();
   });
 
   await test.step("play in the native runtime and stop the session", async () => {
     test.skip(process.env.QUANTA_SKIP_WINDOWED === "1", "windowed runtime launch disabled for this run");
-    await page.getByRole("button", { name: "Play in Quanta" }).click();
-    await expect(page.getByText("Running in the Quanta window")).toBeVisible({ timeout: 120_000 });
+    await page.getByRole("button", { name: "Play in Kiln" }).click();
+    await expect(page.getByText("Playing in the Kiln window")).toBeVisible({ timeout: 120_000 });
     await page.getByRole("button", { name: "Stop session" }).click();
     await expect(page.getByText("Session ended")).toBeVisible({ timeout: 30_000 });
   });
@@ -95,11 +95,11 @@ test("create, generate, play, publish, edit, undo and regenerate", async ({ page
     await expect(page.getByText("Installed", { exact: true }).first()).toBeVisible();
   });
 
-  await test.step("change the game through the Game Director, with approval", async () => {
+  await test.step("change the game through Kiln Director, with approval", async () => {
     await page.goto(`${projectPath}/world`);
     await expect(page.getByLabel("Lighting")).toHaveValue("dusk");
-    await page.getByRole("button", { name: "Game Director" }).click();
-    const drawer = page.getByRole("dialog", { name: "Game Director" });
+    await page.getByRole("button", { name: "Kiln Director" }).click();
+    const drawer = page.getByRole("dialog", { name: "Kiln Director" });
     await drawer.getByLabel("What should change?").fill("add a helicopter");
     await drawer.getByRole("button", { name: "Propose change" }).click();
     await expect(drawer.getByText("This request isn't supported yet")).toBeVisible();
@@ -113,7 +113,7 @@ test("create, generate, play, publish, edit, undo and regenerate", async ({ page
     await drawer.getByRole("button", { name: "Close" }).click();
     await revision(page, 3);
     await expect(page.getByLabel("Lighting")).toHaveValue("day");
-    await expect(page.getByText("Not generated", { exact: true })).toBeVisible();
+    await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
   });
 
   await test.step("undo and redo create new revisions", async () => {
@@ -143,11 +143,11 @@ test("create, generate, play, publish, edit, undo and regenerate", async ({ page
     await expect(page.getByText("Saved in revision 6")).toBeVisible();
   });
 
-  await test.step("regenerate and publish the revised game", async () => {
-    await page.getByRole("link", { name: "Game", exact: true }).click();
-    await steps(page).getByRole("button", { name: /Generate/ }).click();
-    await page.getByRole("button", { name: "Generate game" }).click();
-    await expect(page.getByRole("heading", { name: "Ready to play." })).toBeVisible({ timeout: 240_000 });
+  await test.step("fire again and publish the revised game", async () => {
+    await page.getByRole("link", { name: "Game studio", exact: true }).click();
+    await steps(page).getByRole("button", { name: /Fire/ }).click();
+    await page.getByRole("button", { name: "Fire it", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Fired and ready to play." })).toBeVisible({ timeout: 240_000 });
     await page.getByRole("link", { name: "Publish", exact: true }).click();
     await expect(page.getByRole("row")).toHaveCount(3);                      // header + two immutable builds
     await page.getByRole("button", { name: "Publish locally" }).click();
@@ -189,20 +189,20 @@ test("a change made elsewhere is detected instead of overwritten", async ({ page
   await expect(page.getByLabel("Game title")).toHaveValue("E2E Forest");     // the stale edit was not applied
 });
 
-test("generation can be cancelled, and then offers a retry", async ({ page }) => {
+test("a build can be cancelled, and then offers a retry", async ({ page }) => {
   // Cancel a running job: the pipeline reports the cancellation and creates no release.
   await page.goto("/create");
   await page.getByRole("button", { name: "Use this template" }).nth(1).click();
   await page.waitForURL(/\/projects\/p-[0-9a-f]+\/game$/);
-  await steps(page).getByRole("button", { name: /Generate/ }).click();
-  await page.getByRole("button", { name: "Generate game" }).click();
-  await page.getByRole("button", { name: "Cancel generation" }).click();
-  const cancelled = page.getByText("Generation cancelled");
-  const finished = page.getByRole("heading", { name: "Ready to play." });
+  await steps(page).getByRole("button", { name: /Fire/ }).click();
+  await page.getByRole("button", { name: "Fire it", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel build" }).click();
+  const cancelled = page.getByText("Build cancelled");
+  const finished = page.getByRole("heading", { name: "Fired and ready to play." });
   await expect(cancelled.or(finished)).toBeVisible({ timeout: 240_000 });
   if (await cancelled.isVisible()) {
     await expect(page.getByText("No release was created")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Retry generation" })).toBeVisible();
-    await expect(page.getByText("Not generated", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Fire it again" })).toBeVisible();
+    await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
   }
 });
