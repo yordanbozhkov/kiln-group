@@ -31,7 +31,7 @@ function PrefabPreview({ asset }: { asset: Asset }) {
     <svg viewBox={`${minX - pad} ${-maxY - pad} ${width + pad * 2} ${maxY + pad * 2}`} role="img" preserveAspectRatio="xMidYMax meet"
       aria-label={`Schematic front view of ${asset.name}, about ${width.toFixed(1)} m wide and ${maxY.toFixed(1)} m tall`}
       style={{ width: "100%", height: "100%", background: "var(--color-space-950)" }}>
-      <line x1={minX - pad} x2={maxX + pad} y1={0} y2={0} stroke="#343846" strokeWidth={Math.max(width, maxY) * 0.008} />
+      <line x1={minX - pad} x2={maxX + pad} y1={0} y2={0} stroke="#3A5283" strokeWidth={Math.max(width, maxY) * 0.008} />
       {parts.map((p, i) => {
         const [w, h] = extent(p);
         const cx = p.offset[0], cy = -p.offset[1];

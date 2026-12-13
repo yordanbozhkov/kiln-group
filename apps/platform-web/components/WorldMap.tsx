@@ -8,7 +8,7 @@ const PALETTES: Record<string, [number, number, number][]> = {
   island: [[206, 190, 140], [120, 160, 88], [78, 124, 70], [128, 128, 112]],
   industrial: [[70, 72, 76], [96, 98, 100], [122, 122, 120], [150, 148, 142]],
 };
-const KIND_COLORS: Record<string, string> = { resource: "#57C78B", loot: "#80A7FF", marker: "#F4D451", npc: "#EF626B", prop: "#C9CDD6" };
+const KIND_COLORS: Record<string, string> = { resource: "#8CD47E", loot: "#80A7FF", marker: "#FFC940", npc: "#FF5C7A", prop: "#C3CDDD" };
 
 function ramp(palette: [number, number, number][], t: number): [number, number, number] {
   const scaled = Math.min(0.999, Math.max(0, t)) * (palette.length - 1);
@@ -44,7 +44,7 @@ export function WorldMap({ preview, biome, label }: { preview: WorldPreview; bio
         let rgb: [number, number, number];
         if (water !== null && h < water) {
           const depth = Math.min(1, (water - h) / 600);
-          rgb = [44 - depth * 20, 96 - depth * 34, 138 - depth * 38];
+          rgb = [58 - depth * 24, 100 - depth * 36, 168 - depth * 46];
         } else {
           rgb = ramp(palette, (h - floor) / span);
           const west = rows[j][Math.max(0, i - 1)], north = rows[Math.max(0, j - 1)][i];
@@ -69,7 +69,7 @@ export function WorldMap({ preview, biome, label }: { preview: WorldPreview; bio
       const x = px(s.x_cm / 100 - hx), y = px(s.z_cm / 100 - hz);
       const w = (hx * 2 / preview.size_m) * n * scale, h = (hz * 2 / preview.size_m) * n * scale;
       ctx.fillStyle = "rgba(34, 38, 49, 0.92)";
-      ctx.strokeStyle = "#C9CDD6";
+      ctx.strokeStyle = "#C3CDDD";
       ctx.fillRect(x, y, Math.max(3, w), Math.max(3, h));
       ctx.strokeRect(x + 0.5, y + 0.5, Math.max(3, w), Math.max(3, h));
     }
@@ -77,17 +77,17 @@ export function WorldMap({ preview, biome, label }: { preview: WorldPreview; bio
       const x = px(e.x), y = px(e.z);
       ctx.beginPath();
       ctx.arc(x, y, e.kind === "marker" ? 7 : 5, 0, Math.PI * 2);
-      ctx.fillStyle = KIND_COLORS[e.kind] ?? "#C9CDD6";
+      ctx.fillStyle = KIND_COLORS[e.kind] ?? "#C3CDDD";
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = e.reachable ? "#0B0D11" : "#EF626B";
+      ctx.strokeStyle = e.reachable ? "#0F1A30" : "#FF5C7A";
       ctx.stroke();
       if (!e.reachable) { ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.stroke(); }
     }
     const sx = px(preview.spawn_cm[0] / 100), sy = px(preview.spawn_cm[2] / 100);
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "#0B0D11";
-    ctx.fillStyle = "#F3F4F7";
+    ctx.strokeStyle = "#0F1A30";
+    ctx.fillStyle = "#EEF2F7";
     ctx.beginPath();
     ctx.moveTo(sx, sy - 9); ctx.lineTo(sx + 8, sy + 7); ctx.lineTo(sx - 8, sy + 7); ctx.closePath();
     ctx.fill(); ctx.stroke();
@@ -97,14 +97,14 @@ export function WorldMap({ preview, biome, label }: { preview: WorldPreview; bio
     <figure style={{ margin: 0 }}>
       <canvas ref={ref} className="map" role="img" aria-label={label} />
       <figcaption className="map-legend">
-        <span><i style={{ background: "#F3F4F7" }} />Spawn</span>
+        <span><i style={{ background: "#EEF2F7" }} />Spawn</span>
         <span><i style={{ background: KIND_COLORS.resource }} />Resource</span>
         <span><i style={{ background: KIND_COLORS.loot }} />Loot</span>
         <span><i style={{ background: KIND_COLORS.marker }} />Objective marker</span>
         <span><i style={{ background: KIND_COLORS.npc }} />Hostile</span>
         <span><i style={{ background: KIND_COLORS.prop }} />Prop</span>
-        <span><i style={{ background: "#222631", outline: "1px solid #C9CDD6" }} />Structure</span>
-        {preview.water_level_cm !== null ? <span><i style={{ background: "#2c608a" }} />Water</span> : null}
+        <span><i style={{ background: "#22385F", outline: "2px solid #C3CDDD" }} />Structure</span>
+        {preview.water_level_cm !== null ? <span><i style={{ background: "#3A64A8" }} />Water</span> : null}
       </figcaption>
     </figure>
   );

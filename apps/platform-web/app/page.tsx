@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, captureUrl } from "@/lib/api";
 import { formatWhen, STUDIOS, titleCase } from "@/lib/format";
-import type { ProjectSummary, Release } from "@/lib/types";
+import type { Project, ProjectSummary, Provider, Release } from "@/lib/types";
 import { GameCard } from "@/components/GameCard";
 import { VoxelScene } from "@/components/kiln";
-import { Badge, Empty, ErrorState, Icon, Key, LinkButton, Loading, useLoad } from "@/components/ui";
+import { Badge, Empty, ErrorState, Icon, Key, LinkButton, Loading, Quest, useLoad } from "@/components/ui";
 
 const DRAFT_KEY = "quanta.create.draft";
 const IDEAS = [
@@ -18,7 +18,7 @@ const IDEAS = [
 ];
 
 /** The prompt console: the question is the label. Enter fires; Shift+Enter adds a line. */
-function PromptConsole() {
+function PromptConsole({ provider }: { provider: Provider | null }) {
   const router = useRouter();
   const [prompt, setPrompt] = useState("");
   const submit = () => {
@@ -40,9 +40,41 @@ function PromptConsole() {
         </button>
       </div>
       <p className="console-note" id="home-prompt-note">
-        You&apos;ll review an editable blueprint before anything is built. Interpreted on this computer by a keyword-matching provider, not an AI model.
+        You&apos;ll review an editable blueprint before anything is built.{" "}
+        {provider?.ai ? `Interpreted by ${provider.label}, limited to supported settings; your description is sent to Anthropic.`
+          : "Interpreted on this computer by a keyword-matching provider, not an AI model."}
       </p>
     </form>
+  );
+}
+
+const OWN_ORIGINS = new Set(["prompt", "template", "duplicate", "remix"]);
+
+/** First-run quest. Every step is read from real project, build and library state; nothing is assumed. */
+function FirstWorldQuest({ projects, releases }: { projects: ProjectSummary[]; releases: Release[] }) {
+  const own = projects.filter((p) => OWN_ORIGINS.has(p.origin.kind));
+  const latest = own[0] ?? null;
+  const detail = useLoad<Project>(latest ? `quest-${latest.id}` : null, (signal) => api(`/projects/${latest!.id}`, { signal }));
+  const ownIds = new Set(own.map((p) => p.id));
+  const build = detail.data?.current_build ?? null;
+  const ownListed = releases.filter((r) => ownIds.has(r.project_id));
+  const steps = [
+    { key: "describe", label: "Describe a world and review its blueprint", done: own.length > 0 },
+    { key: "fire", label: "Fire it and pass Kiln Check", done: Boolean(build?.runtime_validated) || ownListed.some((r) => r.runtime_validated) },
+    { key: "play", label: "Play it in the Kiln window", done: Boolean(build?.last_played) || ownListed.some((r) => r.last_played) },
+    { key: "publish", label: "Publish it to Discover on this computer", done: ownListed.length > 0 },
+  ];
+  if (steps.every((s) => s.done)) return null;
+  const next = steps.find((s) => !s.done)!;
+  const href = next.key === "describe" || !latest ? "/create" : next.key === "publish" ? `/projects/${latest.id}/publish` : `/projects/${latest.id}/game`;
+  return (
+    <section className="section" style={{ paddingBottom: 0 }} aria-label="Getting started">
+      <div style={{ maxWidth: 620 }}>
+        <Quest title="Your first world" active steps={steps} headingLevel={2}
+          description="Four steps from an idea to a game other people on this computer can play."
+          footer={<div className="row" style={{ marginTop: 12 }}><LinkButton href={href} icon={next.key === "describe" ? "create" : "play"}>{next.key === "describe" ? "Start a project" : "Continue"}</LinkButton></div>} />
+      </div>
+    </section>
   );
 }
 
@@ -54,6 +86,7 @@ export default function HomePage() {
   const captured = list.filter((r) => r.capture);
   const hero = captured.find((r) => r.summary.lighting === "dusk") ?? captured[0] ?? null;
   const recent = projects.data?.projects.slice(0, 3) ?? [];
+  const templates = useLoad<{ provider: Provider }>("home-provider", (signal) => api("/templates", { signal }));
 
   return (
     <>
@@ -66,7 +99,7 @@ export default function HomePage() {
               Describe a small 3D world, or start from a template. Kiln turns it into a blueprint you can edit, builds a
               validated game package and runs it in a native player on this computer.
             </p>
-            <PromptConsole />
+            <PromptConsole provider={templates.data?.provider ?? null} />
             <div className="chips" aria-label="Ideas to start from">
               {IDEAS.map((idea) => (
                 <Link key={idea} className="chip" href="/create" onClick={() => {
@@ -91,6 +124,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {projects.data && releases.data ? <FirstWorldQuest projects={projects.data.projects} releases={list} /> : null}
 
       <section className="section" aria-labelledby="worlds-title">
         <div className="section-head">
