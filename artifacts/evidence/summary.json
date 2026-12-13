@@ -1,22 +1,28 @@
 ﻿{
-    "finished_at":  "2026-12-13T08:07:46.6891798Z",
-    "git_commit":  "aa0bb7309c7811293d66622fb452c1b40e183429",
-    "git_dirty":  false,
+    "finished_at":  "2026-12-13T11:39:03.5339840Z",
+    "git_commit":  "c9c78a83af3399ba51fe8202a912e0d01933edec",
+    "git_dirty":  true,
     "passed":  true,
     "skipped":  [
 
                 ],
     "steps":  [
                   {
+                      "name":  "new-game-data",
+                      "exit_code":  0,
+                      "seconds":  18.2,
+                      "log":  "artifacts/evidence/new-game-data-output.txt"
+                  },
+                  {
                       "name":  "pytest",
                       "exit_code":  0,
-                      "seconds":  268.1,
+                      "seconds":  403.7,
                       "log":  "artifacts/evidence/pytest-output.txt"
                   },
                   {
                       "name":  "web-typecheck",
                       "exit_code":  0,
-                      "seconds":  1,
+                      "seconds":  1.1,
                       "log":  "artifacts/evidence/web-typecheck-output.txt"
                   },
                   {
@@ -28,13 +34,13 @@
                   {
                       "name":  "web-build",
                       "exit_code":  0,
-                      "seconds":  7.1,
+                      "seconds":  16.2,
                       "log":  "artifacts/evidence/web-build-output.txt"
                   },
                   {
                       "name":  "e2e",
                       "exit_code":  0,
-                      "seconds":  181.7,
+                      "seconds":  328,
                       "log":  "artifacts/evidence/e2e-output.txt"
                   }
               ]

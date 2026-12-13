@@ -669,7 +669,7 @@ body.has-companion .content { padding-right: calc(min(420px, 100vw) + 32px); }
 .bind { display: inline-flex; align-items: center; gap: 8px; }
 .bind .btn[data-listening="true"] { border-color: var(--lantern); color: var(--lantern); }
 .preview-block { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: var(--bw) solid var(--line); border-radius: var(--radius-card); }
-.preview-block > h2 { font-size: 19px; }
+.preview-block h2 { font-size: 19px; }
 .preview-states { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
 html[data-density="compact"] body { font-size: 15px; }
 html[data-density="compact"] .content { padding: 20px 24px; }

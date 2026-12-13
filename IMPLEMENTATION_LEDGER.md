@@ -228,3 +228,18 @@ powershell -ExecutionPolicy Bypass -File scripts\export.ps1     standalone expor
   Quanta names (D-029).
 - **Evidence.** `artifacts/evidence/director-eval.md`, `tests/test_brand.py`, `fixtures/saves/pre-kiln-afterlight.json`,
   `artifacts/evidence/screenshots/` (web and native), `artifacts/evidence/summary.json`.
+
+## K2 Starter pack: brand assets, New game, game-style sections (13 December 2026): done, see BUILD_REPORT section 13
+
+- **Scope.** `docs/kiln/KILN_NEXT_STEPS_HANDOVER.md` steps 1 to 5 and specs 01 to 04. Branch `build/kiln` from
+  `7dedf20`. One commit per step: `6056858` brand assets, `4e9aa42` capability registry and presets, `4030f60` art by
+  id, `55feda9` New game on the web, `5b084b5` New game in Kiln Studio, `5d59083` builder progress on the API,
+  `c9c78a8` game-style sections on the web, then the verification and documents commit.
+- **Results.** `scripts\test.ps1`: 346 Python tests passed and 1 skipped, typechecks and build pass, 40 of 40 browser
+  tests. Export: `Kiln.exe` passes 33 unit checks, validation and a scripted playthrough.
+- **Deviations.** Registry seed corrected for this repository (D-043); seven gallery pitches rewritten (D-044); MSDF
+  fonts not enabled in the runtime (D-038); no WebP or AVIF covers (D-052); delete wording, edition actions and the
+  silent sound hooks follow what the product really does (D-069, D-072, D-076); the Step 4 screens are web only.
+- **Evidence.** `artifacts/evidence/summary.json`, `export.json`, `native-new-game-selftest.json`,
+  `new-game-data-output.txt`, `capability-verification.md`, `screenshots/`, `tests/test_presets.py`,
+  `tests/test_progress.py`, `apps/platform-web/tests/e2e/newgame.spec.ts` and `gameui.spec.ts`.

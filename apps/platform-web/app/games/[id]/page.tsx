@@ -8,7 +8,8 @@ import { formatWhen, titleCase } from "@/lib/format";
 import type { Project, Release } from "@/lib/types";
 import { Capture, ReleaseBadges } from "@/components/GameCard";
 import { LaunchStatus, useLaunch } from "@/components/launch";
-import { Badge, Button, Empty, ErrorState, Icon, Key, LinkButton, Loading, Notice, Quest, useLoad, useToast } from "@/components/ui";
+import { LoadFailed } from "@/components/game-ui";
+import { Badge, Button, Empty, Icon, Key, LinkButton, Loading, Notice, Quest, useLoad, useToast } from "@/components/ui";
 import { useAction } from "@/components/Prefs";
 
 export default function GamePage() {
@@ -27,7 +28,7 @@ export default function GamePage() {
     if (loaded.error?.startsWith("No such")) {
       return <Empty title="This game isn't on this computer" action={<LinkButton href="/discover" variant="primary">Back to Discover</LinkButton>}>The release may have been removed, or the link is wrong.</Empty>;
     }
-    return <ErrorState error={loaded.error ?? "Unknown error"} onRetry={loaded.reload} />;
+    return <LoadFailed error={loaded.error ?? "Unknown error"} onRetry={loaded.reload} what="this game" />;
   }
 
   const toggleLibrary = async () => {

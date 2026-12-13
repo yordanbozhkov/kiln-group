@@ -315,3 +315,68 @@ checklist: [LAUNCH_READINESS.md](LAUNCH_READINESS.md). Decisions D-029 to D-035.
 - **Performance not re-measured.** The rebrand changes the interface, not the renderer. The frame-rate baseline in
   section 8 still stands, with its caveats.
 - **Not signed, not hosted, no accounts.** These need the company (LAUNCH_READINESS part E).
+
+## 13. Starter pack: brand assets, New game and game-style sections (13 December 2026)
+
+Branch `build/kiln`, from `7dedf20`. Source: `docs/kiln/KILN_NEXT_STEPS_HANDOVER.md` and the specs in
+`docs/kiln/specs/` (the pack itself is kept in `docs/kiln/starter-pack/`). One commit per step. Decisions D-036 to
+D-077. Tracker: [LAUNCH_READINESS.md](LAUNCH_READINESS.md) part F.
+
+### What changed
+
+| Step | Commit | Change |
+|---|---|---|
+| 1 Brand assets | `6056858` | `assets/` is the one source for brand, fonts, icons and art; `scripts/sync_assets.py` writes the web and runtime copies. Outlined logo files, favicon, touch and app icons, Open Graph image and web manifest. Unbounded and Rubik self-hosted on the web and bundled in the runtime. The Kiln icon set replaces the earlier icons in the shell and hotbar. |
+| 2 Capability registry and presets | `4e9aa42` | `content/capabilities.json`: every New game option with a status (67 for this engine: 21 ready, 1 preview, 42 coming, 3 not in this engine), corrected for what this repository really builds and logged in `content/CAPABILITIES_CHANGELOG.md`. Twelve gallery presets in `content/presets/`, checked by `scripts/validate_presets.py`: seven can be built today and each of those is built in a test; five need options that are Coming or not in this engine, so they are shown as such and cannot be started. Game loops (gathering, crafting, combat) are real in the blueprint builder. API: registry, presets, saved presets, project creation from choices, a local event log. Migration 2; old projects load unchanged. |
+| 5 Art plumbing | `4030f60` | Covers, option pictures, scenes, firing frames, badges and the Director avatar are named by manifest id on the web (`<Art id>`) and in Kiln Studio (`ui/art.gd`). All 51 items are placeholders and each is shown with a "Concept art" tag; a test refuses a final item without a source. |
+| 3 New game, web | `55feda9` | `/new`: gallery, then camera, genre, look, world and review, one address per step, keys 1 to 9, Esc and Enter. Coming options are visible, focusable and say why they cannot be chosen. Review lists what will be built, what is a preview and what is not available yet, and blocks Fire it until the choices can be built. Save as preset, Remix from Discover, and a description typed on the home page carried to Review without ever being put in an address. |
+| 3 New game, Kiln Studio | `5b084b5` | The same flow as a runtime mode, opened through the launch bridge, reading the registry and presets from the local API so the two cannot disagree. Hands over to the editor in the same window. |
+| 4 Builder progress, API | `5d59083` | Levels, badges and setup quests worked out on request from rows already recorded (builds, launches, edits, releases). Nothing is stored as a total, so nothing can drift. Plays received has no source and is reported as not tracked. Options: density, interface sounds, volume, builder name and rebindable shortcuts, validated on the server. |
+| 4 Game-style sections, web | this commit | Projects as save slots with a builder card; Asset Studio as an inventory; setup quests and Kiln Check results as a quest log on each project; builds as editions on Publish; a Profile page; Kiln Director as a docked companion with quest offers; QuestToast with a notifications list under the bell; Options as a full page with five tabs and working key rebinding; GameOver screens for pages that cannot load; silent interface sound hooks. Every component is shown in each state at `/docs/components`. |
+
+### Things the build chose, where the specs left room
+
+- A game installed with Kiln has no setup quests: Kiln's own setup built and published it (D-070).
+- Deleting a project says that its builds stay installed, because they do (D-069).
+- Editions have no size, Download or Share: there is no recorded size and no such feature (D-072).
+- The interface is silent. Sound options are saved and say that nothing plays yet (D-076).
+- The game-style components were built for the web. Kiln Studio has New game and its editor, not these screens.
+- Seven of the pack's twelve gallery pitches were rewritten and four showcase links removed, because they promised
+  things the generator does not make (D-044). The owner should read them.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Full `scripts\test.ps1` on `c9c78a8` plus the small edits committed after it | New game data check passes (registry 0.2.0, 67 options, 12 gallery presets); Python suites 346 passed, 1 skipped (the symlink test this Windows account cannot run); web typecheck, test typecheck and production build pass; browser tests 40 of 40 against a throwaway real stack, with axe scans of every route at 1920, 1280 and mobile |
+| Browser suite again on the final code | 40 of 40. Run after the last edit (singular and plural counts on two project pages) |
+| Game-style components | `tests/e2e/gameui.spec.ts`, 13 tests: each component by keyboard, and nothing animating under reduced motion. Rebinding is checked by pressing the old and the new key. Sound hooks are checked to fire, to stay off under reduced motion and when turned off, and to fetch no audio file |
+| Builder progress | `tests/test_progress.py`: level thresholds, daily limit, once-only awards, badges, quests per project, options validation, and that a game installed with Kiln earns nothing |
+| New game in Kiln Studio | Self-test in the real runtime, 21 checks, reading the registry and presets from a live local API (`artifacts/evidence/native-new-game-selftest.json`) |
+| Export | `Kiln.exe` (109 MB): 33 unit checks, package validation and a complete scripted playthrough of 6 objectives pass in the exported build. Linux server built, not launched (`artifacts/evidence/export.json`) |
+| Screenshots | `artifacts/evidence/screenshots/web/{1920,1280,mobile}` (32 to 33 each, including New game, Options tabs, Profile and the component preview) and `native/` (21, including New game in Kiln Studio) |
+
+Defects the tests and a look at the screens found, fixed in the product and not by loosening a test:
+
+- Showcase games were being credited with "Fire your first world" and "Ship a release", which Kiln's own setup had done.
+- The header's builder chip had an accessible name that did not contain its visible text (axe, on every page).
+- The preview page rendered dates on the server and again in the browser in a different time zone.
+- A gallery preset's title was lost on the way to Review in Kiln Studio.
+- Quest rows squeezed their text beside the button in a narrow column.
+
+Test-side corrections: two selectors that matched more than one element after the Publish page became a list of
+editions, and a navigation check that cannot apply to a jump within one page.
+
+### Not done, or not verifiable here
+
+- **No person has used it.** As before: tests press real keys and Kiln Check plays the objectives, but nobody has
+  started a game from New game by hand or judged whether the game-style screens feel right.
+- **No sound, no final art.** The interface is silent and every picture is a labelled placeholder (51 items).
+- **Kiln Studio does not have the Step 4 screens.** It has New game and the editor.
+- **Five of the twelve gallery presets cannot be started.** They need options that are Coming or not in this engine,
+  and say so.
+- **Performance not re-measured.** Nothing here changes the renderer; section 8 still stands, with its caveats.
+- **Line endings are mixed** (LF and CRLF, no `.gitattributes`). Harmless, but diffs are noisier than they should be.
+  A one-off normalising commit is a small housekeeping job for the owner to approve.
+- **Three questions for the owner** are in LAUNCH_READINESS part F: the catalogue's art style, whether settlement
+  becomes a genre here, and the wording of the rewritten gallery pitches.

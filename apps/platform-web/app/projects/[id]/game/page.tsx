@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { titleCase } from "@/lib/format";
+import { count, titleCase } from "@/lib/format";
 import type { Capabilities, Job, ValidationReport } from "@/lib/types";
 import { Capture } from "@/components/GameCard";
 import { JobProgress } from "@/components/JobProgress";
@@ -204,7 +204,7 @@ export default function GameStudioPage() {
               </div>
               <div className="list-item">
                 <span className="icon-wrap"><Icon name="gameplay" /></span>
-                <div className="grow"><div>Gameplay</div><div className="small muted">{spec.modules.length} modules · {spec.objectives.length} objectives · {spec.rules.length} rules · {spec.recipes.length} recipes</div></div>
+                <div className="grow"><div>Gameplay</div><div className="small muted">{count(spec.modules.length, "module")} · {count(spec.objectives.length, "objective")} · {count(spec.rules.length, "rule")} · {count(spec.recipes.length, "recipe")}</div></div>
                 <LinkButton href={`${base}/gameplay`}>Open Gameplay Studio</LinkButton>
               </div>
               <div className="list-item">

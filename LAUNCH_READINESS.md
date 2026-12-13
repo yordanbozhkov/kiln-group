@@ -63,6 +63,39 @@ See the "Kiln rebrand" section of [BUILD_REPORT.md](BUILD_REPORT.md) for the com
 - [x] D1 Full `scripts/test.ps1` (273 Python, 18 browser), export with launch tests (32 unit checks, validate, playthrough), clean checkout
 - [x] D2 Screenshots at 1920, 1280, mobile and native (`artifacts/evidence/screenshots/`)
 - [x] D3 Build report section 12, ledger entry K1, this file
+- [x] D4 After the starter pack: full test script, export with launch tests, screenshots, build report section 13, ledger entry K2
+
+## F. Starter pack: brand assets, New game and game-style sections
+
+Source: `docs/kiln/KILN_NEXT_STEPS_HANDOVER.md` and the four specs in `docs/kiln/specs/`. One commit per step.
+Results are in section 13 of [BUILD_REPORT.md](BUILD_REPORT.md); decisions D-036 to D-077.
+
+- [x] F1 Brand assets: outlined logo files, favicon and app icons, self-hosted Unbounded and Rubik on the web and in
+  the runtime, the Kiln icon set in the shell and hotbar (`6056858`)
+- [x] F2 Capability registry (`content/capabilities.json`, corrected for this repository and logged in
+  `content/CAPABILITIES_CHANGELOG.md`) and 12 gallery presets: 7 can be built today and are built in a test, 5 are shown as Coming or not
+  in this engine and cannot be started; the New game API (`4e9aa42`)
+- [x] F3 New game on the web: gallery, five steps, Review with ready, preview and not-available-yet lists, saved
+  presets, Remix from Discover (`55feda9`)
+- [x] F4 New game in Kiln Studio, reading the same registry and presets from the local API (`5b084b5`)
+- [x] F5 Platform art named by manifest id on the web and in Kiln Studio; every picture is a placeholder and carries
+  its "Concept art" tag (`4030f60`)
+- [x] F6 Builder progress on the API: levels, badges, setup quests and options, all counted from recorded rows (`5d59083`)
+- [x] F7 Game-style sections on the web: save slots, inventory, quest log, editions, builder card and profile, Kiln
+  Director as a docked companion, QuestToast and the notifications list, the Options page with rebindable shortcuts,
+  GameOver screens, silent interface sound hooks; a preview page and keyboard and reduced-motion tests for each
+- [-] F8 The game-style components in Kiln Studio (the native window): not built. Kiln Studio has New game and its
+  editor panels; projects, editions, profile and options are on the web
+- [-] F9 A sound set, final art, WebP or AVIF covers: need assets that do not exist yet (D-052, D-076)
+
+Questions for the owner, raised by the handover and not decided by the build:
+
+1. **Which art style is the asset catalogue?** The registry seed assumes low-poly, and that is what the runtime draws
+   (flat-shaded primitives, no textures). If you consider it something else, the Look step's Ready option changes.
+2. **Should settlement become a genre in this repository's `game.schema`?** It is Coming here. Adding it means new
+   runtime modules, which the handover lists as out of scope.
+3. **Gallery pitches.** Seven of the pack's twelve pitches promised things this generator does not make, so they were
+   rewritten, and four showcase links were removed (D-044). Please read the twelve pitches on `/new`.
 
 ## E. Owner checklist: only you can do these
 

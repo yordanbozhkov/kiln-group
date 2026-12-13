@@ -1,5 +1,5 @@
 ﻿{
-    "recorded_at":  "2026-12-13T08:11:22.6651195Z",
+    "recorded_at":  "2026-12-13T11:39:46.9814391Z",
     "godot":  "4.7.2.stable.official.ed1daf0bf",
     "templates":  ".tools\\godot\\editor_data\\export_templates\\4.7.2.stable",
     "windows":  {
@@ -9,13 +9,13 @@
                     "files":  [
                                   {
                                       "name":  "Kiln.exe",
-                                      "bytes":  109138944,
-                                      "sha256":  "96e2521edf01cd4082a367788cbf5598c5536576818db2dbb829ba6a92686913"
+                                      "bytes":  109231616,
+                                      "sha256":  "cec93489c88d4a24955a3a26603edec28a245d41f2e79143eedd2303ea44f20f"
                                   },
                                   {
                                       "name":  "Kiln.pck",
-                                      "bytes":  357528,
-                                      "sha256":  "3482ae40b444c46511b54cd1c0d6b36ce7e7a17f6a3f3120489c345d8744cd78"
+                                      "bytes":  1623580,
+                                      "sha256":  "7ad6674f5a4c8a76805d9d859ea7f56f9504b39b40eb5ec8e390053203ea8dfa"
                                   }
                               ],
                     "errors":  [
@@ -27,9 +27,9 @@
                                      "mode":  "unit",
                                      "exit_code":  0,
                                      "ok":  true,
-                                     "seconds":  3.6,
+                                     "seconds":  7.4,
                                      "release_id":  null,
-                                     "detail":  "32 unit checks passed, 0 failed"
+                                     "detail":  "33 unit checks passed, 0 failed"
                                  },
                                  {
                                      "mode":  "validate",
@@ -55,8 +55,8 @@
                          "files":  [
                                        {
                                            "name":  "kiln-server.pck",
-                                           "bytes":  357576,
-                                           "sha256":  "15d58f676734b436026013158d78f8bd8a5590be00a4aa2625e9fbe5b2562a79"
+                                           "bytes":  1623628,
+                                           "sha256":  "dd9989962f18628dfa4d0a37983f42e373cd6c644e78d0f66bf7feabc029a5aa"
                                        },
                                        {
                                            "name":  "kiln-server.x86_64",

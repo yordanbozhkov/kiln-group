@@ -53,3 +53,8 @@ export const STAGE_ACTIVITY: Record<string, string> = {
   runtime_validation: "Playing it through to check every objective.",
   delivery: "Setting it on the shelf.",
 };
+
+/** "1 rule", "3 rules": a number with its noun, singular when it is one. */
+export function count(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}

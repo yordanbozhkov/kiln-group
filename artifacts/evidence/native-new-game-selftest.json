@@ -107,12 +107,21 @@
     }
   ],
   "godot": "4.7.2-stable (official)",
-  "headless": true,
-  "job": "j-2346d7df088d494a",
+  "headless": false,
+  "job": "j-f710e757213546f4",
   "job_state": "succeeded",
   "ok": true,
-  "project": "p-93a8cac5705d",
+  "project": "p-d8e06c871903",
   "registry_version": "0.2.0",
-  "screenshots": [],
+  "screenshots": [
+    "newgame-1-start.png",
+    "newgame-2-camera-coming.png",
+    "newgame-3-genre.png",
+    "newgame-4-review-blocked.png",
+    "newgame-5-review-ready.png",
+    "newgame-6-firing.png",
+    "newgame-7-ready.png",
+    "newgame-8-editor.png"
+  ],
   "shot_firing": true
 }

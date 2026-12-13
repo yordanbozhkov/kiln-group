@@ -13,12 +13,18 @@ Quanta). [LAUNCH_READINESS.md](LAUNCH_READINESS.md) lists what is ready and what
 
 ## What you can do
 
-- Describe a game ("a forest survival game at dusk where I gather wood") or pick one of three templates.
+- Start a game in **New game** (N): pick a preset from the gallery, or build your own in five steps (camera, genre,
+  look, world, review), or just describe it ("a forest survival game at dusk where I gather wood"). Every option shows
+  whether it is Ready, Preview or Coming, read from one capability registry (`content/capabilities.json`); options that
+  are not built yet are visible but cannot be chosen. The same flow opens in Kiln Studio.
 - Review and edit the blueprint: title, objectives, rules, modules, world settings, placed objects.
 - Fire it: build a real game package, watch the actual pipeline stages, and play it in the Kiln window.
 - Change the project (studio hotbar keys 1 to 6, Kiln Studio or the Kiln Director), undo, fire again and play the new version.
 - Publish locally to Discover, add games to your Library, and launch the three showcase games
   (Afterlight, The Last Coast, Sector 17), which use the same runtime with different data.
+- Follow setup quests in each project, see your builds as editions, and watch your builder level and badges on the
+  Profile page. Every number there is counted from something Kiln recorded on this computer. Options (the gear in the
+  header) has density, motion, graphics, interface sounds (silent until a sound set exists) and rebindable shortcuts.
 
 The Kiln Director and prompt interpretation use a **deterministic keyword provider, not an AI model**, unless you
 turn on the optional hosted interpreter (below). It understands the terms listed on the Docs page and tells you
@@ -37,7 +43,7 @@ credential; Kiln does not show prices.
 
 Then sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`), set `QUANTA_HOSTED_AI=anthropic` (optionally
 `QUANTA_HOSTED_AI_MODEL`, default `claude-opus-5-5`, and `QUANTA_HOSTED_AI_DAILY_LIMIT`, default 100) in the same
-terminal and start Kiln. Settings shows whether it is on. Token usage is logged to
+terminal and start Kiln. Options (Storage and data) shows whether it is on. Token usage is logged to
 `.quanta\logs\hosted-ai-usage.jsonl` without the descriptions.
 
 ## Requirements
@@ -111,10 +117,10 @@ and the tests use their own ports (8791, 3111) and data folders.
 
 The home page shows a "Your first world" quest that ticks off these steps from real project state.
 
-1. **Describe.** Type into "What should we fire up?" on the home page (Enter) or open New project (N), and press
-   "Create blueprint".
-2. **Game Studio.** Edit the title and description, check the objectives, then press "Fire it". The firing loader
-   and stage list show what actually happens: validation, asset resolution, world generation, package compile,
+1. **New game.** Type into "What should we fire up?" on the home page (Enter), or press N and pick a preset or
+   "Blank game". Review shows what will be built and what is not available yet. Press "Fire it" (Enter).
+2. **Game Studio.** The project opens with the build already running. The firing loader and stage list show what
+   actually happens: validation, asset resolution, world generation, package compile,
    Kiln Check (a scripted playthrough in the real runtime) and delivery.
 3. **Play.** Press "Play in Kiln" (P). The game opens in its own window.
 4. **Change something.** Use the studio hotbar (1 to 4), the Kiln Director button, or Playtest > "Open native

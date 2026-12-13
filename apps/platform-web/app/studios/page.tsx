@@ -5,7 +5,8 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { STUDIOS } from "@/lib/format";
 import type { ProjectSummary } from "@/lib/types";
-import { Badge, Empty, ErrorState, Icon, LinkButton, Loading, useLoad } from "@/components/ui";
+import { LoadFailed } from "@/components/game-ui";
+import { Badge, Empty, Icon, LinkButton, Loading, useLoad } from "@/components/ui";
 import { NewGameButton } from "@/components/Prefs";
 
 export default function StudiosPage() {
@@ -19,7 +20,7 @@ export default function StudiosPage() {
         <div><h1>Studios</h1><p>Studios are focused editors for one project. Pick a project, then open a studio.</p></div>
       </div>
       {loaded.data === null && loaded.loading ? <Loading label="Loading projects" /> : null}
-      {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
+      {loaded.data === null && loaded.error ? <LoadFailed error={loaded.error} onRetry={loaded.reload} what="the studios" /> : null}
       {loaded.data && projects.length === 0 ? (
         <Empty title="Create a project first" action={<NewGameButton />}>Studios open inside a project.</Empty>
       ) : null}

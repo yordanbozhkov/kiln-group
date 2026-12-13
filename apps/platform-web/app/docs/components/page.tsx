@@ -12,7 +12,7 @@ import { ConceptTag } from "@/components/Art";
 import { BadgeTile, EditionCard, EmptySlot, GameOver, InventoryGrid, PlayerCard, QuestLog, SaveSlotCard } from "@/components/game-ui";
 import type { GameOverScene, InventoryItem } from "@/components/game-ui";
 import { FiringLoader } from "@/components/kiln";
-import { Button, LinkButton, Loading, Notice, useToast } from "@/components/ui";
+import { Badge, Button, LinkButton, Loading, Notice, useToast } from "@/components/ui";
 
 const PROJECT: ProjectSummary = {
   id: "sample-1", name: "Sunberry Bay", current_revision: 4, created_at: "2026-11-02T09:00:00Z", updated_at: "2026-11-20T16:30:00Z",
@@ -99,7 +99,7 @@ export default function ComponentPreviewPage() {
       <p className="small muted" role="status" data-testid="last-action">{lastAction ? `Last action: ${lastAction}` : "No action yet."}</p>
 
       <section className="preview-block" aria-labelledby="pv-slots">
-        <h2 id="pv-slots">SaveSlotCard</h2>
+        <div className="spread"><h2 id="pv-slots">SaveSlotCard</h2><Badge>Sample data</Badge></div>
         <div className="grid-wide">
           <SaveSlotCard project={PROJECT} onPlay={() => note("Play Sunberry Bay")} onRename={() => note("Rename Sunberry Bay")} onDuplicate={() => note("Duplicate Sunberry Bay")} onDelete={() => note("Delete Sunberry Bay")} />
           <SaveSlotCard project={FRESH} onPlay={() => note("Play Pine hollow")} onRename={() => note("Rename Pine hollow")} onDuplicate={() => note("Duplicate Pine hollow")} onDelete={() => note("Delete Pine hollow")} />
@@ -132,13 +132,13 @@ export default function ComponentPreviewPage() {
       </section>
 
       <section className="preview-block" aria-labelledby="pv-inventory">
-        <h2 id="pv-inventory">InventoryGrid and InventorySlot</h2>
+        <div className="spread"><h2 id="pv-inventory">InventoryGrid and InventorySlot</h2><Badge>Sample data</Badge></div>
         <InventoryGrid items={ITEMS} selectedId={selected} onSelect={setSelected} onUse={(item) => { setUsed(item.name); note(`Place ${item.name}`); }} />
         <p className="small muted" data-testid="inventory-used">{used ? `Placed: ${used}` : "Nothing placed yet."}</p>
       </section>
 
       <section className="preview-block" aria-labelledby="pv-quests">
-        <h2 id="pv-quests">QuestLog</h2>
+        <div className="spread"><h2 id="pv-quests">QuestLog</h2><Badge>Sample data</Badge></div>
         <div className="preview-states">
           <QuestLog view={{ ...QUESTS, dismissed }} headingLevel={3} onDismiss={() => { setDismissed(true); note("Quests put away"); }} onRestore={() => { setDismissed(false); note("Quests shown"); }} />
           <QuestLog view={{ ...QUESTS, done: 5, quests: QUESTS.quests.map((q) => ({ ...q, done: true, done_at: q.done_at ?? "2026-11-20T10:00:00Z" })), check: { ...QUESTS.check, state: "passed", message: null, objectives: QUESTS.check.objectives.map((o) => ({ ...o, ok: true })) } }} headingLevel={3} />
@@ -146,7 +146,7 @@ export default function ComponentPreviewPage() {
       </section>
 
       <section className="preview-block" aria-labelledby="pv-editions">
-        <h2 id="pv-editions">EditionCard</h2>
+        <div className="spread"><h2 id="pv-editions">EditionCard</h2><Badge>Sample data</Badge></div>
         <div className="edition-list">
           <EditionCard title="Sunberry Bay" revision={5} status="draft" current changes={["Added a berry bush at 12, 8"]} actions={<Button variant="primary" onClick={() => note("Fire revision 5")}>Fire it in Game Studio</Button>} />
           <EditionCard title="Sunberry Bay" revision={5} status="checking" current />
@@ -159,7 +159,7 @@ export default function ComponentPreviewPage() {
       </section>
 
       <section className="preview-block" aria-labelledby="pv-player">
-        <h2 id="pv-player">PlayerCard and badges</h2>
+        <div className="spread"><h2 id="pv-player">PlayerCard and badges</h2><Badge>Sample data</Badge></div>
         <PlayerCard profile={PROFILE} />
         <PlayerCard profile={{ ...PROFILE, name: "Local builder", xp: 0, level: 0, next: { level: 1, title: "Apprentice", at_xp: 100, from_xp: 0, remaining: 100 }, counts: { worlds_fired: 0, releases_shipped: 0, plays_received: null }, badges: PROFILE.badges.map((b) => ({ ...b, earned: false, earned_at: null, have: 0 })) }} compact />
         <ul className="badge-grid">{PROFILE.badges.map((b) => <BadgeTile key={b.id} badge={b} />)}</ul>

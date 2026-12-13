@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { formatWhen, STUDIOS, titleCase } from "@/lib/format";
+import { count, formatWhen, STUDIOS, titleCase } from "@/lib/format";
 import type { QuestsView, Revision } from "@/lib/types";
 import { QuestLog } from "@/components/game-ui";
 import { useProject } from "@/components/project";
@@ -51,7 +51,7 @@ export default function ProjectOverviewPage() {
             <dt>Game type</dt><dd>{titleCase(spec.genre)}</dd>
             <dt>World</dt><dd>{titleCase(spec.world.biome)}, {spec.world.size_m} m, {spec.world.lighting} lighting, seed {spec.world.seed}</dd>
             <dt>Modules</dt><dd>{spec.modules.map((m) => titleCase(m.id)).join(", ")}</dd>
-            <dt>Content</dt><dd>{spec.objectives.length} objectives · {spec.entities.length} placed objects · {spec.items.length} items · {spec.recipes.length} recipes · {spec.rules.length} rules</dd>
+            <dt>Content</dt><dd>{count(spec.objectives.length, "objective")} · {count(spec.entities.length, "placed object")} · {count(spec.items.length, "item")} · {count(spec.recipes.length, "recipe")} · {count(spec.rules.length, "rule")}</dd>
             <dt>Players</dt><dd>{spec.session.max_players} (single-player)</dd>
           </dl>
           {project.current_build ? (

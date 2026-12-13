@@ -7,7 +7,8 @@ import { formatWhen } from "@/lib/format";
 import type { Release } from "@/lib/types";
 import { Capture, ReleaseBadges } from "@/components/GameCard";
 import { LaunchStatus, useLaunch } from "@/components/launch";
-import { Badge, Button, Empty, ErrorState, LinkButton, Loading, useLoad, useToast } from "@/components/ui";
+import { LoadFailed } from "@/components/game-ui";
+import { Badge, Button, Empty, LinkButton, Loading, useLoad, useToast } from "@/components/ui";
 
 export default function LibraryPage() {
   const toast = useToast();
@@ -35,7 +36,7 @@ export default function LibraryPage() {
         <LinkButton href="/discover" icon="discover">Find games</LinkButton>
       </div>
       {loaded.data === null && loaded.loading ? <Loading label="Loading library" lines={4} /> : null}
-      {loaded.data === null && loaded.error ? <ErrorState error={loaded.error} onRetry={loaded.reload} /> : null}
+      {loaded.data === null && loaded.error ? <LoadFailed error={loaded.error} onRetry={loaded.reload} what="your library" /> : null}
       {loaded.data && entries.length === 0 ? (
         <Empty title="Your library is empty" action={<LinkButton href="/discover" variant="primary">Browse local games</LinkButton>}>
           Save a game from its page, or play one, and it will appear here.
