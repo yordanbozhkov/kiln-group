@@ -21,3 +21,4 @@ playwright-report/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+artifacts/

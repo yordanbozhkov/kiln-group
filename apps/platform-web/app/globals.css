@@ -754,7 +754,7 @@ html[data-motion="reduce"] .btn:active, html[data-motion="reduce"] .slot:active 
   .site-header, .hotbar-strip, .footer, .toasts, .companion, .skip-link, .no-print { display: none !important; }
 }
 
-/* ---- 2026-12-13 review: shell, shortcuts, focus, project pages (one appended block; see RESPONSE.md R-098 to R-149) ---- */
+/* ---- 2026-12-13 review: shell, shortcuts, focus, project pages (one appended block) ---- */
 /* The page keeps its height while data loads, so the footer does not jump (R-137). */
 .main { min-height: calc(100vh - 64px); }
 .skeleton-card { min-height: 372px; border-radius: 18px; }

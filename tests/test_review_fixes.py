@@ -1,4 +1,4 @@
-"""Behaviour added or corrected after the review panel of 13 December 2026 (docs/kiln/reviews/2026-12-13/RESPONSE.md).
+"""Behaviour added or corrected after the review panel of 13 December 2026 (reports in git history, tag pre-cleanup-2026-12-14).
 
 Each test names the finding it answers. They run without the Godot runtime unless marked.
 """

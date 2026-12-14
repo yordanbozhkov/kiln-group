@@ -46,7 +46,7 @@ export default function DownloadPage() {
           <dt>Internet</dt><dd>Needed once, for the first start. Not needed after that.</dd>
           <dt>Phones and tablets</dt><dd>Not supported. Kiln and its games run only on the PC that Kiln is installed on.</dd>
         </dl>
-        <p className="small muted">Measured performance on the development machine is recorded in <code>BUILD_REPORT.md</code>. No performance claims are made for other hardware.</p>
+        <p className="small muted">No frame-rate or performance claims are made for any hardware.</p>
       </section>
     </div>
   );

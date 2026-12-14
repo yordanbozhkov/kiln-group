@@ -1,5 +1,5 @@
 {
-  "$description": "Kiln design tokens, Dusk theme (Title Screen direction). Authoritative; supersedes quanta.json. Source: docs/kiln/KILN_REBRAND_HANDOVER.md section 5.",
+  "$description": "Kiln design tokens, Dusk theme (Title Screen direction). Authoritative. Guide: docs/kiln/DESIGN_SYSTEM.md.",
   "color": {
     "night-sky": "#13203A",
     "night-well": "#0F1A30",
