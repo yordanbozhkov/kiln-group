@@ -27,7 +27,7 @@ export default function DiscoverPage() {
   return (
     <div>
       <div className="page-head">
-        <div><h1>Discover</h1><p>Games published on this computer. Nothing here is shared publicly, and there are no play counts or ratings because none are measured.</p></div>
+        <div><h1>Discover</h1><p>Games published on this computer, for anyone who uses it. Nothing here is shared on the internet, and there are no play counts or ratings because none are measured.</p></div>
       </div>
       <div className="toolbar">
         <div className="field wide">
@@ -35,15 +35,15 @@ export default function DiscoverPage() {
           <input id="discover-search" className="input" type="search" placeholder="Title, description or objective" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <div className="field">
-          <label htmlFor="discover-genre">Game type</label>
+          <label htmlFor="discover-genre">Genre</label>
           <select id="discover-genre" className="select" value={genre} onChange={(e) => setGenre(e.target.value)}>
-            <option value="">All types</option><option value="survival">Survival</option><option value="exploration">Exploration</option><option value="scavenging">Scavenging</option>
+            <option value="">All genres</option><option value="survival">Survival</option><option value="exploration">Exploration</option><option value="scavenging">Scavenging</option>
           </select>
         </div>
         <div className="field">
-          <label htmlFor="discover-biome">World</label>
+          <label htmlFor="discover-biome">Biome</label>
           <select id="discover-biome" className="select" value={biome} onChange={(e) => setBiome(e.target.value)}>
-            <option value="">All worlds</option><option value="forest">Forest</option><option value="island">Island</option><option value="industrial">Industrial</option>
+            <option value="">All biomes</option><option value="forest">Forest</option><option value="island">Island</option><option value="industrial">Industrial</option>
           </select>
         </div>
         {filtered ? <Button variant="ghost" icon="x" onClick={reset}>Clear filters</Button> : null}
@@ -52,8 +52,8 @@ export default function DiscoverPage() {
       {loaded.data === null && loaded.loading ? <Loading label="Loading games" lines={4} /> : null}
       {loaded.data === null && loaded.error ? <LoadFailed error={loaded.error} onRetry={loaded.reload} what="Discover" /> : null}
       {loaded.data && loaded.data.total === 0 ? (
-        <Empty title="No games have been published locally" action={<NewGameButton />}>
-          Build a game, then publish it from the project&apos;s Publish tab. The three showcase games are added by <code>scripts/setup.ps1</code>.
+        <Empty title="No games are published on this computer yet" action={<NewGameButton />}>
+          Build a game, then publish it from the project&apos;s Publish tab. It then appears here.
         </Empty>
       ) : null}
       {loaded.data && loaded.data.total > 0 && releases.length === 0 ? (
@@ -64,10 +64,10 @@ export default function DiscoverPage() {
           <section className="feature" aria-label={`Featured: ${feature.summary.title}`}>
             <div className="card-media"><Capture release={feature} /></div>
             <div className="feature-body">
-              <span className="eyebrow">Most recent local release</span>
+              <span className="eyebrow">Published most recently</span>
               <h2>{feature.summary.title}</h2>
               <ReleaseBadges release={feature} />
-              <p className="secondary">{feature.summary.description}</p>
+              <p className="secondary">{feature.summary.description || "No description was written for this game."}</p>
               <div><LinkButton href={`/games/${feature.id}`} variant="primary" icon="play">View and play</LinkButton></div>
             </div>
           </section>

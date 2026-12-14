@@ -254,9 +254,9 @@ input[type="range"] { flex: 1 1 120px; accent-color: var(--fire); height: 24px; 
 
 /* ---- title screen (home) ------------------------------------------------------------------------------------ */
 .title-screen { border-bottom: var(--bw) solid var(--line); }
-.title-inner { max-width: 1280px; margin: 0 auto; padding: clamp(40px, 7vw, 88px) 40px clamp(40px, 6vw, 72px); display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 48px; align-items: center; }
-.title-copy { display: flex; flex-direction: column; gap: 24px; align-items: flex-start; min-width: 0; }
-.display-xl { font-family: var(--font-display); font-size: clamp(38px, 4.4vw, 60px); line-height: 1.04; font-weight: 800; text-wrap: balance; }
+.title-inner { max-width: 1280px; margin: 0 auto; padding: clamp(24px, 3.5vw, 48px) 40px clamp(28px, 3.5vw, 48px); display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.title-copy { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; min-width: 0; }
+.display-xl { font-family: var(--font-display); font-size: clamp(30px, 3.4vw, 46px); line-height: 1.04; font-weight: 800; text-wrap: balance; }
 .display-l { font-family: var(--font-display); font-size: clamp(32px, 3.6vw, 46px); line-height: 1.08; font-weight: 800; }
 .lede { font-size: clamp(16px, 1.5vw, 19px); line-height: 1.6; color: var(--mist); max-width: 54ch; }
 .hero-frame { position: relative; border-radius: var(--radius-frame); background: var(--deepwater); border: var(--bw) solid var(--line); overflow: hidden; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; }
@@ -340,7 +340,7 @@ input[type="range"] { flex: 1 1 120px; accent-color: var(--fire); height: 24px; 
 
 /* ---- cards and grids ----------------------------------------------------------------------------------------------- */
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-.grid-wide { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.grid-wide { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
 .card { position: relative; display: flex; flex-direction: column; background: var(--panel); border: var(--bw) solid var(--line); border-radius: 18px; overflow: hidden; transition: border-color 150ms; }
 .card:hover { border-color: var(--line-control); }
 .card-media { position: relative; aspect-ratio: 16 / 9; background: var(--deepwater); overflow: hidden; }
@@ -376,10 +376,11 @@ a.tile:hover { border-color: var(--line-control); }
 .step-strip { display: flex; gap: 8px; flex-wrap: wrap; list-style: none; padding: 0; }
 .step-link { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 8px; border-radius: var(--radius-control); border: var(--bw) solid var(--line-control); background: var(--panel); color: var(--mist); font: 600 15px/1.2 var(--font-ui); transition: border-color 150ms, color 150ms; }
 .step-link:hover { color: var(--snow); border-color: var(--fire-hover); }
-.step-link .num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-key); background: var(--snow); color: var(--night-sky); box-shadow: var(--press-key); font: 700 12px/1 var(--font-ui); }
-.step-link[data-state="done"] .num { background: var(--meadow); box-shadow: none; }
+/* The step number is a plain round counter, not a keycap: number keys do not jump between steps. */
+.step-link .num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: var(--bw) solid var(--line-control); background: transparent; color: var(--mist); font: 700 12px/1 var(--font-ui); }
+.step-link[data-state="done"] .num { background: var(--meadow); border-color: var(--meadow); color: var(--night-sky); }
 .step-link[aria-current="step"] { border-color: var(--fire); color: var(--snow); }
-.step-link[aria-current="step"] .num { background: var(--fire); box-shadow: var(--press-fire); }
+.step-link[aria-current="step"] .num { background: var(--fire); border-color: var(--fire); color: var(--night-sky); }
 .step-link[data-blocked] { border-color: var(--rose); }
 .step-body { animation: rise 200ms ease-out; }
 .step-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 8px; border-top: var(--bw) solid var(--line); }
@@ -430,8 +431,19 @@ a.chip { display: inline-flex; align-items: center; gap: 6px; }
 .preset-card[data-status="coming"] .card-media img, .preset-card[data-status="unavailable"] .card-media img { opacity: 0.6; }
 .preset-card:hover { border-color: var(--fire-hover); }
 .blank-card { border-style: dashed; border-color: var(--line-control); max-width: 440px; }
+.blank-row { max-width: none; border-style: solid; }
+.blank-row-body { flex-direction: row; align-items: center; gap: 14px; padding: 14px 18px; }
+/* Hints for the device in hand: key hints for a keyboard, tap hints for a touch screen. */
+.touch-only { display: none; }
+@media (hover: none) and (pointer: coarse) { .keys-only { display: none !important; } .touch-only { display: inline; } }
+.input-hint { margin: 0; }
 .blank-media { display: flex; align-items: center; justify-content: center; color: var(--haze); aspect-ratio: 16 / 5; }
-.review { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; align-items: start; }
+.review { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 24px; align-items: start; }
+.review-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+/* The build button stays in view at the bottom of the window while the rest of Review scrolls. */
+.review-bar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 12px 0; background: var(--night-sky); border-top: var(--bw) solid var(--line); }
+.review-bar p { margin: 0; flex: 1 1 220px; }
+.review-actions { padding-top: 4px; }
 .review-card-body { padding: 20px; }
 .review-title { font: 700 19px/1.3 var(--font-display); height: 48px; }
 .review-groups { display: grid; grid-template-columns: minmax(72px, auto) 1fr; gap: 10px 14px; margin: 0; align-items: center; }
@@ -672,7 +684,7 @@ body.has-companion .content { padding-right: calc(min(420px, 100vw) + 32px); }
 .bind .btn[data-listening="true"] { border-color: var(--lantern); color: var(--lantern); }
 .preview-block { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: var(--bw) solid var(--line); border-radius: var(--radius-card); }
 .preview-block h2 { font-size: 19px; }
-.preview-states { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.preview-states { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; align-items: start; }
 html[data-density="compact"] body { font-size: 15px; }
 html[data-density="compact"] .content { padding: 20px 24px; }
 html[data-density="compact"] .panel { padding: 14px; }
@@ -734,3 +746,132 @@ html[data-motion="reduce"] .btn:active, html[data-motion="reduce"] .slot:active 
 
 /* ---- usage: New game notes ------------------------------------------------------------------------------------------------- */
 .tally-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; }
+
+/* ---- printing (the parents and teachers page is written to be printed) ------------------------------------------------- */
+@media print {
+  html, body { background: #fff !important; }
+  body * { color: #000 !important; background: transparent !important; box-shadow: none !important; }
+  .site-header, .hotbar-strip, .footer, .toasts, .companion, .skip-link, .no-print { display: none !important; }
+}
+
+/* ---- 2026-12-13 review: shell, shortcuts, focus, project pages (one appended block; see RESPONSE.md R-098 to R-149) ---- */
+/* The page keeps its height while data loads, so the footer does not jump (R-137). */
+.main { min-height: calc(100vh - 64px); }
+.skeleton-card { min-height: 372px; border-radius: 18px; }
+
+/* Failure details: code and request id behind a disclosure, never the headline. */
+.error-details { margin-top: 8px; font-size: 13px; text-align: left; }
+.error-details summary { cursor: pointer; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
+.error-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 6px 0 0; }
+.error-details dt { opacity: 0.85; }
+.error-details dd { margin: 0; overflow-wrap: anywhere; user-select: all; }
+.game-over .error-details { max-width: min(420px, 100%); }
+.game-over .error-details summary { margin: 0 auto; }
+
+/* Dialogs: the title is an h2, and every control in a dialog shows the lantern ring. */
+.dialog-body h2 { font-size: 19px; line-height: 1.3; }
+dialog.dialog .btn:focus-visible, dialog.dialog .input:focus-visible, dialog.dialog a:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+/* One focus ring everywhere: 2 px lantern (R-132). Named here for the links that were reported. */
+.site-nav a:focus-visible, .mobile-nav a:focus-visible, .slot:focus-visible, .hotbar-crumb a:focus-visible, .footer a:focus-visible, .chip-link:focus-visible { outline: 2px solid var(--lantern); outline-offset: 3px; }
+h1[tabindex="-1"]:focus-visible { outline: 2px solid var(--lantern); outline-offset: 6px; border-radius: 4px; }
+#main:focus { outline: none; }
+
+/* Keycaps are hidden where the key would do nothing: single-key shortcuts off, or a touch-only device (R-110, R-122). */
+html[data-keys="off"] .btn kbd, html[data-keys="off"] .slot-num, html[data-keys="off"] .empty-slot kbd, html[data-keys="off"] .option-head kbd { display: none; }
+@media (hover: none) and (pointer: coarse) { .btn kbd, .slot-num, .empty-slot kbd { display: none; } }
+
+/* The project bar: back to Projects, the project's name, overview, studios, Playtest and Publish in one row (R-099). */
+.hotbar-inner { padding-top: 8px; padding-bottom: 8px; flex-wrap: wrap; overflow-x: visible; row-gap: 8px; }   /* wraps; never scrolls sideways (R-102) */
+.hotbar { flex-wrap: wrap; min-width: 0; }
+.hotbar-crumb { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 260px; color: var(--haze); font-size: 14px; }
+.hotbar-crumb a { color: var(--mist); text-decoration: underline; text-underline-offset: 3px; }
+.hotbar-crumb a:hover { color: var(--snow); }
+.hotbar-crumb strong, .hotbar-crumb a:last-child { font-family: var(--font-display); font-size: 14px; color: var(--snow); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.hotbar-strip .slot { height: 64px; padding-bottom: 6px; }
+.slot-plain { border-color: var(--line); }
+.workspace-head h1 { overflow-wrap: anywhere; min-width: 0; }
+/* Revision summaries name what changed (up to 200 characters): they wrap in full, and the Restore button keeps its size. */
+.list-item .grow { overflow-wrap: anywhere; }
+.list-item > .btn { flex: none; }
+@media (min-width: 901px) {
+  /* Kiln Director is docked beside the page, below the header, so the header's controls stay uncovered (R-112). */
+  .companion { top: 66px; border-top: var(--bw) solid var(--line-control); }
+  body.has-companion .hotbar-inner { padding-right: calc(min(420px, 100vw) + 32px); }
+  body.has-companion .toasts { right: calc(min(420px, 100vw) + 20px); }
+}
+@media (max-width: 900px) {
+  /* As a sheet the Director covers the lower part of the screen: notifications move to the top so neither hides the other (R-103). */
+  body.has-companion .toasts { bottom: auto; top: 72px; }
+  .player-card.is-line { flex-direction: row; }
+}
+@media (max-width: 860px) {
+  /* No sideways scrolling and nothing cut off: the bar wraps (R-102). */
+  .hotbar-inner { flex-wrap: wrap; overflow-x: visible; gap: 8px; }
+  .hotbar-crumb { flex: 1 1 100%; max-width: none; }
+  .hotbar { flex: 1 1 100%; flex-wrap: wrap; }
+}
+@media (max-width: 560px) {
+  .hotbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .hotbar-strip .slot { width: auto; height: 52px; padding: 0 2px 5px; font-size: 11px; overflow: hidden; }
+  .hotbar-strip .slot .slot-icon svg { width: 18px; height: 18px; }
+  .hotbar-strip .slot-locked { display: none; }      /* the two planned studios are still listed on the overview and on Studios */
+  .builder-chip .chip-text { display: none; }
+  .builder-chip { padding: 0 6px; }
+  .header-options { display: none; }                  /* Options is in the menu */
+  .toolbar .field.wide { max-width: none; }
+  .footer-side { align-items: flex-start; }
+}
+
+/* The menu: every page on a narrow screen; on a wide one, the pages that are not in the header, with Privacy and Terms (R-107). */
+@media (min-width: 981px) {
+  .menu-button { display: inline-flex; }
+  .mobile-nav[data-open="true"] { display: flex; flex-direction: column; gap: 2px; position: absolute; right: 32px; top: 60px; z-index: 50; min-width: 220px; padding: 8px; background: var(--deepwater); border: var(--bw) solid var(--line-control); border-radius: var(--radius-control); }
+  .mobile-nav a { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: var(--radius-key); color: var(--mist); font-weight: 500; }
+  .mobile-nav a:hover { color: var(--snow); background: var(--panel-raised); }
+  .mobile-nav a[aria-current="page"] { background: var(--panel-raised); color: var(--snow); }
+  .mobile-nav .nav-primary { display: none; }
+}
+.mobile-nav[data-open="true"] { max-height: calc(100vh - 66px); overflow-y: auto; }
+.footer-side { align-items: flex-end; }
+.footer-shortcuts { color: var(--mist); }
+
+/* Notifications: details inside a toast, and room at the end of the page so a toast never hides the last control for good (R-103). */
+.toast { align-items: flex-start; }
+.toast .error-details summary { color: inherit; }
+body.has-toasts .footer-inner { padding-bottom: 200px; }
+.toasts:focus { outline: none; }
+
+/* Projects: the builder in one line (R-100), recently deleted. */
+.player-card.is-line { align-items: center; gap: 8px 14px; padding: 8px 12px; margin-bottom: 20px; flex-wrap: wrap; border-radius: var(--radius-control); }
+.player-card.is-line .avatar { width: 32px; height: 32px; font-size: 12px; border-radius: var(--radius-key); }
+.deleted-projects > summary { cursor: pointer; }
+.deleted-projects > summary h2 { font-size: 19px; }
+
+/* Game Studio and Publish. */
+.play-capture { max-width: 420px; border-radius: 12px; }
+.export-path { overflow-wrap: anywhere; user-select: all; }
+.text-link { color: var(--snow); text-decoration: underline; text-underline-offset: 3px; }
+.text-link:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+.about-build { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: var(--bw) solid var(--line); }
+.about-build-line { user-select: all; margin: 0; }
+.offer-skipped { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: var(--bw) dashed var(--line-strong); border-radius: var(--radius-control); }
+.offer-skipped ul { list-style: none; padding: 0; margin: 0; }
+.offer-skipped li { display: flex; flex-direction: column; gap: 2px; }
+.inv-slot[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--fire); background: var(--panel-raised); }
+
+/* Forced colours (Windows contrast themes): selection and state are drawn with borders the system keeps, the logo and
+   the progress bars use system colours (R-115). */
+@media (forced-colors: active) {
+  .logo .logo-word { fill: CanvasText; }
+  .logo .logo-ground { fill: Canvas; }
+  .slot[aria-current="page"], .site-nav a[aria-current="page"], .mobile-nav a[aria-current="page"], .tabs a[aria-current="page"],
+  .options-tab[aria-selected="true"], .inv-tab[aria-selected="true"], .inv-slot[aria-selected="true"], .inv-slot[aria-pressed="true"],
+  .list-item[aria-selected="true"], .list-item[aria-pressed="true"], .stepper button[aria-current="step"], .step-link[aria-current="step"],
+  .option[aria-checked="true"], .chip[aria-pressed="true"], .btn[aria-pressed="true"] { border: 3px solid Highlight; }
+  .segmented button[aria-pressed="true"] { outline: 3px solid Highlight; outline-offset: -3px; }
+  .slot[aria-disabled="true"], .option[aria-disabled="true"], .btn[disabled], .btn[aria-disabled="true"] { border-style: dashed; color: GrayText; }
+  .xp-bar > span, .meter > span, .firing-bar span { forced-color-adjust: none; background: Highlight; }
+  .bell-count { border: 1px solid CanvasText; }
+  .toast, .notice, .dialog, .companion, .menu, .search-results { border: 2px solid CanvasText; }
+  :focus-visible { outline: 3px solid CanvasText; outline-offset: 3px; }
+}

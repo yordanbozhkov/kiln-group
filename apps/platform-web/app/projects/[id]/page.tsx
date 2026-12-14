@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { count, formatWhen, STUDIOS, titleCase } from "@/lib/format";
 import type { QuestsView, Revision } from "@/lib/types";
 import { QuestLog } from "@/components/game-ui";
 import { useProject } from "@/components/project";
-import { Badge, Button, ConfirmDialog, ErrorState, Icon, LinkButton, Loading, Notice, useLoad } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, ErrorState, Icon, LinkButton, Loading, Notice, moveFocusByArrows, useLoad, useToast } from "@/components/ui";
 import { NewGameOrigin } from "@/components/newgame";
 
 interface RevisionsResponse { revisions: Revision[]; current_revision: number }
@@ -19,11 +19,12 @@ export default function ProjectOverviewPage() {
     (signal) => api(`${base}/revisions`, { signal }));
   const quests = useLoad<QuestsView>(`quests:${project.id}:${project.current_revision}:${project.builds}:${project.current_build?.listed ?? ""}`,
     (signal) => api(`${base}/quests`, { signal }));
+  const toast = useToast();
   const [questBusy, setQuestBusy] = useState(false);
   const setDismissed = async (dismissed: boolean) => {
     setQuestBusy(true);
     try { quests.setData(await api<QuestsView>(`${base}/quests`, { method: "PUT", body: { dismissed } })); }
-    catch { quests.reload(); }
+    catch (err) { toast("error", errorMessage(err), { error: err }); quests.reload(); }
     finally { setQuestBusy(false); }
   };
   const [restoring, setRestoring] = useState<Revision | null>(null);
@@ -61,7 +62,7 @@ export default function ProjectOverviewPage() {
             </Notice>
           ) : (
             <Notice kind="info" title={`Revision ${project.current_revision} hasn't been built`}
-              action={<LinkButton href={`${base}/game`} icon="fire">Fire it</LinkButton>}>
+              action={<LinkButton href={`${base}/game#fire`} icon="fire">Fire it</LinkButton>}>
               Changes are saved. A playable package is built when you fire it in Game Studio.
             </Notice>
           )}
@@ -69,7 +70,7 @@ export default function ProjectOverviewPage() {
 
         <section className="stack" aria-labelledby="studios-title">
           <h2 id="studios-title">Studios</h2>
-          <div className="grid">
+          <div className="grid" onKeyDown={(e) => moveFocusByArrows(e, "a.tile")}>
             {STUDIOS.map((studio) => (
               <Link key={studio.id} href={`${base}/${studio.id}`} className={`tile ${studio.planned ? "tile-planned" : ""}`} style={{ minHeight: 0 }}>
                 <div className="spread"><span className="icon-wrap"><Icon name={studio.id} /></span>{studio.planned ? <Badge>Planned</Badge> : null}</div>
@@ -82,7 +83,9 @@ export default function ProjectOverviewPage() {
       </div>
 
       <aside className="stack">
-        {quests.data ? <QuestLog view={quests.data} busy={questBusy} onDismiss={() => setDismissed(true)} onRestore={() => setDismissed(false)} /> : null}
+        {quests.data ? <QuestLog view={quests.data} busy={questBusy} onDismiss={() => setDismissed(true)} onRestore={() => setDismissed(false)} />
+          : quests.error ? <ErrorState error={quests.error} onRetry={quests.reload} />
+          : <Loading label="Loading quests" lines={4} minHeight={180} />}
         <section className="panel stack" aria-labelledby="origin-title">
           <h3 id="origin-title">Where this came from</h3>
           {origin.kind === "prompt" ? (

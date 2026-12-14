@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
 
 // Everything the app loads is served by itself: no third-party scripts, fonts, images or connections.
-// Next's hydration scripts are inline, so scripts allow 'unsafe-inline'; `next dev` additionally needs eval.
+// Next's hydration scripts are inline, so by default scripts allow 'unsafe-inline'; `next dev` additionally needs eval.
+// With QUANTA_CSP_NONCE=1 (set for the build and for the run) proxy.ts sends a per-request nonce policy with
+// 'strict-dynamic' instead and this static policy is left out, so the two never disagree.
 const dev = process.env.NODE_ENV !== "production";
+const nonceCsp = process.env.QUANTA_CSP_NONCE === "1";
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
@@ -28,13 +31,23 @@ const config: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          { key: "Content-Security-Policy", value: csp },
+          ...(nonceCsp ? [] : [{ key: "Content-Security-Policy", value: csp }]),
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
         ],
       },
+    ];
+  },
+  // Short addresses people guess or remember. Temporary redirects, so a browser never pins one while the routes may move.
+  async redirects() {
+    return [
+      { source: "/privacy", destination: "/legal/privacy", permanent: false },
+      { source: "/terms", destination: "/legal/terms", permanent: false },
+      { source: "/licences", destination: "/legal/licences", permanent: false },
+      { source: "/licenses", destination: "/legal/licences", permanent: false },
+      { source: "/options", destination: "/settings", permanent: false },
     ];
   },
 };

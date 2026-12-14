@@ -5,9 +5,13 @@ import type { ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { configureSound, playSound } from "@/lib/sound";
 import type { KilnSettings, SettingsResponse } from "@/lib/types";
-import { LinkButton, shortcutBlocked } from "./ui";
+import { LinkButton, applySingleKeyShortcuts, bindKey, setSingleKeyShortcuts, useSingleKeys } from "./ui";
 
-/** Shortcuts a builder can rebind. The server holds the same defaults and refuses a clash (quanta_api/app.py). */
+/**
+ * Every shortcut that has an action name. The first six can be rebound: the server holds the same defaults and refuses
+ * a clash (quanta_api/app.py). Continue, Fire it and Publish have fixed keys until the server knows their names; when
+ * its `shortcut_defaults` lists them they become rebindable here with no other change.
+ */
 export const SHORTCUT_ACTIONS = [
   { id: "new_game", label: "New game", where: "Anywhere" },
   { id: "search", label: "Search projects and games", where: "Anywhere" },
@@ -15,9 +19,16 @@ export const SHORTCUT_ACTIONS = [
   { id: "director", label: "Open Kiln Director", where: "In a project" },
   { id: "notifications", label: "Open notifications", where: "Anywhere" },
   { id: "shortcuts", label: "Show keyboard shortcuts", where: "Anywhere" },
+  { id: "continue", label: "Continue", where: "On Projects: open the newest project. In Game Studio: the next step" },
+  { id: "fire", label: "Fire it", where: "In Game Studio" },
+  { id: "publish", label: "Publish", where: "In a project" },
 ] as const;
 export type ShortcutAction = typeof SHORTCUT_ACTIONS[number]["id"];
-export const SHORTCUT_DEFAULTS: Record<ShortcutAction, string> = { new_game: "n", search: "/", play: "p", director: "d", notifications: "b", shortcuts: "?" };
+export const SHORTCUT_DEFAULTS: Record<ShortcutAction, string> = {
+  new_game: "n", search: "/", play: "p", director: "d", notifications: "b", shortcuts: "?", continue: "c", fire: "f", publish: "u",
+};
+/** Actions the server stores a key for today. The rest are fixed unless the server's defaults name them. */
+const CORE_ACTIONS: ShortcutAction[] = ["new_game", "search", "play", "director", "notifications", "shortcuts"];
 export const SHORTCUT_RESERVED = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 interface PrefsValue {
@@ -28,12 +39,19 @@ interface PrefsValue {
   /** Saves one or more settings. Resolves to an error message, or null when saved. */
   save: (patch: Partial<KilnSettings>) => Promise<string | null>;
   reset: () => Promise<string | null>;
+  /** The key an action is bound to, or "" when its fixed key has been given to another action. */
   keyFor: (action: ShortcutAction) => string;
+  /** Whether the key of this action can be changed in Options (the server stores it). */
+  rebindable: (action: ShortcutAction) => boolean;
+  /** Single-key shortcuts on or off. Kept in this browser; off means no single key does anything. */
+  singleKeys: boolean;
+  setSingleKeys: (on: boolean) => void;
 }
 
 const PrefsContext = createContext<PrefsValue>({
   settings: null, loading: false, error: null, reload: () => undefined, save: async () => "Settings are not loaded",
   reset: async () => "Settings are not loaded", keyFor: (action) => SHORTCUT_DEFAULTS[action],
+  rebindable: (action) => CORE_ACTIONS.includes(action), singleKeys: true, setSingleKeys: () => undefined,
 });
 
 export function usePrefs(): PrefsValue {
@@ -59,6 +77,9 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [serverActions, setServerActions] = useState<string[]>(CORE_ACTIONS);
+  const singleKeys = useSingleKeys();
+  useEffect(() => { applySingleKeyShortcuts(); }, [singleKeys]);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +87,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     api<SettingsResponse>("/settings").then((res) => {
       if (cancelled) return;
       setSettings(res.settings); setError(null); setLoading(false); apply(res.settings);
+      if (res.shortcut_defaults) setServerActions(Object.keys(res.shortcut_defaults));
     }, (err: unknown) => { if (!cancelled) { setError(errorMessage(err)); setLoading(false); } });
     return () => { cancelled = true; };
   }, [tick]);
@@ -81,33 +103,39 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     try {
       const res = await api<SettingsResponse>("/settings", { method: "DELETE" });
       setSettings(res.settings); apply(res.settings);
+      setSingleKeyShortcuts(true);
       return null;
     } catch (err) { return errorMessage(err); }
   }, []);
-  const keyFor = useCallback((action: ShortcutAction) => settings?.shortcuts?.[action] ?? SHORTCUT_DEFAULTS[action], [settings]);
+  const rebindable = useCallback((action: ShortcutAction) => serverActions.includes(action), [serverActions]);
+  const keyFor = useCallback((action: ShortcutAction) => {
+    const saved = settings?.shortcuts ?? {};
+    if (rebindable(action)) return saved[action] ?? SHORTCUT_DEFAULTS[action];
+    // A fixed key gives way when a builder has bound that key to something else.
+    const fixed = SHORTCUT_DEFAULTS[action];
+    const taken = SHORTCUT_ACTIONS.some((a) => a.id !== action && rebindable(a.id) && (saved[a.id] ?? SHORTCUT_DEFAULTS[a.id]) === fixed);
+    return taken ? "" : fixed;
+  }, [rebindable, settings]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
-  const value = useMemo(() => ({ settings, loading, error, reload, save, reset, keyFor }), [settings, loading, error, reload, save, reset, keyFor]);
+  const value = useMemo(() => ({ settings, loading, error, reload, save, reset, keyFor, rebindable, singleKeys, setSingleKeys: setSingleKeyShortcuts }),
+    [settings, loading, error, reload, save, reset, keyFor, rebindable, singleKeys]);
   return <PrefsContext.Provider value={value}>{children}<SoundHooks /></PrefsContext.Provider>;
 }
 
-/** Binds a rebindable shortcut while the component is mounted. The key comes from Options, Controls. */
+/**
+ * Binds an action's shortcut while the component is mounted, through the one shortcut registry (components/ui.tsx).
+ * Returns the keycap to show, or undefined when the action has no working key right now.
+ */
 export function useAction(action: ShortcutAction, handler: () => void, enabled = true) {
   const { keyFor } = usePrefs();
   const key = keyFor(action);
   const ref = useRef(handler);
   ref.current = handler;
   useEffect(() => {
-    if (!enabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.key.toLowerCase() !== key) return;
-      // "?" and "/" are typed with Shift on many layouts, so Shift is only refused for letters and digits.
-      if (shortcutBlocked(e) || (e.shiftKey && /^[a-z0-9]$/.test(key))) return;
-      e.preventDefault(); ref.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    if (!enabled || key === "") return;
+    return bindKey({ key, handler: () => ref.current() });
   }, [key, enabled]);
-  return keyLabel(key);
+  return key === "" ? undefined : keyLabel(key);
 }
 
 /** Hover and press hooks for every control, wired once for the whole page. */

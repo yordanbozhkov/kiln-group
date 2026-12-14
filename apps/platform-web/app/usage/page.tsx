@@ -45,7 +45,7 @@ function NewGameNotes() {
       toast("success", res.cleared === 1 ? "1 note cleared" : `${res.cleared} notes cleared`);
       setConfirm(false);
       summary.reload();
-    } catch (err) { toast("error", errorMessage(err)); } finally { setBusy(false); }
+    } catch (err) { toast("error", errorMessage(err), { error: err }); } finally { setBusy(false); }
   };
   const option = (subject: string) => titleCase(subject.includes(".") ? subject.slice(subject.indexOf(".") + 1) : subject);   // "camera.third_person"
   return (

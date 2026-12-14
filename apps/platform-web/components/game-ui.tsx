@@ -5,39 +5,57 @@
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
-import { captureUrl } from "@/lib/api";
+import { captureUrl, errorMessage, isFinal, isNotFound, isOffline } from "@/lib/api";
 import { hasArt } from "@/lib/art";
 import { formatWhen, titleCase } from "@/lib/format";
 import type { BuilderBadge, KilnCheckView, Profile, ProjectSummary, QuestsView, Release, SetupQuest } from "@/lib/types";
 import { Art, ConceptTag } from "./Art";
 import { Capture } from "./GameCard";
 import { biomeOf, FiringLoader, VoxelScene } from "./kiln";
-import { Badge, Button, Icon, Key, LinkButton } from "./ui";
+import { Badge, Button, ErrorDetails, Icon, Key, LinkButton, useKeyHints, useShortcut, useTouchOnly } from "./ui";
 
 // ---- GameOverScreen ------------------------------------------------------------------------------------------------
 export type GameOverScene = "offline" | "service-down" | "not-found" | "generic-error" | "empty-projects" | "empty-inventory";
 
-/** A full-panel state for a page that could not load: a picture, a plain title, one sentence and one action. */
-export function GameOver({ scene, title, children, action, alert = true }:
-  { scene: GameOverScene; title: string; children: ReactNode; action?: ReactNode; alert?: boolean }) {
+/**
+ * A full-panel state for a page that could not load: a picture, a plain title, one sentence and one action. Pass
+ * `picture={false}` for a state that should carry no placeholder art at all (the "Page not found" page).
+ */
+export function GameOver({ scene, title, children, action, alert = true, picture = true, details }:
+  { scene: GameOverScene; title: string; children: ReactNode; action?: ReactNode; alert?: boolean; picture?: boolean; details?: ReactNode }) {
   return (
     <section className="game-over" role={alert ? "alert" : undefined} aria-label={title} data-scene={scene}>
-      <Art id={`scene.${scene}`} decorative className="game-over-art" eager />
+      {picture ? <Art id={`scene.${scene}`} decorative className="game-over-art" eager /> : null}
       <h2 className="title-s">{title}</h2>
       <p>{children}</p>
       {action ? <div className="row-tight" style={{ justifyContent: "center" }}>{action}</div> : null}
+      {details}
     </section>
   );
 }
 
-/** The right screen for a failed page load, from the message the API client gave. */
-export function LoadFailed({ error, onRetry, what = "this page" }: { error: string; onRetry?: () => void; what?: string }) {
+/**
+ * The right screen for a failed page load. `error` is the failure itself or the sentence `useLoad` made from it. The
+ * sentence says what happened and what to do; the code and request id are under "Details". "Try again" is offered
+ * only when trying again can help.
+ */
+export function LoadFailed({ error, onRetry, what = "this page" }: { error: unknown; onRetry?: () => void; what?: string }) {
+  const message = typeof error === "string" ? error : errorMessage(error);
   const retry = onRetry ? <Button variant="primary" icon="refresh" onClick={onRetry}>Try again</Button> : undefined;
-  if (error.startsWith("Kiln is not reachable")) {
+  const back = <LinkButton href="/projects" variant="primary">Go to projects</LinkButton>;
+  if (isOffline(error)) {
     return <GameOver scene="offline" title="Can't reach the Kiln service" action={retry}>
-      The local service isn&apos;t answering, so {what} can&apos;t load. Check that <code>scripts/dev.ps1</code> is still running.</GameOver>;
+      Kiln&apos;s local service isn&apos;t answering, so {what} can&apos;t load. Check that Kiln is still running (open Start Kiln again if it was closed), then try again.</GameOver>;
   }
-  return <GameOver scene="service-down" title="The Kiln service couldn't load this" action={retry}>{error}</GameOver>;
+  if (isNotFound(error)) {
+    return <GameOver scene="not-found" title="This isn't on this computer" action={back} details={<ErrorDetails error={error} />}>
+      {message} It may have been deleted, or the address is wrong.</GameOver>;
+  }
+  if (isFinal(error)) {
+    return <GameOver scene="generic-error" title="This address doesn't work" action={back} details={<ErrorDetails error={error} />}>
+      {message} Trying again will not change that. Open the page from Projects instead.</GameOver>;
+  }
+  return <GameOver scene="service-down" title="The Kiln service couldn't load this" action={retry} details={<ErrorDetails error={error} />}>{message}</GameOver>;
 }
 
 // ---- more menu -----------------------------------------------------------------------------------------------------
@@ -105,15 +123,17 @@ function SlotThumb({ project }: { project: ProjectSummary }) {
 }
 
 /** A project as a save slot: picture, what it is, when it was last played, setup quests, and what to do next. */
-export function SaveSlotCard({ project, busy = false, playing = false, onPlay, onRename, onDuplicate, onDelete }: {
+export function SaveSlotCard({ project, busy = false, playing = false, continueKey, onPlay, onRename, onDuplicate, onDelete }: {
   project: ProjectSummary; busy?: boolean; playing?: boolean;
+  /** The keycap of the Continue shortcut, on the one card the shortcut opens. */
+  continueKey?: string;
   onPlay?: (project: ProjectSummary) => void; onRename: (project: ProjectSummary) => void;
   onDuplicate: (project: ProjectSummary) => void; onDelete: (project: ProjectSummary) => void;
 }) {
   const quests = project.quests;
   const build = project.latest_build;
   return (
-    <article className="card save-slot" data-testid="save-slot">
+    <article className="card save-slot" data-testid="save-slot" data-project={project.id}>
       <div className="card-media"><SlotThumb project={project} /></div>
       <div className="card-body">
         <h3 className="truncate"><Link className="card-link" href={`/projects/${project.id}`}>{project.name}</Link></h3>
@@ -135,7 +155,7 @@ export function SaveSlotCard({ project, busy = false, playing = false, onPlay, o
         ) : null}
       </div>
       <div className="card-actions">
-        <LinkButton href={`/projects/${project.id}/game`} variant="primary">Continue</LinkButton>
+        <LinkButton href={`/projects/${project.id}/game`} shortcut={continueKey}>Continue</LinkButton>
         {build && onPlay ? <Button icon="play" loading={playing} disabled={busy} onClick={() => onPlay(project)}>Play</Button> : null}
         <span className="grow" />
         <MoreMenu label={`More actions for ${project.name}`} items={[
@@ -148,13 +168,14 @@ export function SaveSlotCard({ project, busy = false, playing = false, onPlay, o
   );
 }
 
-/** The empty slot at the end of the row: start a new game. */
+/** The empty slot at the end of the row: start a new game. The keycap is shown only where a key would work. */
 export function EmptySlot({ shortcut = "N" }: { shortcut?: string }) {
+  const key = useKeyHints() ? shortcut : undefined;
   return (
-    <Link href="/new" className="empty-slot" aria-keyshortcuts={shortcut} data-testid="empty-slot">
+    <Link href="/new" className="empty-slot" aria-keyshortcuts={key} data-testid="empty-slot">
       <Icon name="kiln" size={40} />
       <span className="label-display">New game</span>
-      <Key>{shortcut}</Key>
+      {key ? <Key>{key}</Key> : null}
     </Link>
   );
 }
@@ -363,6 +384,20 @@ export function PlayerCard({ profile, compact = false, action }: { profile: Prof
   );
 }
 
+/** The builder in one line, for the top of Projects: name, level, experience and the way to the full profile. */
+export function BuilderLine({ profile, action }: { profile: Profile; action?: ReactNode }) {
+  return (
+    <section className="player-card is-line" aria-label="Builder" data-testid="player-card">
+      <span className="avatar" aria-hidden="true">{initials(profile.name)}</span>
+      <span className="label-display truncate">{profile.name}</span>
+      <span className="small secondary" data-testid="player-level">Builder level {profile.level} · {profile.title}</span>
+      <span className="small muted">{profile.xp} XP · {profile.next.remaining} to level {profile.next.level}</span>
+      <span className="grow" />
+      {action}
+    </section>
+  );
+}
+
 // ---- InventoryGrid -------------------------------------------------------------------------------------------------
 export const INVENTORY_TABS = ["all", "props", "buildings", "nature", "characters", "audio"] as const;
 export type InventoryType = Exclude<typeof INVENTORY_TABS[number], "all">;
@@ -375,7 +410,8 @@ export interface InventoryItem {
 
 /**
  * The asset library as an inventory: type tabs, search, a grid or list of slots framed by type, and a detail strip
- * for the selected slot. Arrow keys move between slots; Enter or Space selects; `useKey` uses the selected one.
+ * for the selected slot. The slots are a listbox with one selected option. Arrow keys move between slots; Enter or
+ * Space selects; `useKey` uses the selected one (through the shortcut registry, so it follows the Options switch).
  */
 export function InventoryGrid({ items, selectedId, onSelect, onUse, useLabel = "Place in world", useKey = "E", useDisabled = false, detail }: {
   items: InventoryItem[]; selectedId: string | null; onSelect: (id: string | null) => void; onUse?: (item: InventoryItem) => void;
@@ -391,17 +427,10 @@ export function InventoryGrid({ items, selectedId, onSelect, onUse, useLabel = "
   const selected = visible.find((item) => item.id === selectedId) ?? null;
   const focusId = selected?.id ?? visible[0]?.id ?? null;
 
-  useEffect(() => {
-    if (!onUse || !selected || selected.locked || useDisabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector("dialog[open]")) return;
-      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
-      if (e.key.toLowerCase() === useKey.toLowerCase()) { e.preventDefault(); onUse(selected); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onUse, selected, useDisabled, useKey]);
+  const touch = useTouchOnly();
+  const hints = useKeyHints();
+  const usable = Boolean(onUse && selected && !selected.locked && !useDisabled);
+  useShortcut(useKey, () => { if (onUse && selected) onUse(selected); }, usable);
 
   const move = (e: ReactKeyboardEvent) => {
     const slots = [...(grid.current?.querySelectorAll<HTMLButtonElement>(".inv-slot") ?? [])];
@@ -452,12 +481,13 @@ export function InventoryGrid({ items, selectedId, onSelect, onUse, useLabel = "
             {needle ? `No asset matches “${query}”.` : `There are no ${TAB_LABEL[tab].toLowerCase()} in the catalogue.`}
           </GameOver>
         ) : (
-          <div ref={grid} className={view === "grid" ? "inv-grid" : "inv-list"} onKeyDown={move}>
+          <div ref={grid} className={view === "grid" ? "inv-grid" : "inv-list"} role="listbox" aria-label={`${TAB_LABEL[tab]} assets`}
+            aria-orientation={view === "list" ? "vertical" : undefined} onKeyDown={move}>
             {visible.map((item) => {
               const label = `${item.name}, ${TAB_LABEL[item.type]}${item.locked ? `, locked: ${item.locked}` : ""}`;
               return (
-                <button key={item.id} type="button" className="inv-slot" data-type={item.type} data-locked={item.locked ? "true" : undefined}
-                  aria-label={label} aria-pressed={item.id === selectedId} aria-disabled={item.locked ? true : undefined}
+                <button key={item.id} type="button" role="option" className="inv-slot" data-type={item.type} data-locked={item.locked ? "true" : undefined}
+                  aria-label={label} aria-selected={item.id === selectedId} aria-disabled={item.locked ? true : undefined}
                   title={`${item.name} · ${TAB_LABEL[item.type]}${item.locked ? ` · ${item.locked}` : ""}`}
                   tabIndex={item.id === focusId ? 0 : -1} onClick={() => onSelect(item.id === selectedId ? null : item.id)}
                   onDoubleClick={() => { if (onUse && !item.locked && !useDisabled) onUse(item); }}>
@@ -470,7 +500,7 @@ export function InventoryGrid({ items, selectedId, onSelect, onUse, useLabel = "
           </div>
         )}
       </div>
-      <div className="inv-detail" aria-live="polite">
+      <div className="inv-detail" role="status">
         {selected ? (
           <>
             <div className="grow">
@@ -480,7 +510,7 @@ export function InventoryGrid({ items, selectedId, onSelect, onUse, useLabel = "
             </div>
             {onUse && !selected.locked ? <Button variant="primary" shortcut={useKey} disabled={useDisabled} onClick={() => onUse(selected)}>{useLabel}</Button> : null}
           </>
-        ) : <span className="small muted">Select a slot to see what it is. Arrow keys move between slots.</span>}
+        ) : <span className="small muted">{touch ? "Tap a slot to see what it is." : hints ? "Select a slot to see what it is. Arrow keys move between slots." : "Select a slot to see what it is."}</span>}
       </div>
     </div>
   );

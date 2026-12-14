@@ -20,16 +20,17 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
 
   await test.step("describe a game on the home page and land on Review with a matching preset", async () => {
     await page.goto("/");
-    await page.getByLabel("What should we fire up?").fill(PROMPT);
-    await page.getByRole("button", { name: "Fire it", exact: true }).click();
+    await page.getByLabel("Describe your game").fill(PROMPT);
+    await page.getByRole("button", { name: "Review choices", exact: true }).click();   // the home page never builds; it opens Review
     await page.waitForURL(/\/new\/review$/);                              // the text travels in session storage, never in the address
-    await expect(page.getByRole("heading", { name: "Ready to fire?" })).toBeVisible();
-    await expect(page.getByLabel("What should we fire up?")).toHaveValue(PROMPT);
+    await expect(page.getByRole("heading", { name: "Review your game" })).toBeVisible();
+    await expect(page.getByLabel("Describe your game")).toHaveValue(PROMPT);
     await expect(page.getByLabel("Title")).toHaveValue("Forest camp");     // the gallery preset with the same genre and biome
-    await expect(page.getByText("Everything here is ready to build.")).toBeVisible();
-    await expect(page.getByText("“boats” isn't ready for the kiln yet")).toBeVisible();   // unsupported terms are named, not dropped silently
+    await expect(page.getByTestId("review-status")).toContainText("The choices are ready to build.");   // not "everything": part of the text is left out
+    await expect(page.getByTestId("reading")).toHaveAttribute("data-understanding", "partial");
+    await expect(page.getByTestId("reading")).toContainText("boats");     // what is not used is named, not dropped silently
     await page.reload();                                                   // choices and text survive a reload
-    await expect(page.getByLabel("What should we fire up?")).toHaveValue(PROMPT);
+    await expect(page.getByLabel("Describe your game")).toHaveValue(PROMPT);
     await expect(page.getByLabel("Title")).toHaveValue("Forest camp");
   });
 

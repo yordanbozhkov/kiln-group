@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { captureUrl } from "@/lib/api";
+import { captureUrl, errorMessage } from "@/lib/api";
 import { titleCase } from "@/lib/format";
+import { sizeName } from "@/lib/newgame";
 import type { Release } from "@/lib/types";
 import { biomeOf, VoxelScene } from "./kiln";
 import { useLaunch } from "./launch";
@@ -34,8 +35,8 @@ export function ReleaseBadges({ release }: { release: Release }) {
   return (
     <div className="row-tight">
       <Badge>{titleCase(release.summary.genre)}</Badge>
-      <Badge>{titleCase(release.summary.biome)} · {release.summary.size_m} m</Badge>
-      {release.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Kiln Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}
+      <Badge>{titleCase(release.summary.biome)} · {sizeName(release.summary.size_m)}</Badge>
+      {release.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Kiln Check passed</Badge> : <Badge kind="warning">Not checked by playing</Badge>}
     </div>
   );
 }
@@ -46,11 +47,12 @@ function CardPlay({ release }: { release: Release }) {
   const toast = useToast();
   const playable = release.installed !== false && release.compatible;
   useEffect(() => {
-    if (launch.error) toast("error", launch.error.message);
+    // The sentence the API client wrote for people (what happened, what to try), never a bare status number.
+    if (launch.error) toast("error", `The game didn't start. ${errorMessage(launch.error)}`);
   }, [launch.error, toast]);
   useEffect(() => {
     const l = launch.launch;
-    if (l && (l.state === "rejected" || l.state === "failed")) toast("error", l.message ?? "The game stopped unexpectedly.");
+    if (l && (l.state === "rejected" || l.state === "failed")) toast("error", l.message ?? "The game stopped unexpectedly. Try Play again.");
   }, [launch.launch, toast]);
   const label = launch.launch?.state === "starting" ? "Starting" : launch.active ? "Playing" : "Play";
   return (
@@ -67,7 +69,7 @@ export function GameCard({ release, play = true }: { release: Release; play?: bo
         <h3><Link className="card-link" href={`/games/${release.id}`}>{release.summary.title}</Link></h3>
         <ReleaseBadges release={release} />
         <p>{release.summary.description || "No description."}</p>
-        <span className="small muted">{release.summary.objectives.length} objectives · revision {release.revision}</span>
+        <span className="small muted">{release.summary.objectives.length} {release.summary.objectives.length === 1 ? "objective" : "objectives"}</span>
       </div>
       {play ? (
         <div className="card-actions">

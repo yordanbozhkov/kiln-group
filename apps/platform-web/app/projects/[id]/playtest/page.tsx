@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import type { Capabilities, ValidationReport } from "@/lib/types";
 import { LaunchBadge, LaunchStatus, useLaunch } from "@/components/launch";
 import { useProject } from "@/components/project";
-import { Badge, Button, Diagnostics, Icon, LinkButton, Loading, Notice, useLoad } from "@/components/ui";
+import { Badge, Button, Diagnostics, ErrorDetails, Icon, LinkButton, Loading, Notice, useLoad } from "@/components/ui";
 
 export default function PlaytestPage() {
   const { project } = useProject();
@@ -24,7 +24,7 @@ export default function PlaytestPage() {
         <section className="panel stack" aria-labelledby="playtest-title">
           <div className="panel-head"><h2 id="playtest-title">Playtest revision {project.current_revision}</h2><LaunchBadge launch={launch.launch} /></div>
           <p className="secondary">A playtest compiles the current revision as a draft package and opens it in the native runtime straight away. No release is created and playtest progress is not saved.</p>
-          {caps.data && !runtime ? <Notice kind="warning" title="The native runtime isn't installed">Run <code>scripts/setup.ps1</code> to install it. Playtest and the native editor need it.</Notice> : null}
+          {caps.data && !runtime ? <Notice kind="warning" title="The native runtime isn't installed">Run <code>scripts/setup.ps1</code> in the Kiln folder to install it. Playtest and the native editor need it.</Notice> : null}
           {report && !report.releasable ? <Notice kind="error" title="Fix validation problems before playtesting">{report.errors} blocking problem{report.errors === 1 ? "" : "s"}.</Notice> : null}
           <div className="row">
             <Button variant="primary" size="lg" icon="play" loading={launch.starting && launch.launch?.kind !== "editor"} disabled={!canStart} onClick={() => launch.start(`${base}/playtest`)}>Start playtest</Button>
@@ -40,10 +40,10 @@ export default function PlaytestPage() {
         </section>
       </div>
       <div className="stack">
-        <section className="panel stack" aria-live="polite" aria-labelledby="validation-title">
+        <section className="panel stack" aria-labelledby="validation-title">
           <div className="panel-head"><h3 id="validation-title">Validation</h3><Button variant="ghost" icon="refresh" onClick={validation.reload}>Validate again</Button></div>
           {report === null && validation.loading ? <Loading label="Validating" /> : null}
-          {report === null && validation.error ? <Notice kind="error">{validation.error}</Notice> : null}
+          {report === null && validation.error ? <Notice kind="error" title="The project could not be checked">{validation.error}<ErrorDetails error={validation.failure ?? validation.error} /></Notice> : null}
           {report ? (
             <>
               <div className="row-tight">

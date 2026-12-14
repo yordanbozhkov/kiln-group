@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { Capabilities, GameSpec, ModuleInfo, ModuleRef, Objective, Rule } from "@/lib/types";
 import { useProject } from "@/components/project";
-import { Badge, Button, ConfirmDialog, Diagnostics, ErrorState, Field, IconButton, Loading, Notice, NumberField, SupportBadge, useLoad } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, Diagnostics, ErrorDetails, ErrorState, Field, IconButton, Loading, Notice, NumberField, SupportBadge, useLoad } from "@/components/ui";
 
 const EVENT_TEXT: Record<string, string> = {
   "player.joined": "the player starts the game", "area.entered": "the player reaches a marker", "item.collected": "an item is collected",
@@ -262,15 +262,16 @@ export default function GameplayStudioPage() {
   const caps = useLoad<Capabilities>("caps", (signal) => api("/capabilities", { signal }));
   const spec = project.spec;
   if (caps.data === null) {
-    return caps.loading ? <Loading label="Loading gameplay modules" lines={5} /> : <ErrorState error={caps.error ?? "Unknown error"} onRetry={caps.reload} />;
+    return caps.loading ? <Loading label="Loading gameplay modules" lines={5} /> : <ErrorState error={caps.error ?? "The gameplay modules could not be loaded. Try again."} onRetry={caps.reload} />;
   }
   const blocked = (lastError?.details as { diagnostics?: Parameters<typeof Diagnostics>[0]["items"] } | undefined)?.diagnostics;
   return (
     <div className="stack">
       {lastError ? (
         <Notice kind="error" title="The last change was not saved" action={<Button onClick={clearError}>Dismiss</Button>}>
-          <p>{lastError.message}</p>
+          <p>{lastError.message}. The project is as it was. Fix what the message names, then make the change again.</p>
           {blocked && blocked.length > 0 ? <Diagnostics items={blocked.filter((d) => d.severity === "error")} /> : null}
+          <ErrorDetails error={lastError} />
         </Notice>
       ) : null}
       <div className="split-2">

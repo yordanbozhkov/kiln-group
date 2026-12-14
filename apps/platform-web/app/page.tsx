@@ -2,51 +2,79 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, captureUrl } from "@/lib/api";
 import { PROMPT_HANDOFF_KEY } from "@/lib/newgame";
+import type { Reading } from "@/lib/newgame";
 import { formatWhen, STUDIOS, titleCase } from "@/lib/format";
 import type { Project, ProjectSummary, Provider, Release } from "@/lib/types";
 import { GameCard } from "@/components/GameCard";
+import { DescriptionReading } from "@/components/newgame";
 import { VoxelScene } from "@/components/kiln";
-import { Badge, Empty, ErrorState, Icon, Key, LinkButton, Loading, Quest, useLoad } from "@/components/ui";
+import { Badge, Empty, ErrorState, Icon, Key, LinkButton, Loading, Quest, useDebounced, useLoad } from "@/components/ui";
 import { NewGameButton } from "@/components/Prefs";
 
+// Each of these is read in full by the keyword reader, so an example never shows a "left out" warning.
 const IDEAS = [
   "A forest survival game at dusk where I gather wood and craft a camp",
-  "Explore a large island and recover the parts of a rescue signal",
+  "Explore a large island and find the parts of a rescue signal",
   "Scavenge supplies from an industrial yard guarded by a drone",
 ];
 
-/** The prompt console: the question is the label. Enter fires; Shift+Enter adds a line. */
+/**
+ * The description box. It never builds anything: it opens Review, where every choice can be changed first.
+ * While the person types, the words are read on this computer (never by a hosted model) and what was and was not
+ * understood is shown at once, so an idea Kiln cannot build is not discovered two pages later.
+ */
 function PromptConsole({ provider }: { provider: Provider | null }) {
   const router = useRouter();
+  const input = useRef<HTMLTextAreaElement>(null);
   const [prompt, setPrompt] = useState("");
+  const [asked, setAsked] = useState(false);
+  const text = prompt.trim();
+  const debounced = useDebounced(text, 600);
+  const [read, setRead] = useState<{ text: string; reading: Reading } | null>(null);
+  useEffect(() => {
+    if (debounced === "") return;
+    const controller = new AbortController();
+    // `typing: true`: a read made while typing never starts a hosted model call. The text goes in the request body.
+    api<Reading>("/director/interpret", { method: "POST", body: { prompt: debounced, typing: true }, signal: controller.signal })
+      .then((reading) => { if (!controller.signal.aborted) setRead({ text: debounced, reading }); },
+        () => { if (!controller.signal.aborted) setRead(null); });   // no reading is shown rather than a wrong one; Review reads it again
+    return () => controller.abort();
+  }, [debounced]);
+  const reading = text !== "" && read !== null && read.text === text ? read.reading : null;
+
   const submit = () => {
-    const text = prompt.trim();
-    if (!text) return;
+    if (!text) { setAsked(true); input.current?.focus(); return; }
     // The text travels in session storage, never in the address. New game opens on Review with the closest preset.
     try { window.sessionStorage.setItem(PROMPT_HANDOFF_KEY, text); } catch { /* New game then starts without the text */ }
     router.push("/new/review");
   };
   return (
-    <form className="console" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <label className="console-label" htmlFor="home-prompt">What should we fire up?</label>
-      <div className="console-row">
-        <textarea id="home-prompt" className="console-input" rows={2} maxLength={2000} value={prompt}
-          placeholder="A small island where I search abandoned huts for the parts of a radio"
-          aria-describedby="home-prompt-note" onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-        <button type="submit" className="btn btn-primary btn-lg" disabled={prompt.trim().length === 0} aria-keyshortcuts="Enter">
-          Fire it <kbd aria-hidden="true">Enter</kbd>
-        </button>
-      </div>
-      <p className="console-note" id="home-prompt-note">
-        You&apos;ll review every choice before anything is built.{" "}
-        {provider?.ai ? `Interpreted by ${provider.label}, limited to supported settings; your description is sent to Anthropic.`
-          : "Interpreted on this computer by a keyword-matching provider, not an AI model."}
-      </p>
-    </form>
+    <>
+      <form className="console" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <label className="console-label" htmlFor="home-prompt">Describe your game</label>
+        <div className="console-row">
+          <textarea ref={input} id="home-prompt" className="console-input" rows={2} maxLength={2000} value={prompt}
+            placeholder="For example: explore a small island at dusk"
+            aria-describedby="home-prompt-note" onChange={(e) => { setPrompt(e.target.value); setAsked(false); }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
+          <button type="submit" className="btn btn-primary btn-lg" aria-disabled={text === "" || undefined} aria-keyshortcuts="Enter">
+            Review choices <kbd className="keys-only" aria-hidden="true">Enter</kbd>
+          </button>
+        </div>
+        <p className="console-note" id="home-prompt-note">
+          {text === "" ? <><strong>{asked ? "Type a few words first, or start from a preset." : "Type a few words to continue."}</strong>{" "}</> : null}
+          Nothing is built yet: the next page shows every choice and what Kiln read from your words.{" "}
+          {provider?.ai ? `While you type, the words are matched on this computer. On the next page ${provider.label} reads them: your description is sent to Anthropic, with the biome, genre and time of day chosen for the game.`
+            : "Your words are matched to keywords on this computer. No AI model is used."}{" "}
+          <span className="keys-only"><Key>Shift</Key> + <Key>Enter</Key> adds a line.</span>
+        </p>
+      </form>
+      {reading ? <DescriptionReading reading={reading} where="home"
+        next={<span>You can still go on and choose everything yourself, or <Link className="link" href="/new">start from a preset</Link>.</span>} /> : null}
+    </>
   );
 }
 
@@ -62,7 +90,7 @@ function FirstWorldQuest({ projects, releases }: { projects: ProjectSummary[]; r
   const ownListed = releases.filter((r) => ownIds.has(r.project_id));
   const steps = [
     { key: "describe", label: "Start a new game and review its choices", done: own.length > 0 },
-    { key: "fire", label: "Fire it and pass Kiln Check", done: Boolean(build?.runtime_validated) || ownListed.some((r) => r.runtime_validated) },
+    { key: "fire", label: "Build it and pass Kiln Check, the automatic test that the game can be finished", done: Boolean(build?.runtime_validated) || ownListed.some((r) => r.runtime_validated) },
     { key: "play", label: "Play it in the Kiln window", done: Boolean(build?.last_played) || ownListed.some((r) => r.last_played) },
     { key: "publish", label: "Publish it to Discover on this computer", done: ownListed.length > 0 },
   ];
@@ -70,10 +98,10 @@ function FirstWorldQuest({ projects, releases }: { projects: ProjectSummary[]; r
   const next = steps.find((s) => !s.done)!;
   const href = next.key === "describe" || !latest ? "/new" : next.key === "publish" ? `/projects/${latest.id}/publish` : `/projects/${latest.id}/game`;
   return (
-    <section className="section" style={{ paddingBottom: 0 }} aria-label="Getting started">
+    <section className="section" style={{ paddingTop: 0, paddingBottom: 0 }} aria-label="Getting started">
       <div style={{ maxWidth: 620 }}>
-        <Quest title="Your first world" active steps={steps} headingLevel={2}
-          description="Four steps from an idea to a game other people on this computer can play."
+        <Quest title="Your first game" active steps={steps} headingLevel={2}
+          description="Four steps from an idea to a game that anyone using this computer can play."
           footer={<div className="row" style={{ marginTop: 12 }}><LinkButton href={href} icon={next.key === "describe" ? "create" : "play"}>{next.key === "describe" ? "New game" : "Continue"}</LinkButton></div>} />
       </div>
     </section>
@@ -96,10 +124,13 @@ export default function HomePage() {
         <div className="title-inner">
           <div className="title-copy">
             <Badge>Local pre-alpha</Badge>
-            <h1 id="hero-title" className="display-xl">Build the game you&apos;ve always wanted to play.</h1>
+            <h1 id="hero-title" className="display-xl">Build a small game and play it on this PC.</h1>
             <p className="lede">
-              Describe a small 3D world, or start from a preset. Kiln turns it into a blueprint you can edit, builds a
-              validated game package and runs it in a native player on this computer.
+              Kiln makes first-person survival, exploration and scavenging games for Windows. Each one is built from your choices and a
+              fixed set of ready-made parts.
+            </p>
+            <p className="small secondary" style={{ maxWidth: "60ch" }}>
+              You need a Windows 10 or 11 PC with a keyboard and mouse. Games are single-player. There is no phone or tablet version yet.
             </p>
             <PromptConsole provider={templates.data?.provider ?? null} />
             <div className="chips" aria-label="Ideas to start from">
@@ -109,13 +140,14 @@ export default function HomePage() {
                 }}>{idea}</Link>
               ))}
             </div>
+            <p className="small"><Link className="link" href="/new">Or start from a preset</Link></p>
           </div>
           <div className="hero-frame">
             {hero ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={captureUrl(hero.id)} alt={`Runtime screenshot of ${hero.summary.title}`} />
-                <span className="frame-tag">Runtime capture: {hero.summary.title}</span>
+                <img src={captureUrl(hero.id)} alt={`Screenshot from the game ${hero.summary.title}`} />
+                <span className="frame-tag">Screenshot from the game: {hero.summary.title}</span>
               </>
             ) : (
               <>
@@ -127,30 +159,30 @@ export default function HomePage() {
         </div>
       </section>
 
-      {projects.data && releases.data ? <FirstWorldQuest projects={projects.data.projects} releases={list} /> : null}
-
-      <section className="section" aria-labelledby="worlds-title">
+      <section className="section" aria-labelledby="worlds-title" style={{ paddingTop: 40 }}>
         <div className="section-head">
           <div>
-            <h2 id="worlds-title" className="title">Choose a world</h2>
-            <p>Games published on this computer. Screenshots are captured from the running game; anything else is labelled concept art.</p>
+            <h2 id="worlds-title" className="title">Games on this computer</h2>
+            <p>Published here, ready to play. A picture is a screenshot from the running game unless it is marked Concept art.</p>
           </div>
           <LinkButton href="/discover" icon="discover">All games</LinkButton>
         </div>
         {releases.data === null && releases.loading ? <Loading label="Loading local games" /> : null}
         {releases.data === null && releases.error ? <ErrorState error={releases.error} onRetry={releases.reload} /> : null}
         {releases.data && list.length === 0 ? (
-          <Empty title="Your first world is waiting for the fire." action={<NewGameButton />}>
-            Build a game and publish it on this computer to see it here. <code>scripts/setup.ps1</code> seeds three showcase worlds.
+          <Empty title="No games are published on this computer yet" action={<NewGameButton />}>
+            Build a game and publish it on this computer to see it here.
           </Empty>
         ) : null}
         {list.length > 0 ? <div className="grid-wide">{list.slice(0, 6).map((r) => <GameCard key={r.id} release={r} />)}</div> : null}
       </section>
 
+      {projects.data && releases.data ? <FirstWorldQuest projects={projects.data.projects} releases={list} /> : null}
+
       {recent.length > 0 ? (
-        <section className="section" aria-labelledby="continue-title" style={{ paddingTop: 0 }}>
+        <section className="section" aria-labelledby="continue-title">
           <div className="section-head">
-            <div><h2 id="continue-title" className="title">Continue</h2><p>Your most recently changed projects.</p></div>
+            <div><h2 id="continue-title" className="title">Continue</h2><p>Your most recently changed projects. They are saved on this computer.</p></div>
             <LinkButton href="/projects" icon="projects">All projects</LinkButton>
           </div>
           <div className="grid">
@@ -158,7 +190,7 @@ export default function HomePage() {
               <Link key={p.id} href={`/projects/${p.id}`} className="tile" style={{ minHeight: 0 }}>
                 <div className="row-tight"><Badge>{titleCase(p.biome)}</Badge><Badge>{titleCase(p.genre)}</Badge></div>
                 <h3 className="truncate">{p.name}</h3>
-                <p className="small">Revision {p.current_revision} · changed {formatWhen(p.updated_at)}</p>
+                <p className="small">Changed {formatWhen(p.updated_at)}</p>
               </Link>
             ))}
           </div>
@@ -168,20 +200,23 @@ export default function HomePage() {
       <section className="section" aria-labelledby="studios-title" style={{ paddingTop: 0 }}>
         <div className="section-head">
           <div>
-            <h2 id="studios-title" className="title">Six studios on one hotbar</h2>
-            <p>Every studio edits the same versioned game specification. Press <Key>1</Key> to <Key>6</Key> to switch between them inside a project.</p>
+            <h2 id="studios-title" className="title">Six studios for one game</h2>
+            <p>
+              Each studio changes one part of the same game: its world, its rules, its things. They open inside a project.
+              <span className="keys-only"> There, <Key>1</Key> to <Key>6</Key> switch between them.</span>
+            </p>
           </div>
           <LinkButton href="/studios">About the studios</LinkButton>
         </div>
         <div className="grid">
           {STUDIOS.map((studio, i) => studio.planned ? (
             <div key={studio.id} className="tile tile-planned">
-              <div className="spread"><span className="icon-wrap"><Icon name={studio.id} /></span><span className="row-tight"><Badge kind="locked"><Icon name="lock" size={12} />Planned</Badge><kbd className="key-locked" aria-hidden="true">{i + 1}</kbd></span></div>
+              <div className="spread"><span className="icon-wrap"><Icon name={studio.id} /></span><span className="row-tight"><Badge kind="locked"><Icon name="lock" size={12} />Planned</Badge><kbd className="key-locked keys-only" aria-hidden="true">{i + 1}</kbd></span></div>
               <h3>{studio.name}</h3><p>{studio.summary}</p>
             </div>
           ) : (
             <Link key={studio.id} href={`/studios#${studio.id}`} className="tile">
-              <div className="spread"><span className="icon-wrap"><Icon name={studio.id} /></span><Key>{i + 1}</Key></div>
+              <div className="spread"><span className="icon-wrap"><Icon name={studio.id} /></span><span className="keys-only"><Key>{i + 1}</Key></span></div>
               <h3>{studio.name}</h3><p>{studio.summary}</p>
             </Link>
           ))}
@@ -191,10 +226,10 @@ export default function HomePage() {
       <section className="section" aria-labelledby="how-title" style={{ paddingTop: 0 }}>
         <div className="section-head"><div><h2 id="how-title" className="title">How it works</h2></div></div>
         <ol className="steps">
-          <li><h3>Pick a preset or choose your own</h3><p>Camera, genre, look and world. Each choice says whether it is ready, in preview or still coming.</p></li>
-          <li><h3>Review the blueprint</h3><p>World, modules, objectives and rules are editable data, validated before anything is built.</p></li>
-          <li><h3>Build and check</h3><p>The compiler builds a data-only package. The runtime loads it and a scripted player completes every objective.</p></li>
-          <li><h3>Play, change, repeat</h3><p>Play in the native player, then change the world or rules. Every change is a revision you can undo.</p></li>
+          <li><h3>Pick a preset or choose your own</h3><p>Camera, genre, look and world. Each choice says whether it is ready, works with limits, or is not built yet.</p></li>
+          <li><h3>Review the choices</h3><p>See everything the game will be made from, and what Kiln read from your description, before anything is built.</p></li>
+          <li><h3>Build and check</h3><p>Kiln builds the game, then plays it through automatically to make sure every goal can be reached.</p></li>
+          <li><h3>Play, change, repeat</h3><p>Play it in the Kiln window, then change the world or the rules. Every change is saved as a step you can undo.</p></li>
         </ol>
       </section>
     </>

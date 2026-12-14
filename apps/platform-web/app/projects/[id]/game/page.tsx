@@ -2,17 +2,24 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, errorMessage } from "@/lib/api";
+import { api, ApiError, errorMessage, isFinal } from "@/lib/api";
 import { count, titleCase } from "@/lib/format";
 import type { Capabilities, Job, ValidationReport } from "@/lib/types";
 import { Capture } from "@/components/GameCard";
 import { JobProgress } from "@/components/JobProgress";
 import { LaunchStatus, useLaunch } from "@/components/launch";
 import { useProject } from "@/components/project";
-import { Badge, Button, Diagnostics, Field, Icon, LinkButton, Loading, Notice, Quest, useLoad, useToast } from "@/components/ui";
+import { Badge, Button, Diagnostics, ErrorDetails, Field, Icon, LinkButton, Loading, Notice, Quest, moveFocusByArrows, useLoad, usePoller, useToast } from "@/components/ui";
 import { useAction } from "@/components/Prefs";
 import { NewGameOrigin } from "@/components/newgame";
 import { playSound } from "@/lib/sound";
+
+/** The provider id the API records for keyword matching on this computer (engine/quanta_engine/director.py PROVIDER). */
+const LOCAL_PROVIDER = "local-deterministic";
+const SOURCE_NAMES: Record<string, string> = {
+  hosted_ai: "chosen by the hosted AI model", default: "default, nothing in the description set it", choice: "your choice",
+  template: "from the template", close_match: "closest match", preset: "from the preset",
+};
 
 const STEPS = ["Imagine", "Define", "Configure", "Fire", "Play"] as const;
 type Step = (typeof STEPS)[number];
@@ -26,6 +33,11 @@ export default function GameStudioPage() {
   const built = project.current_build;
   const [step, setStep] = useState<Step>(built ? "Play" : "Define");
   const caps = useLoad<Capabilities>("caps", (signal) => api("/capabilities", { signal }));
+  // Who read the description is recorded on the project when it is created; it is not what the provider is today.
+  const originProvider = project.origin.provider;
+  const readByModel = (project.origin.interpreted ?? []).some((i) => i.source === "hosted_ai") || (originProvider !== undefined && originProvider !== LOCAL_PROVIDER);
+  const readBy: "model" | "keywords" | "unknown" = readByModel ? "model" : originProvider === LOCAL_PROVIDER ? "keywords" : "unknown";
+  const readLabel = readByModel && caps.data && caps.data.provider.ai && caps.data.provider.id === originProvider ? caps.data.provider.label : null;
   const validation = useLoad<ValidationReport>(`validate:${project.id}:${project.current_revision}`,
     (signal) => api(`${base}/validate`, { method: "POST", signal }));
 
@@ -33,76 +45,113 @@ export default function GameStudioPage() {
   const [title, setTitle] = useState(spec.title);
   const [description, setDescription] = useState(spec.description);
   const [genre, setGenre] = useState(spec.genre);
-  useEffect(() => { setTitle(spec.title); setDescription(spec.description); setGenre(spec.genre); }, [spec.title, spec.description, spec.genre]);
+  // When the project changes underneath (a save, an undo, "Reload latest" after a conflict), a field follows the new
+  // revision only if it was not being edited. Text that was typed and not saved stays where it is.
+  const synced = useRef({ title: spec.title, description: spec.description, genre: spec.genre });
+  useEffect(() => {
+    const was = synced.current;
+    setTitle((value) => value === was.title ? spec.title : value);
+    setDescription((value) => value === was.description ? spec.description : value);
+    setGenre((value) => value === was.genre ? spec.genre : value);
+    synced.current = { title: spec.title, description: spec.description, genre: spec.genre };
+  }, [spec.title, spec.description, spec.genre]);
   const dirty = title !== spec.title || description !== spec.description || genre !== spec.genre;
   const titleError = title.trim().length === 0 ? "A title is required" : null;
   const saveDefinition = () => command("game.describe", { title: title.trim(), description, genre });
 
   // ---- Generate -----------------------------------------------------------------------------------
   const [job, setJob] = useState<Job | null>(null);
-  const [jobError, setJobError] = useState<string | null>(null);
+  const [jobError, setJobError] = useState<unknown>(null);
+  /** True while the status checks are failing. The build itself carries on (or resumes) on the server. */
+  const [lost, setLost] = useState(false);
+  /** Set when a build request started nothing new, so the page can say so. */
+  const [reused, setReused] = useState<Job["reused"] | null>(null);
   const [starting, setStarting] = useState(false);
-  const timer = useRef<number | null>(null);
   const finished = useRef<string | null>(null);
+  const poller = usePoller(700);
 
-  const poll = useCallback((id: string) => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(async () => {
+  // One request at a time; it stops when this page is left, waits while the tab is hidden, and after a failed try
+  // waits longer each time instead of asking every 700 ms.
+  const watch = useCallback((id: string) => {
+    poller.start(async (signal) => {
+      let next: Job;
       try {
-        const next = await api<Job>(`/jobs/${id}`);
-        setJob(next);
-        setJobError(null);
-        if (LIVE.includes(next.state)) { poll(id); return; }
-        if (next.state === "succeeded" && finished.current !== next.id) {
-          finished.current = next.id;
-          reload();
-          setStep("Play");
-          playSound("fire_ready");
-          toast("success", "Fired and ready to play.", { title: "World ready", icon: "kiln", action: next.release_id ? { label: "Game page", href: `/games/${next.release_id}` } : undefined });
-          window.dispatchEvent(new Event("kiln:progress"));       // the header re-reads the builder's level
-        } else if (next.state === "failed" && finished.current !== next.id) {
-          finished.current = next.id;
-          toast("error", next.error?.message ?? "The build failed.", { title: "Build failed" });
-        }
+        next = await api<Job>(`/jobs/${id}`, { signal });
       } catch (err) {
-        // Keep polling through a transient outage: the job itself continues (or resumes) on the server.
-        setJobError(errorMessage(err));
-        poll(id);
+        if (err instanceof DOMException && err.name === "AbortError") return false;
+        if (isFinal(err)) { setLost(false); setJobError(err); return false; }      // the build record is gone: asking again cannot help
+        setLost(true);
+        throw err;
       }
-    }, 700);
-  }, [reload, toast]);
+      setJob(next);
+      setLost(false);
+      if (LIVE.includes(next.state)) return true;
+      if (next.state === "succeeded" && finished.current !== next.id) {
+        finished.current = next.id;
+        reload();
+        setStep("Play");
+        playSound("fire_ready");
+        toast("success", "Fired and ready to play.", { title: "World ready", icon: "kiln", action: next.release_id ? { label: "Game page", href: `/games/${next.release_id}` } : undefined });
+        window.dispatchEvent(new Event("kiln:progress"));       // the header re-reads the builder's level
+      } else if (next.state === "failed" && finished.current !== next.id) {
+        finished.current = next.id;
+        toast("error", `${next.error?.message ?? "The build failed."} No release was created. The stages and the reason are on this page.`, { title: "Build failed" });
+      }
+      return false;
+    });
+  }, [poller, reload, toast]);
 
   useEffect(() => {
     // Resume watching a job that was already running for this project (for example after a page reload).
-    let cancelled = false;
-    api<{ jobs: Job[] }>(`/jobs?project_id=${encodeURIComponent(project.id)}`).then((res) => {
-      if (cancelled) return;
+    const controller = new AbortController();
+    api<{ jobs: Job[] }>(`/jobs?project_id=${encodeURIComponent(project.id)}`, { signal: controller.signal }).then((res) => {
+      if (controller.signal.aborted) return;
       const latest = res.jobs[0];
       if (!latest) return;
-      if (LIVE.includes(latest.state)) { setJob(latest); setStep("Fire"); poll(latest.id); }
+      if (LIVE.includes(latest.state)) { setJob(latest); setStep("Fire"); watch(latest.id); }
       else if (latest.base_revision === project.current_revision) setJob(latest);
     }, () => undefined);
-    return () => { cancelled = true; if (timer.current !== null) window.clearTimeout(timer.current); };
+    // "Fire it" from another project page arrives here with #fire.
+    if (window.location.hash === "#fire") setStep("Fire");
+    if (window.location.hash === "#define") setStep("Define");      // "write a new description" from the Publish page
+    return () => { controller.abort(); poller.stop(); };
+    // Runs once per project: a later revision must not restart the watch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
 
-  const generate = async () => {
-    setStarting(true); setJobError(null);
+  const generate = async (rebuild = false) => {
+    setStarting(true); setJobError(null); setReused(null);
     try {
-      const created = await api<Job>(`${base}/jobs`, { method: "POST", body: { expected_revision: project.current_revision }, idempotent: true });
+      const created = await api<Job>(`${base}/jobs`, { method: "POST", idempotent: true,
+        body: rebuild ? { expected_revision: project.current_revision, rebuild: true } : { expected_revision: project.current_revision } });
       setJob(created);
-      playSound("fire_start");
-      poll(created.id);
+      setReused(created.reused ?? null);
+      if (created.reused === "built") {
+        // This revision already has a build. Nothing new was queued; show the build that exists.
+        finished.current = created.id;
+        reload();
+        return;
+      }
+      if (!created.reused) playSound("fire_start");
+      if (LIVE.includes(created.state)) watch(created.id);
     } catch (err) {
-      if (err instanceof ApiError && err.code === "revision.conflict") { reload(); setJobError("The project changed. It has been reloaded; fire it again."); }
-      else setJobError(errorMessage(err));
+      if (err instanceof ApiError && err.code === "revision.conflict") { reload(); setJobError("The project changed while this page was open. It has been reloaded. Check the change, then fire it again."); }
+      else setJobError(err);
     } finally {
       setStarting(false);
     }
   };
   const cancel = async () => {
     if (!job) return;
-    try { setJob(await api<Job>(`/jobs/${job.id}/cancel`, { method: "POST", idempotent: true })); } catch (err) { toast("error", errorMessage(err)); }
+    try {
+      setJob(await api<Job>(`/jobs/${job.id}/cancel`, { method: "POST", idempotent: true }));
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "job.finishing") {
+        // Too late to cancel: the build is being delivered. Say so plainly and keep watching it finish.
+        toast("info", `${err.message}. It will finish in a moment.`, { title: "Too late to cancel" });
+        watch(job.id);
+      } else toast("error", errorMessage(err), { error: err });
+    }
   };
 
   const launch = useLaunch();
@@ -111,6 +160,11 @@ export default function GameStudioPage() {
   const report = validation.data;
   const jobLive = job !== null && LIVE.includes(job.state);
   const jobForCurrent = job !== null && job.base_revision === project.current_revision;
+  const canFire = !jobLive && !built && !starting && !(report !== null && !report.releasable);
+  // Continue: the next step. Fire it: go to the Fire step, and from there start the build.
+  const nextStep = STEPS[STEPS.indexOf(step) + 1] as Step | undefined;
+  const continueKey = useAction("continue", () => { if (nextStep) setStep(nextStep); }, nextStep !== undefined);
+  const fireKey = useAction("fire", () => { if (step !== "Fire") setStep("Fire"); else if (canFire) void generate(); });
   const stepState = (s: Step): "done" | "todo" => {
     if (s === "Imagine") return "done";
     if (s === "Define") return spec.title && spec.objectives.length > 0 ? "done" : "todo";
@@ -121,7 +175,7 @@ export default function GameStudioPage() {
 
   return (
     <div className="stack">
-      <ol className="stepper" aria-label="Game Studio steps">
+      <ol className="stepper" aria-label="Game Studio steps" onKeyDown={(e) => moveFocusByArrows(e, "button")}>
         {STEPS.map((s, i) => (
           <li key={s}>
             <button type="button" aria-current={step === s ? "step" : undefined} data-state={stepState(s)} onClick={() => setStep(s)}>
@@ -142,22 +196,29 @@ export default function GameStudioPage() {
               <dl className="kv">
                 {(project.origin.interpreted ?? []).map((i) => (
                   <div key={i.field} style={{ display: "contents" }}>
-                    <dt>{titleCase(i.field)}</dt><dd>{String(i.value)} <span className="small muted">· {i.source === "keyword" ? `matched “${i.matched}”` : i.source}</span></dd>
+                    <dt>{titleCase(i.field)}</dt><dd>{String(i.value)} <span className="small muted">· {i.source === "keyword" ? `matched “${i.matched}”` : SOURCE_NAMES[i.source] ?? titleCase(i.source).toLowerCase()}</span></dd>
                   </div>
                 ))}
               </dl>
               {(project.origin.unsupported ?? []).map((u) => <Notice key={u.term} kind="warning" title={`“${u.term}” was left out`}>{u.message}</Notice>)}
-              <p className="small muted">Interpretation is keyword matching by the deterministic development provider. It is not an AI model, and the description is not re-read after the project is created: edit the blueprint directly instead.</p>
+              <p className="small muted" data-testid="read-by">{readBy === "model"
+                ? `The description was read by ${readLabel ?? "a hosted AI model"} when the project was created: the text was sent to that service then. It is not read again. Every edit from here on is made on this computer: edit the blueprint directly.`
+                : readBy === "keywords"
+                  ? "The description was read by keyword matching on this computer, not by an AI model. It is not read again after the project is created: edit the blueprint directly instead."
+                  : "The description was read once, when the project was created, and is not read again: edit the blueprint directly instead."}</p>
             </>
           ) : project.origin.kind === "preset" && project.new_game?.preset ? (
             <>
               <NewGameOrigin info={project.new_game} prompt={project.origin.prompt} unsupported={project.origin.unsupported} conflicts={project.origin.conflicts} />
-              <p className="small muted">These were the starting choices. Everything in the blueprint can be changed in the next steps; a description is read once, by keyword matching, not by an AI model.</p>
+              <p className="small muted" data-testid="read-by">These were the starting choices. Everything in the blueprint can be changed in the next steps. {readBy === "model"
+                ? `A description is read once, by ${readLabel ?? "a hosted AI model"}; the edits after that are made on this computer.`
+                : readBy === "keywords" ? "A description is read once, by keyword matching on this computer, not by an AI model."
+                  : "A description is read once, when the project is created."}</p>
             </>
           ) : (
             <p className="secondary">This project started from {project.origin.kind === "template" ? `the ${titleCase(project.origin.template_id ?? "")} template` : `a ${project.origin.kind}`}, so there is no description to interpret. Everything in the blueprint is editable in the next steps.</p>
           )}
-          <div><Button variant="primary" onClick={() => setStep("Define")}>Continue to Define</Button></div>
+          <div><Button variant="primary" shortcut={continueKey} onClick={() => setStep("Define")}>Continue to Define</Button></div>
         </section>
       ) : null}
 
@@ -187,7 +248,7 @@ export default function GameStudioPage() {
             <Quest title="The player's quest" description="Objectives are completed in order. The game ends when the last one is done."
               steps={spec.objectives.map((o) => ({ key: o.id, label: o.label, done: false }))}
               footer={<div className="row-tight"><LinkButton href={`${base}/gameplay`} variant="ghost" icon="edit">Edit objectives</LinkButton></div>} />
-            <Button onClick={() => setStep("Configure")}>Continue to Configure</Button>
+            <Button shortcut={continueKey} onClick={() => setStep("Configure")}>Continue to Configure</Button>
           </aside>
         </div>
       ) : null}
@@ -213,12 +274,12 @@ export default function GameStudioPage() {
                 <LinkButton href={`${base}/assets`}>Open Asset Studio</LinkButton>
               </div>
             </div>
-            <div><Button variant="primary" onClick={() => setStep("Fire")}>Continue to Fire</Button></div>
+            <div><Button variant="primary" shortcut={continueKey} onClick={() => setStep("Fire")}>Continue to Fire</Button></div>
           </section>
-          <aside className="panel stack" aria-live="polite">
-            <div className="panel-head"><h3>Validation</h3><Button variant="ghost" icon="refresh" onClick={validation.reload}>Re-check</Button></div>
+          <aside className="panel stack" aria-labelledby="validation-title">
+            <div className="panel-head"><h3 id="validation-title">Validation</h3><Button variant="ghost" icon="refresh" onClick={validation.reload}>Re-check</Button></div>
             {report === null && validation.loading ? <Loading label="Validating" /> : null}
-            {report === null && validation.error ? <Notice kind="error">{validation.error}</Notice> : null}
+            {report === null && validation.error ? <Notice kind="error" title="The blueprint could not be checked">{validation.error}<ErrorDetails error={validation.failure ?? validation.error} /></Notice> : null}
             {report ? (
               <>
                 {report.releasable
@@ -244,7 +305,9 @@ export default function GameStudioPage() {
             {caps.data && !caps.data.runtime_available ? (
               <Notice kind="warning" title="The native runtime isn't installed">The package will be compiled, but Kiln Check and the screenshot will be skipped and the result is marked as not runtime-checked.</Notice>
             ) : null}
-            {jobError ? <Notice kind="error" title="The build didn't start">{jobError}</Notice> : null}
+            {jobError ? <Notice kind="error" title="The build didn't start">{typeof jobError === "string" ? jobError : errorMessage(jobError)}<ErrorDetails error={jobError} /></Notice> : null}
+            {lost && jobLive ? <Notice kind="warning" title="Kiln is not answering right now">The build carries on by itself. This page keeps asking and will catch up when Kiln&apos;s local service answers.</Notice> : null}
+            {reused === "running" ? <Notice kind="info">A build of this revision was already running, so no second one was started. This is that build.</Notice> : null}
             {job && (jobLive || jobForCurrent) ? <JobProgress job={job} stageNames={caps.data?.job_stages ?? job.stages.map((s) => s.name)} size={jobLive ? "large" : "medium"}
                 tip={spec.objectives[0] ? <>First objective when it&apos;s ready: {spec.objectives[0].label}.</> : undefined} /> : null}
             {jobLive && job && job.base_revision !== project.current_revision ? (
@@ -256,10 +319,14 @@ export default function GameStudioPage() {
               ) : built ? (
                 <>
                   <Button variant="primary" icon="play" onClick={() => setStep("Play")}>Go to Play</Button>
-                  <span className="small muted">Revision {project.current_revision} is already built. Change the project to build again.</span>
+                  <Button icon="refresh" loading={starting} disabled={report !== null && !report.releasable} onClick={() => void generate(true)}>Build again</Button>
+                  <span className="small muted" data-testid="already-built">
+                    {reused === "built" ? "This revision is already built, so nothing new was built. " : `Revision ${project.current_revision} is already built. `}
+                    Build again only if this build looks wrong; to build something different, change the project first.
+                  </span>
                 </>
               ) : (
-                <Button variant="primary" size="lg" icon="fire" loading={starting} disabled={report !== null && !report.releasable} onClick={generate}>
+                <Button variant="primary" size="lg" icon="fire" loading={starting} disabled={report !== null && !report.releasable} shortcut={canFire ? fireKey : undefined} onClick={() => void generate()}>
                   {jobForCurrent && (job?.state === "failed" || job?.state === "cancelled") ? "Fire it again" : "Fire it"}
                 </Button>
               )}
@@ -284,7 +351,7 @@ export default function GameStudioPage() {
             <section className="panel stack" aria-labelledby="play-title">
               <div className="panel-head"><h2 id="play-title">{built.runtime_validated ? "Fired and ready to play." : "Built, not checked in the runtime."}</h2>
                 {built.runtime_validated ? <Badge kind="success"><Icon name="check" size={12} />Kiln Check passed</Badge> : <Badge kind="warning">Not runtime-checked</Badge>}</div>
-              <div className="card-media" style={{ borderRadius: 12, overflow: "hidden" }}><Capture release={built} /></div>
+              {/* The actions come first, right under the heading, so they are on screen without scrolling. */}
               <div className="row">
                 <Button variant="primary" size="lg" icon="play" loading={launch.starting} disabled={launch.active} shortcut={launch.active ? undefined : playKey}
                   onClick={() => launch.start(`/releases/${built.id}/launch`)}>
@@ -293,7 +360,16 @@ export default function GameStudioPage() {
                 <LinkButton href={`${base}/publish`} icon="publish">{built.listed ? "Published locally" : "Publish locally"}</LinkButton>
               </div>
               <LaunchStatus state={launch} />
-              <p className="small muted">The game opens in a separate native window. Release <span className="mono">{built.id}</span>, revision {built.revision}.</p>
+              <p className="small muted">The game opens in a separate native window on this computer.</p>
+              <div className="card-media play-capture"><Capture release={built} /></div>
+              <details className="error-details">
+                <summary>Details</summary>
+                <dl>
+                  <dt>Release id</dt><dd className="mono">{built.id}</dd>
+                  <dt>Revision</dt><dd className="mono">{built.revision}</dd>
+                  <dt>Runtime</dt><dd className="mono">{built.runtime_version}</dd>
+                </dl>
+              </details>
             </section>
             <aside className="panel stack">
               <h3>Change it and build again</h3>

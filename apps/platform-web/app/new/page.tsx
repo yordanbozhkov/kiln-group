@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { SEVERITY, STEPS } from "@/lib/newgame";
 import type { PresetEntry } from "@/lib/newgame";
 import { useNewGame } from "@/components/NewGameProvider";
-import { PresetCard } from "@/components/newgame";
-import { Button, ConfirmDialog, ErrorState, Icon, Key, Loading, Notice, useToast } from "@/components/ui";
+import { InputHint, PresetCard, keyIgnored } from "@/components/newgame";
+import { Button, ConfirmDialog, ErrorState, Icon, Key, Loading, Notice, useSingleKeys, useToast } from "@/components/ui";
 import { LaunchStatus, useLaunch } from "@/components/launch";
 import { FiringLoader } from "@/components/kiln";
 
@@ -16,9 +16,33 @@ export default function StartPage() {
   const studio = useLaunch();
   const [removing, setRemoving] = useState<PresetEntry | null>(null);
   const [busy, setBusy] = useState(false);
+  const keysOn = useSingleKeys();      // Options, Controls: single-key shortcuts on or off
   const list = ng.presets.data;
   // Ready first, then Preview, and anything that can't be built yet last (the API already sorts the gallery this way).
   const order = (entries: PresetEntry[]) => [...entries].sort((a, b) => SEVERITY[a.check.overall] - SEVERITY[b.check.overall]);
+  const saved = list ? order(list.saved) : [];
+  const gallery = list ? order(list.gallery) : [];
+  // Number keys: the blank game is 1, then the cards in the order they are shown, up to 9.
+  const keyOf = (presetId: string): number | undefined => {
+    const index = [...saved, ...gallery].findIndex((entry) => entry.preset.preset_id === presetId) + 2;
+    return keysOn && index >= 2 && index <= 9 ? index : undefined;
+  };
+
+  // 1–9 jump to a card; Enter then starts from it. A number alone never starts a game, because starting from a
+  // card replaces any choices in progress.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (keyIgnored(e) || e.shiftKey) return;
+      const n = Number(e.key);
+      if (!Number.isInteger(n) || n < 1 || n > 9) return;
+      const card = document.querySelector<HTMLElement>(`[data-card-key="${n}"]`);
+      if (!card) return;
+      e.preventDefault();
+      card.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const remove = async () => {
     if (!removing) return;
@@ -32,33 +56,40 @@ export default function StartPage() {
   };
 
   return (
-    <div className="stack-lg">
-      <h2 id="start-title">{STEPS[0].heading}</h2>
+    <div className="stack">
+      <div className="stack-sm">
+        <h2 id="step-title" tabIndex={-1}>{STEPS[0].heading}</h2>
+        <InputHint keys={<>Keyboard: <Key>1</Key>–<Key>9</Key> jump to a card, then <Key>Enter</Key> starts from it.</>}
+          keysOff={<>Keyboard: <Key>Tab</Key> moves between the cards and <Key>Enter</Key> starts from one.</>}
+          touch="Tap a card to start from it. A dashed card isn't built yet." />
+      </div>
       {ng.state.touched ? (
         <Notice kind="info" title="You have choices in progress" action={<Button onClick={() => ng.go("review")}>Review them</Button>}>
           Picking a preset or a blank game replaces them.
         </Notice>
       ) : null}
-      <div className="grid-wide" aria-labelledby="start-title">
-        <article className="card preset-card blank-card">
-          <div className="card-media blank-media" aria-hidden="true"><Icon name="add" size={40} /></div>
-          <div className="card-body">
-            <h3><button type="button" className="card-link preset-choose" onClick={ng.startBlank}>Blank game</button></h3>
-            <p>Choose everything yourself</p>
-            <span className="small muted">Starts at Camera. <Key>1</Key>–<Key>9</Key> pick a card on each step.</span>
+
+      <article className="card preset-card blank-card blank-row">
+        <div className="card-body blank-row-body">
+          <span className="option-icon" aria-hidden="true"><Icon name="add" size={22} /></span>
+          <div className="grow">
+            <h3><button type="button" className="card-link preset-choose" data-card-key={1} aria-keyshortcuts={keysOn ? "1" : undefined} onClick={ng.startBlank}>Blank game</button></h3>
+            <p>Choose everything yourself, one step at a time. Starts at Camera.</p>
           </div>
-        </article>
-      </div>
+          {keysOn ? <kbd className="keys-only" aria-hidden="true">1</kbd> : null}
+        </div>
+      </article>
 
       {list === null && ng.presets.loading ? <Loading label="Loading presets" lines={3} /> : null}
       {list === null && ng.presets.error ? <ErrorState error={ng.presets.error} onRetry={ng.presets.reload} /> : null}
 
-      {list && list.saved.length > 0 ? (
+      {saved.length > 0 ? (
         <section className="stack" aria-labelledby="yours-title">
           <h3 id="yours-title" className="title-s">Yours</h3>
           <div className="grid-wide">
-            {order(list.saved).map((entry) => (
-              <PresetCard key={entry.preset.preset_id} entry={entry} registry={ng.registry} onChoose={() => ng.applyPreset(entry, "saved")} onRemove={() => setRemoving(entry)} />
+            {saved.map((entry) => (
+              <PresetCard key={entry.preset.preset_id} entry={entry} registry={ng.registry} keyIndex={keyOf(entry.preset.preset_id)}
+                onChoose={() => ng.applyPreset(entry, "saved")} onRemove={() => setRemoving(entry)} />
             ))}
           </div>
         </section>
@@ -68,11 +99,14 @@ export default function StartPage() {
         <section className="stack" aria-labelledby="gallery-title">
           <div>
             <h3 id="gallery-title" className="title-s">Kiln gallery</h3>
-            <p className="small muted" style={{ marginTop: 4 }}>A preset fills in every choice and takes you to Review. You can change any of them there.</p>
+            <p className="small muted" style={{ marginTop: 4 }}>
+              A preset fills in every choice and takes you to Review, where you can change any of them. Presets that can be built are listed first.
+            </p>
           </div>
           <div className="grid-wide">
-            {order(list.gallery).map((entry) => (
-              <PresetCard key={entry.preset.preset_id} entry={entry} registry={ng.registry} onChoose={() => ng.applyPreset(entry, "gallery")} />
+            {gallery.map((entry) => (
+              <PresetCard key={entry.preset.preset_id} entry={entry} registry={ng.registry} keyIndex={keyOf(entry.preset.preset_id)}
+                onChoose={() => ng.applyPreset(entry, "gallery")} />
             ))}
           </div>
         </section>

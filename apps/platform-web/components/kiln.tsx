@@ -15,9 +15,11 @@ export const FIRING_STAGE_TEXT: Record<FiringStage, string> = {
  * The firing loader. The stage must come from real state (a job's recorded stages, a launch status), never a timer.
  * `progress` is completed real stages over total; leave it undefined when the duration is unknown (indeterminate bar).
  * It never shows a percentage. Sizes: large (a loading screen, 160 px), medium (panels, 64 px), small (inline, 20 px).
+ * Screen readers hear one short line, `announce` (for example "Building, step 3 of 5"), each time it changes; the
+ * title, detail, tip and bar are not a live region, so a build is not read out in full at every stage.
  */
-export function FiringLoader({ stage, title, detail, tip, progress, size = "medium", children }: {
-  stage: FiringStage; title: ReactNode; detail?: ReactNode; tip?: ReactNode; progress?: number; size?: FiringSize; children?: ReactNode;
+export function FiringLoader({ stage, title, detail, tip, progress, size = "medium", announce, children }: {
+  stage: FiringStage; title: ReactNode; detail?: ReactNode; tip?: ReactNode; progress?: number; size?: FiringSize; announce?: string; children?: ReactNode;
 }) {
   const pct = progress === undefined ? undefined : Math.round(Math.max(0, Math.min(1, progress)) * 100);
   const px = FIRING_PX[size];
@@ -34,7 +36,8 @@ export function FiringLoader({ stage, title, detail, tip, progress, size = "medi
   }
   const outline = stage === "failed" || stage === "cancelled";
   return (
-    <div className="stack-sm" role="status" aria-live="polite">
+    <div className="stack-sm">
+      <span className="sr-only" role="status">{announce ?? (typeof title === "string" ? title : FIRING_STAGE_TEXT[stage])}</span>
       <div className="firing" data-stage={stage} data-size={size}>
         <svg viewBox="0 0 100 100" width={px} height={px} aria-hidden="true" focusable="false">
           {outline

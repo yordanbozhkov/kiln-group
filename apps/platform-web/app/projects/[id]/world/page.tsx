@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { Capabilities, WorldConfig, WorldPreview } from "@/lib/types";
 import { WorldMap } from "@/components/WorldMap";
 import { useProject } from "@/components/project";
-import { Badge, Button, Field, Loading, Notice, NumberField, useDebounced, useLoad } from "@/components/ui";
+import { Badge, Button, ErrorDetails, Field, Loading, Notice, NumberField, useDebounced, useLoad } from "@/components/ui";
 
 const BIOME_NOTES: Record<string, string> = {
   forest: "Rolling ground with pines, rocks and a cabin clearing.",
@@ -30,7 +30,20 @@ export default function WorldStudioPage() {
   const savedPreview = useLoad<WorldPreview>(`world:${project.id}:${project.current_revision}`,
     (signal) => api(`/projects/${project.id}/world/preview`, { signal }));
 
-  useEffect(() => { setDraft(saved); }, [saved]);   // a new revision (undo, director, editor) replaces the form
+  // A new revision (undo, Director, the editor, "Reload latest" after a conflict) updates the form, one setting at a
+  // time: a setting that was changed here and not saved yet keeps the value on screen.
+  const synced = useRef(saved);
+  useEffect(() => {
+    const was = synced.current;
+    synced.current = saved;
+    setDraft((draft) => {
+      const next = { ...saved };
+      for (const key of Object.keys(saved) as (keyof WorldConfig)[]) {
+        if (JSON.stringify(draft[key]) !== JSON.stringify(was[key])) (next as Record<string, unknown>)[key] = draft[key];
+      }
+      return same(next, draft) ? draft : next;
+    });
+  }, [saved]);
   const dirty = !same(draft, saved);
   const debounced = useDebounced(draft, 350);
 
@@ -95,7 +108,7 @@ export default function WorldStudioPage() {
             Objects keep their positions where the new terrain allows it. If any would end up underwater, on a steep slope or cut off from the start, all objects are re-placed at similar distances and the result is validated before saving.
           </Notice>
         ) : null}
-        {lastError ? <Notice kind="error" title="These settings can't be saved">{lastError.message}</Notice> : null}
+        {lastError ? <Notice kind="error" title="These settings can't be saved">{lastError.message}. Nothing was changed. Adjust the setting it names, then apply again.<ErrorDetails error={lastError} /></Notice> : null}
         <div className="row">
           <Button variant="primary" type="submit" loading={busy} disabled={!dirty || previewError !== null}>Apply to project</Button>
           <Button variant="ghost" disabled={!dirty || busy} onClick={() => { setDraft(saved); clearError(); }}>Reset to saved</Button>
@@ -108,7 +121,7 @@ export default function WorldStudioPage() {
           <h2 id="preview-title">Map preview</h2>
           {previewing ? <Badge kind="info"><span className="spinner" style={{ width: 10, height: 10 }} />Updating</Badge> : dirty ? <Badge kind="warning">Preview of unsaved settings</Badge> : <Badge>Revision {project.current_revision}</Badge>}
         </div>
-        {previewError ? <Notice kind="error" title="Preview unavailable">{previewError}</Notice> : null}
+        {previewError ? <Notice kind="error" title="The preview could not be drawn">{previewError}<ErrorDetails error={previewError} /></Notice> : null}
         {shown ? (
           <>
             <WorldMap preview={shown} biome={dirty ? draft.biome : saved.biome}

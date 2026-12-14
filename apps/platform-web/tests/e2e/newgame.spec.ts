@@ -19,10 +19,13 @@ test.describe("New game", () => {
     const problems = watchConsole(page);
     await page.goto("/new");
     await expect(page.getByRole("heading", { name: "Start from a preset, or build your own" })).toBeVisible();
-    await page.getByRole("button", { name: "Blank game" }).focus();
+    await expect(page.getByRole("heading", { name: "Kiln gallery" })).toBeVisible();
+    await page.keyboard.press("1");                                               // number keys jump to a card; they never start a game by themselves
+    await expect(page.getByRole("button", { name: "Blank game" })).toBeFocused();
+    await expect(page).toHaveURL(/\/new$/);
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/new\/camera$/);
-    await expect(page.getByRole("heading", { name: "How will players see the world?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "How will players see the world?" })).toBeFocused();   // focus moves to the new step's heading
 
     const first = page.getByRole("radio", { name: "First person", exact: true });
     const third = page.getByRole("radio", { name: "Third person, coming", exact: true });      // the status is part of the name
@@ -30,14 +33,14 @@ test.describe("New game", () => {
     await page.keyboard.press("2");                                               // number keys pick the n-th card
     await expect(third).toHaveAttribute("aria-checked", "true");
     await expect(page.getByText("Not built yet. We'll note you want it.")).toBeVisible();
-    await third.focus();
-    await page.keyboard.press("ArrowLeft");                                       // arrows move, they don't pick
+    await expect(page.getByText("Third person isn't built yet")).toBeVisible();     // said on the step, not only on Review
+    await expect(third).toBeFocused();
+    await page.keyboard.press("ArrowLeft");                                       // in a one-choice group the choice follows the focus
     await expect(first).toBeFocused();
-    await expect(third).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("Space");
     await expect(first).toHaveAttribute("aria-checked", "true");
+    await expect(third).toHaveAttribute("aria-checked", "false");
     await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Space");
+    await expect(third).toBeFocused();
     await expect(third).toHaveAttribute("aria-checked", "true");
 
     await page.keyboard.press("Enter");                                           // Enter goes to the next step
@@ -50,12 +53,19 @@ test.describe("New game", () => {
     await expect(page.getByText("4 of 6 loops")).toBeVisible();
     await page.keyboard.press("Space");
     await expect(building).toHaveAttribute("aria-checked", "false");
-    await page.keyboard.press("Escape");                                          // Esc goes back a step
+    await page.keyboard.press("ArrowRight");                                      // in a pick-several group arrows only move
+    await expect(building).toHaveAttribute("aria-checked", "false");
+    await page.keyboard.press("Escape");                                          // Esc never leaves the step
+    await expect(page).toHaveURL(/\/new\/genre$/);
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.waitForURL(/\/new\/camera$/);
 
     await page.getByRole("navigation", { name: "New game steps" }).getByRole("link", { name: /Review/ }).click();
     await page.waitForURL(/\/new\/review$/);
     await expect(page.getByText("1 choice isn't built yet.")).toBeVisible();
+    const strip = page.getByRole("navigation", { name: "New game steps" });
+    await expect(strip.getByRole("link", { name: /Genre, opened/ })).toBeVisible();         // a step is ticked once it was opened
+    await expect(strip.getByRole("link", { name: /World/ })).toHaveAttribute("data-state", "todo");   // never for a step nobody opened
     const fire = page.getByTestId("fire-it");
     await expect(fire).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText("Remove or change the choices marked Coming to build this game.")).toBeVisible();
@@ -87,6 +97,10 @@ test.describe("New game", () => {
     await expect(page.getByRole("heading", { name: "Who plays it?" })).toBeVisible();
     await expect(page.getByLabel("Players at once")).toHaveCount(0);
     await page.getByRole("radio", { name: /^Online co-op/ }).click();
+    await expect(page.getByLabel("Players at once")).toBeVisible();
+    await page.getByLabel("Players at once").focus();
+    await page.keyboard.press("1");                                               // a number typed in a field is not a card shortcut
+    await expect(page.getByRole("radio", { name: /^Online co-op/ })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByLabel("Players at once")).toBeVisible();
     await page.getByRole("radio", { name: "Single player", exact: true }).click();
     await expect(page.getByLabel("Players at once")).toHaveCount(0);
@@ -172,7 +186,7 @@ test.describe("New game", () => {
     const card = page.locator("article.card", { hasText: "Afterlight" }).first();
     await card.getByRole("link", { name: /Remix/ }).click();
     await page.waitForURL(/\/new\/review\?remix=r-[0-9a-f]+$/);
-    await expect(page.getByRole("heading", { name: "Ready to fire?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Review your game" })).toBeVisible();
     await expect(page.getByText("Starting from the choices behind “Afterlight”.")).toBeVisible();
     await expect(page.getByLabel("Title")).toHaveValue("Afterlight remix");
     await expect(page.getByText("Gallery preset: Forest camp.")).toBeVisible();
@@ -184,17 +198,64 @@ test.describe("New game", () => {
     await page.goto("/new");
     await page.getByRole("button", { name: /^Salvage island/ }).click();
     await page.waitForURL(/\/new\/review$/);
-    await page.getByLabel("What should we fire up?").fill("an island with a locked gate");
+    await page.getByLabel("Describe your game").fill("an island with a locked gate");
     await page.route("**/api/q/projects", (route) => (route.request().method() === "POST" ? route.abort("connectionrefused") : route.continue()));
     await page.getByTestId("fire-it").click();
     await expect(page.getByText("The game wasn't created")).toBeVisible();
     await expect(page.getByText(/Your choices are still here\./)).toBeVisible();
-    await expect(page.getByLabel("What should we fire up?")).toHaveValue("an island with a locked gate");
+    await expect(page.getByLabel("Describe your game")).toHaveValue("an island with a locked gate");
     await expect(page.getByLabel("Title")).toHaveValue("Salvage island");
     await page.unroute("**/api/q/projects");
     await page.getByRole("button", { name: "Try again" }).click();
     await page.waitForURL(/\/projects\/p-[0-9a-f]+\/game$/);
     const cancel = page.getByRole("button", { name: "Cancel build" });            // this test is about the request, not the build
     if (await cancel.isVisible().catch(() => false)) await cancel.click();
+  });
+
+  test("Review says what it read from the description: all of it, part of it, or none", async ({ page }) => {
+    await page.goto("/new");
+    await page.getByRole("button", { name: /^Forest camp/ }).click();
+    await page.waitForURL(/\/new\/review$/);
+    const status = page.getByTestId("review-status");
+    const reading = page.getByTestId("reading");
+    const prompt = page.getByLabel("Describe your game");
+    await expect(status).toContainText("Everything here is ready to build.");
+    await expect(reading).toHaveCount(0);                                          // no description, nothing claimed about one
+    await expect(page.getByText("Your own selection")).toHaveCount(0);            // a preset's choices are never called the builder's own
+
+    await prompt.fill("Hilly, with lots of trees");                               // read in full
+    await expect(reading).toHaveAttribute("data-understanding", "full");
+    await expect(page.getByTestId("reading-understood")).toContainText("hilly");
+    await expect(status).toContainText("Everything here is ready to build.");
+
+    await prompt.fill("a forest with dragons");                                   // partly: what is left out is named
+    await expect(reading).toHaveAttribute("data-understanding", "partial");
+    await expect(page.getByTestId("reading-unsupported")).toContainText("dragons");
+    await expect(status).toContainText("The choices are ready to build.");       // never "everything" above a warning
+    await expect(page.getByTestId("description-status")).toContainText("of your description will be left out");
+
+    await prompt.fill("zxqv plorf");                                              // not understood: said plainly, with what to do next
+    await expect(reading).toHaveAttribute("data-understanding", "none");
+    await expect(reading).toContainText("Nothing in the description matched");
+    await expect(page.getByTestId("reading-unrecognised")).toContainText("zxqv");
+    await expect(reading.getByRole("button", { name: "Choose a preset" })).toBeVisible();
+    await expect(page.getByTestId("fire-it")).not.toHaveAttribute("aria-disabled", "true");   // the choices can still be built
+
+    await prompt.fill("an island");                                               // differs from a choice: one click switches it
+    await expect(page.getByTestId("reading-conflicts")).toContainText("island");
+    await page.getByTestId("reading-conflicts").getByRole("button", { name: "Switch to island" }).click();
+    await expect(page.getByTestId("reading-conflicts")).toHaveCount(0);
+    await expect(reading).toHaveAttribute("data-understanding", "full");
+
+    await prompt.press("Enter");                                                  // Enter adds a line; it never starts a build
+    await expect(page).toHaveURL(/\/new\/review$/);
+    await page.getByRole("button", { name: "Start over" }).click();
+  });
+
+  test("a preset that can't be built says why on its card", async ({ page }) => {
+    await page.goto("/new");
+    await expect(page.getByRole("heading", { name: "Kiln gallery" })).toBeVisible();
+    const reasons = page.getByTestId("preset-reason");
+    await expect(reasons.first()).toContainText(/Remove or change the choices marked .+ to build this game\./);
   });
 });

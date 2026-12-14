@@ -32,13 +32,13 @@ export default function LibraryPage() {
   return (
     <div>
       <div className="page-head">
-        <div><h1>Library</h1><p>Games you saved or played on this computer. Last-played times come from real launches.</p></div>
+        <div><h1>Library</h1><p>Games you saved or played on this computer.</p></div>
         <LinkButton href="/discover" icon="discover">Find games</LinkButton>
       </div>
       {loaded.data === null && loaded.loading ? <Loading label="Loading library" lines={4} /> : null}
       {loaded.data === null && loaded.error ? <LoadFailed error={loaded.error} onRetry={loaded.reload} what="your library" /> : null}
       {loaded.data && entries.length === 0 ? (
-        <Empty title="Your library is empty" action={<LinkButton href="/discover" variant="primary">Browse local games</LinkButton>}>
+        <Empty title="Your library is empty" action={<LinkButton href="/discover" variant="primary">Browse games on this computer</LinkButton>}>
           Save a game from its page, or play one, and it will appear here.
         </Empty>
       ) : null}
@@ -52,9 +52,9 @@ export default function LibraryPage() {
               <ReleaseBadges release={release} />
               <div className="row-tight">
                 {release.in_library ? <Badge kind="accent">Saved</Badge> : <Badge>Recently played</Badge>}
-                {release.installed ? <Badge kind="success">Installed</Badge> : <Badge kind="error">Package missing</Badge>}
+                {release.installed ? <Badge kind="success">Installed</Badge> : <Badge kind="error">Files missing</Badge>}
               </div>
-              <span className="small muted">Last played: {release.last_played ? formatWhen(release.last_played) : "not yet"} · revision {release.revision}</span>
+              <span className="small muted">Last played: {release.last_played ? formatWhen(release.last_played) : "not yet"}</span>
             </div>
             <div className="card-actions">
               <Button variant="primary" icon="play" disabled={!release.installed || !release.compatible || launch.active}

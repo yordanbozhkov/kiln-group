@@ -13,13 +13,13 @@ async function targets(page: import("@playwright/test").Page): Promise<Target[]>
   const showcase = releases.find((r) => r.summary.title === "Afterlight") ?? releases[0];
   const base = `/projects/${project.id}`;
   return [
-    { name: "01-home", path: "/", ready: "Build the game you've always wanted to play." },
+    { name: "01-home", path: "/", ready: "Build a small game and play it on this PC." },
     { name: "02-new-game-start", path: "/new", ready: "Start from a preset, or build your own" },
     { name: "02b-new-game-camera", path: "/new/camera", ready: "How will players see the world?" },
     { name: "02c-new-game-genre", path: "/new/genre", ready: "What kind of game is it?" },
     { name: "02d-new-game-look", path: "/new/look", ready: "How should it look and feel?" },
     { name: "02e-new-game-world", path: "/new/world", ready: "Where does it take place?" },
-    { name: "02f-new-game-review", path: "/new/review", ready: "Ready to fire?" },
+    { name: "02f-new-game-review", path: "/new/review", ready: "Review your game" },
     { name: "03-projects", path: "/projects", ready: "Projects" },
     { name: "04-studios", path: "/studios", ready: "Studios" },
     { name: "05-discover", path: "/discover", ready: "Discover" },
@@ -39,8 +39,9 @@ async function targets(page: import("@playwright/test").Page): Promise<Target[]>
     { name: "17c-options-controls", path: "/settings", tab: "Controls", ready: "Controls" },
     { name: "17d-options-storage", path: "/settings", tab: "Storage and data", ready: "Storage and data" },
     { name: "18-usage", path: "/usage", ready: "Usage" },
-    { name: "19-download", path: "/download", ready: "Native runtime" },
+    { name: "19-download", path: "/download", ready: "The Kiln player" },
     { name: "20-docs", path: "/docs", ready: "Known limitations" },
+    { name: "20b-docs-parents", path: "/docs/parents", ready: "For parents and teachers" },
     { name: "21-community", path: "/community", ready: "Community" },
     { name: "24-profile", path: "/profile", ready: "Builder profile" },
     { name: "25-component-preview", path: "/docs/components", ready: "Component preview" },

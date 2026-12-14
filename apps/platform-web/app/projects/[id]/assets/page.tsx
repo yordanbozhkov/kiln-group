@@ -7,7 +7,7 @@ import type { Asset, Capabilities, Entity, PrefabPart } from "@/lib/types";
 import { InventoryGrid, LoadFailed } from "@/components/game-ui";
 import type { InventoryItem, InventoryType } from "@/components/game-ui";
 import { useProject } from "@/components/project";
-import { Badge, Button, ConfirmDialog, Dialog, Field, IconButton, Loading, Notice, NumberField, useLoad } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, Dialog, ErrorDetails, Field, IconButton, Loading, Notice, NumberField, useLoad } from "@/components/ui";
 
 interface AssetsResponse {
   assets: Asset[]; total: number; catalogue_version: string; categories: string[];
@@ -91,7 +91,7 @@ function PlaceDialog({ asset, onClose }: { asset: Asset; onClose: () => void }) 
           </>
         ) : null}
       </div>
-      {lastError ? <Notice kind="error" title="This placement isn't valid">{lastError.message}. Nothing was changed.</Notice> : null}
+      {lastError ? <Notice kind="error" title="This placement isn't valid">{lastError.message}. Nothing was changed. Change the position or the object, then place it again.<ErrorDetails error={lastError} /></Notice> : null}
       <p className="small muted">The placement is validated (bounds, water, overlaps, required modules) before it is saved as a new revision. Fine positioning is easier in the native editor.</p>
     </Dialog>
   );
@@ -145,7 +145,7 @@ export default function AssetStudioPage() {
         </div>
         {provenance ? <p className="small muted">{provenance.note} Licence: {provenance.license}. Allowed uses: {provenance.allowed_uses.map((u) => titleCase(u)).join(", ")}.</p> : null}
         {loaded.data === null && loaded.loading ? <Loading label="Loading catalogue" lines={4} /> : null}
-        {loaded.data === null && loaded.error ? <LoadFailed error={loaded.error} onRetry={loaded.reload} what="the asset catalogue" /> : null}
+        {loaded.data === null && loaded.error ? <LoadFailed error={loaded.failure ?? loaded.error} onRetry={loaded.reload} what="the asset catalogue" /> : null}
         {loaded.data ? (
           <InventoryGrid items={items} selectedId={selectedId} onSelect={setSelectedId} useDisabled={busy}
             onUse={(item) => { const asset = byId.get(item.id); if (asset) setPlacing(asset); }}

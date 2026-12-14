@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, errorMessage, newKey } from "@/lib/api";
 import type { DirectorProposal, Job, MutationResult } from "@/lib/types";
 import { Art, ConceptTag } from "./Art";
 import { useProject } from "./project";
-import { Badge, Button, Diagnostics, Field, Icon, IconButton, Notice } from "./ui";
+import { Badge, Button, Diagnostics, ErrorDetails, Field, Icon, IconButton, Notice, usePoller } from "./ui";
 
 function show(value: unknown): string {
   if (value === null || value === undefined) return "none";
@@ -25,8 +26,14 @@ const EXAMPLES = ["make it dusk", "more trees", "set walk speed to 6", "add a cr
 interface Turn {
   id: number; text: string;
   status: "thinking" | "offer" | "unsupported" | "error" | "applied" | "declined";
-  proposal?: DirectorProposal; error?: string; revision?: number;
+  proposal?: DirectorProposal; error?: string; failure?: unknown; revision?: number;
 }
+/** The id of the panel, for the `aria-controls` of the button that opens it. */
+export const DIRECTOR_PANEL_ID = "kiln-director";
+/** At this width and below the panel is a sheet over the page, and the page behind it is switched off. */
+const SHEET = "(max-width: 900px)";
+/** The parts of the page that are switched off while the sheet is open. The panel itself is outside all of them. */
+const BEHIND = ".skip-link, .site-header, .hotbar-strip, #main, .footer";
 
 /** What an offer will change, as a short phrase for the toast: "time of day changed, walk speed changed". */
 function changeList(proposal: DirectorProposal): string {
@@ -39,20 +46,24 @@ export function DirectorAvatar({ state, size = 56 }: { state: DirectorState; siz
 }
 
 /**
- * Kiln Director as a companion panel: docked on the right on wide screens, a bottom sheet on narrow ones. It proposes
- * scoped, typed changes as quest offers. Nothing is applied until the builder chooses Apply.
+ * Kiln Director as a companion panel. On a wide screen it is docked on the right, below the header, and the page
+ * beside it stays usable. At 900 px and below it is a sheet over the page: the page behind it cannot be reached by
+ * Tab or by a screen reader until the sheet is closed. It proposes scoped, typed changes as quest offers. Nothing is
+ * applied until the builder chooses Apply. While focus is anywhere in the panel, single-key shortcuts are off.
  */
 export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { project, mutate, busy } = useProject();
   const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [building, setBuilding] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const counter = useRef(0);
   const input = useRef<HTMLTextAreaElement | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const thinking = turns.some((t) => t.status === "thinking");
   const last = turns[turns.length - 1];
   const state: DirectorState = thinking ? "thinking" : building ? "building" : last?.status === "unsupported" ? "cant" : "idle";
+  const toBox = useCallback(() => { window.requestAnimationFrame(() => input.current?.focus()); }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -61,17 +72,35 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
     return () => { document.body.classList.remove("has-companion"); window.clearTimeout(focus); };
   }, [open]);
 
+  useEffect(() => {
+    const query = window.matchMedia(SHEET);
+    const read = () => setSheet(query.matches);
+    read();
+    query.addEventListener("change", read);
+    return () => query.removeEventListener("change", read);
+  }, []);
+
+  // As a sheet the panel is modal: everything behind it is inert until it closes.
+  useEffect(() => {
+    if (!open || !sheet) return;
+    const behind = Array.from(document.querySelectorAll<HTMLElement>(BEHIND)).filter((el) => !el.inert);
+    behind.forEach((el) => { el.inert = true; });
+    return () => { behind.forEach((el) => { el.inert = false; }); };
+  }, [open, sheet]);
+
   // "Building" is real: it is true only while the job list says a build of this project is queued or running.
+  const poller = usePoller(2500);
   useEffect(() => {
     if (!open) return;
-    let stopped = false;
-    const check = () => api<{ jobs: Job[] }>(`/jobs?project_id=${project.id}`).then((res) => {
-      if (!stopped) setBuilding(res.jobs.some((j) => j.state === "queued" || j.state === "running" || j.state === "cancel_requested"));
-    }, () => undefined);
-    void check();
-    const timer = window.setInterval(check, 2500);
-    return () => { stopped = true; window.clearInterval(timer); };
-  }, [open, project.id]);
+    const check = async (signal?: AbortSignal) => {
+      const res = await api<{ jobs: Job[] }>(`/jobs?project_id=${project.id}`, { signal });
+      setBuilding(res.jobs.some((j) => j.state === "queued" || j.state === "running" || j.state === "cancel_requested"));
+      return true;
+    };
+    void check().catch(() => undefined);
+    poller.start(check);
+    return poller.stop;
+  }, [open, poller, project.id]);
 
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [turns]);
 
@@ -87,9 +116,12 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
       const proposal = await api<DirectorProposal>(`/projects/${project.id}/director`, { method: "POST", body: { text: asked } });
       patch(id, { status: proposal.status === "proposal" ? "offer" : "unsupported", proposal });
     } catch (err) {
-      patch(id, { status: "error", error: errorMessage(err) });
+      patch(id, { status: "error", error: errorMessage(err), failure: err });
     }
+    toBox();
   };
+  /** Puts a suggested instruction in the box, ready to send or change. Nothing is sent until the builder sends it. */
+  const suggest = (suggestion: string) => { setText(suggestion); toBox(); };
 
   const apply = async (turn: Turn) => {
     const proposal = turn.proposal;
@@ -100,14 +132,19 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
         command: cmd.command, command_version: 1, project_id: project.id, parameters: cmd.parameters,
         idempotency_key: newKey("director"),
       }, index === proposal.commands.length - 1 ? `Applied: ${changeList(proposal)}.` : undefined);
-      if (!result) return;
+      if (!result) { toBox(); return; }
     }
     if (result) patch(turn.id, { status: "applied", revision: result.revision });
+    // The Apply button is gone now. Focus goes back to the text box, so the next key is typed there and not sent to
+    // the page as a shortcut.
+    toBox();
   };
+  const decline = (turn: Turn) => { patch(turn.id, { status: "declined" }); toBox(); };
 
   if (!open) return null;
-  return (
-    <aside className="companion" aria-label="Kiln Director" data-testid="companion" data-state={state}
+  return createPortal(
+    <aside id={DIRECTOR_PANEL_ID} className="companion" aria-label="Kiln Director" data-testid="companion" data-state={state} data-keyboard-layer=""
+      role={sheet ? "dialog" : undefined} aria-modal={sheet ? true : undefined}
       onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
       <div className="companion-head">
         <DirectorAvatar state={state} />
@@ -132,16 +169,27 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
               <div className="turn-you">{turn.text}</div>
               <span className="turn-who">Kiln Director</span>
               {turn.status === "thinking" ? <p className="small muted">Working out the change…</p> : null}
-              {turn.status === "error" ? <Notice kind="error" title="The request failed">{turn.error}</Notice> : null}
+              {turn.status === "error" ? (
+                <Notice kind="error" title="Kiln Director couldn't answer" live={false}>
+                  {turn.error} Nothing was changed.<ErrorDetails error={turn.failure ?? turn.error} />
+                </Notice>
+              ) : null}
               {turn.status === "unsupported" && proposal ? (
-                <Notice kind="warning" title="Can't do that yet">
+                <Notice kind="warning" title="Can't do that yet" live={false}>
                   <p>{proposal.message}</p>
+                  {(proposal.suggestions ?? []).length > 0 ? (
+                    <div className="chips" role="group" aria-label="Closest instructions that work" style={{ marginTop: 8 }}>
+                      {(proposal.suggestions ?? []).map((s) => <button key={s} type="button" className="chip" onClick={() => suggest(s)}>{s}</button>)}
+                    </div>
+                  ) : null}
+                  {(proposal.suggestions ?? []).length > 0 ? <p className="small muted" style={{ marginTop: 6 }}>Choosing one puts it in the box. It is sent only when you send it.</p> : null}
                   {proposal.supported ? (
                     <details style={{ marginTop: 8 }}>
                       <summary>What Kiln Director understands</summary>
                       <ul className="small mono" style={{ marginTop: 8, display: "grid", gap: 4 }}>{proposal.supported.map((s) => <li key={s}>{s}</li>)}</ul>
                     </details>
                   ) : null}
+                  {proposal.note ? <p className="small muted" style={{ marginTop: 8 }}>{proposal.note}</p> : null}
                 </Notice>
               ) : null}
               {proposal && proposal.status === "proposal" ? (
@@ -163,12 +211,29 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
                     })}
                   </ul>
                   {proposal.note ? <p className="small muted">{proposal.note}</p> : null}
-                  {blocked ? <Notice kind="error" title="This change would make the game invalid"><Diagnostics items={proposal.blocked ?? []} /></Notice> : null}
-                  {stale ? <Notice kind="warning">The project changed since this offer was made. Ask again.</Notice> : null}
+                  {(proposal.skipped ?? []).length > 0 ? (
+                    <div className="offer-skipped" data-testid="offer-skipped">
+                      <strong className="small">Left out of this offer</strong>
+                      <ul className="stack-sm" aria-label="Parts of the request that were left out">
+                        {(proposal.skipped ?? []).map((part, i) => (
+                          <li key={`${i}-${part.text}`} className="small">
+                            <span>“{part.text}”: {part.message}</span>
+                            {(part.suggestions ?? []).length > 0 ? (
+                              <span className="chips" role="group" aria-label={`Closest instructions for “${part.text}”`} style={{ marginTop: 4 }}>
+                                {(part.suggestions ?? []).map((s) => <button key={s} type="button" className="chip" onClick={() => suggest(s)}>{s}</button>)}
+                              </span>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  {blocked ? <Notice kind="error" title="This change would make the game invalid" live={false}><Diagnostics items={proposal.blocked ?? []} /></Notice> : null}
+                  {stale ? <Notice kind="warning" live={false}>The project changed since this offer was made. Ask again.</Notice> : null}
                   {turn.status === "offer" ? (
                     <div className="row-tight">
                       <Button variant="primary" onClick={() => apply(turn)} loading={busy} disabled={stale || blocked}>Apply</Button>
-                      <Button onClick={() => patch(turn.id, { status: "declined" })} disabled={busy}>Decline</Button>
+                      <Button onClick={() => decline(turn)} disabled={busy}>Decline</Button>
                     </div>
                   ) : turn.status === "applied" ? (
                     <p className="small"><Icon name="check" size={12} /> Applied as revision {turn.revision}. Undo is in the project header.</p>
@@ -181,15 +246,16 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
       </div>
       <form className="companion-form" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
         <Field label="What should change?" hint="One instruction at a time, for example “make it dusk” or “set walk speed to 6”.">
-          {(id, describedBy) => <textarea id={id} ref={input} aria-describedby={describedBy} className="textarea" style={{ minHeight: 64 }} maxLength={500}
+          {(id, describedBy) => <textarea id={id} ref={input} aria-label="What should change?" aria-describedby={describedBy} className="textarea" style={{ minHeight: 64 }} maxLength={500}
             value={text} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void ask(); } }} />}
         </Field>
-        <div className="chips" aria-label="Examples">
+        <div className="chips" role="group" aria-label="Examples">
           {EXAMPLES.map((example) => <button key={example} type="button" className="chip" onClick={() => { setText(example); input.current?.focus(); }}>{example}</button>)}
         </div>
         <Button variant="primary" type="submit" loading={thinking} disabled={text.trim().length === 0}>Propose change</Button>
       </form>
-    </aside>
+    </aside>,
+    document.body,
   );
 }

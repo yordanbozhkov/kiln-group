@@ -6,11 +6,11 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { api } from "@/lib/api";
 import { formatBytes, titleCase } from "@/lib/format";
 import { SOUND_SET_READY, soundMutedBy } from "@/lib/sound";
-import type { DiagnosticsReport, KilnSettings } from "@/lib/types";
+import type { DiagnosticsReport, Health, KilnSettings } from "@/lib/types";
 import { LoadFailed } from "@/components/game-ui";
 import { SHORTCUT_ACTIONS, SHORTCUT_DEFAULTS, SHORTCUT_RESERVED, keyLabel, usePrefs } from "@/components/Prefs";
 import type { ShortcutAction } from "@/components/Prefs";
-import { Badge, Button, ConfirmDialog, ErrorState, Icon, Key, Loading, Notice, useLoad, useToast } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, ErrorState, Icon, Key, Loading, Notice, useLoad, usePageTitle, useToast } from "@/components/ui";
 
 const TABS = [
   { id: "video", label: "Video", icon: "show" },
@@ -56,6 +56,9 @@ export default function OptionsPage() {
   const [name, setName] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
   const diagnostics = useLoad<DiagnosticsReport>(tab === "storage" ? "diagnostics" : null, (signal) => api("/diagnostics", { signal }));
+  // Which build this is: the version and commit the local service reports about itself.
+  const health = useLoad<Health>("health", (signal) => api("/health", { signal }));
+  usePageTitle(`${TABS.find((t) => t.id === tab)?.label ?? "Options"} · Options`);
 
   useEffect(() => {
     const fromHash = () => { const id = window.location.hash.slice(1); if (TABS.some((t) => t.id === id)) setTab(id as TabId); };
@@ -68,24 +71,27 @@ export default function OptionsPage() {
     const error = await prefs.save(patch);
     if (error) { setProblem({ key, message: error }); setSaved(null); return false; }
     setProblem(null); setSaved(key);
+    if (key === "display_name") window.dispatchEvent(new Event("kiln:progress"));      // the header chip and the profile show the new name
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setSaved(null), 2500);
     return true;
   }, [prefs]);
 
-  // Rebinding: after "Change", the next key pressed becomes the shortcut. Esc cancels.
+  // Rebinding: after "Change", the next key pressed becomes the shortcut. Esc cancels. Tab is left alone, so the
+  // keyboard can always leave the button, and leaving it (by Tab or a click elsewhere) cancels.
   useEffect(() => {
     if (!listening || !settings) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Tab") return;
       e.preventDefault(); e.stopPropagation();
       if (e.key === "Escape") { setListening(null); return; }
-      if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
+      if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
       const key = e.key.toLowerCase();
       setListening(null);
-      if (key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) { setProblem({ key: `bind-${listening}`, message: "Use a single letter, digit or punctuation key, without Ctrl or Alt." }); return; }
-      if (SHORTCUT_RESERVED.includes(key)) { setProblem({ key: `bind-${listening}`, message: `${key} switches studios and picks cards, so it can't be rebound.` }); return; }
-      const clash = SHORTCUT_ACTIONS.find((a) => a.id !== listening && prefs.keyFor(a.id) === key);
-      if (clash) { setProblem({ key: `bind-${listening}`, message: `${keyLabel(key)} is already used for “${clash.label}”.` }); return; }
+      if (key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) { setProblem({ key: `bind-${listening}`, message: "Use one letter, digit or punctuation key. Combinations with Ctrl or Alt cannot be saved yet. To stop single keys from firing, turn single-key shortcuts off above." }); return; }
+      if (SHORTCUT_RESERVED.includes(key)) { setProblem({ key: `bind-${listening}`, message: `${key} opens studios and picks cards, so it can't be rebound. Choose another key.` }); return; }
+      const clash = SHORTCUT_ACTIONS.find((a) => a.id !== listening && prefs.rebindable(a.id) && prefs.keyFor(a.id) === key);
+      if (clash) { setProblem({ key: `bind-${listening}`, message: `${keyLabel(key)} is already used for “${clash.label}”. Choose another key, or change that one first.` }); return; }
       const next = { ...settings.shortcuts, [listening]: key };
       if (SHORTCUT_DEFAULTS[listening] === key) delete next[listening];
       void change(`bind-${listening}`, { shortcuts: next });
@@ -193,15 +199,27 @@ export default function OptionsPage() {
                 <div className="spread"><h2 className="title-s">Controls</h2>
                   <Button variant="ghost" disabled={Object.keys(settings.shortcuts).length === 0} onClick={() => void change("shortcuts-all", { shortcuts: {} })}>Reset to default</Button></div>
                 <span className="saved-tick" role="status">{saved === "shortcuts-all" ? <><Icon name="check" size={12} />Saved</> : null}</span>
-                <p className="small muted">Choose Change, then press the key you want. Esc cancels. Shortcuts never fire while you are typing in a field.</p>
-                {SHORTCUT_ACTIONS.map((a) => {
+                <Row group id="setting-single_keys" label="Single-key shortcuts" saved={saved === "single_keys"}
+                  hint="Off means no single letter, digit or symbol does anything in Kiln: the keys in the list below, 1 to 6 and E. Tab, Enter, Esc, the arrow keys, F6 and Ctrl+Z keep working. This choice is kept in this browser.">
+                  <div className="segmented" role="group" aria-labelledby="setting-single_keys-label" aria-describedby="setting-single_keys-hint">
+                    {([true, false] as const).map((on) => (
+                      <button key={String(on)} type="button" aria-pressed={prefs.singleKeys === on}
+                        onClick={() => { prefs.setSingleKeys(on); setProblem(null); setSaved("single_keys"); if (timer.current !== null) window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setSaved(null), 2500); }}>
+                        {on ? "On" : "Off"}</button>
+                    ))}
+                  </div>
+                </Row>
+                <p className="small muted">Choose Change, then press the key you want. Esc cancels, and so does moving away with Tab. Single-key shortcuts never fire while you are typing in a field, while a dialog, a menu or Kiln Director is open, or with Ctrl, Alt or the Windows key held.</p>
+                {SHORTCUT_ACTIONS.filter((a) => prefs.rebindable(a.id)).map((a) => {
                   const key = prefs.keyFor(a.id);
                   const changed = key !== SHORTCUT_DEFAULTS[a.id];
                   return (
                     <Row group key={a.id} id={`bind-${a.id}`} label={a.label} hint={a.where} saved={saved === `bind-${a.id}`}>
                       <div className="bind" role="group" aria-labelledby={`bind-${a.id}-label`}>
                         <Key large>{keyLabel(key)}</Key>
-                        <Button data-listening={listening === a.id} aria-label={listening === a.id ? `Press a key for ${a.label}. Esc cancels.` : `Change the key for ${a.label}, now ${keyLabel(key)}`} onClick={() => { setProblem(null); setListening(listening === a.id ? null : a.id); }}>
+                        <Button data-listening={listening === a.id} aria-label={listening === a.id ? `Press a key for ${a.label}. Esc cancels.` : `Change the key for ${a.label}, now ${keyLabel(key)}`}
+                          onBlur={() => { if (listening === a.id) setListening(null); }}
+                          onClick={() => { setProblem(null); setListening(listening === a.id ? null : a.id); }}>
                           {listening === a.id ? "Press a key…" : "Change"}</Button>
                         {changed ? <Button variant="ghost" aria-label={`Reset ${a.label} to ${keyLabel(SHORTCUT_DEFAULTS[a.id])}`}
                           onClick={() => { const next = { ...settings.shortcuts }; delete next[a.id]; void change(`bind-${a.id}`, { shortcuts: next }); }}>Reset</Button> : null}
@@ -212,12 +230,21 @@ export default function OptionsPage() {
                 })}
                 <h3 className="label-display" style={{ marginTop: 16 }}>Fixed shortcuts</h3>
                 <div className="shortcut-list">
-                  <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Switch studio. In New game, <Key>1</Key>–<Key>9</Key> pick a card</span>
+                  {SHORTCUT_ACTIONS.filter((a) => !prefs.rebindable(a.id)).map((a) => {
+                    const key = prefs.keyFor(a.id);
+                    return [
+                      <span className="keys" key={`${a.id}-key`}>{key ? <Key>{keyLabel(key)}</Key> : <span className="small muted">No key</span>}</span>,
+                      <span key={`${a.id}-what`}>{a.label}. {a.where}{key ? "" : `. Its key, ${keyLabel(SHORTCUT_DEFAULTS[a.id])}, is in use for a shortcut above`}</span>,
+                    ];
+                  })}
+                  <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Open a studio, in a project. In New game, number keys pick a card</span>
                   <span className="keys"><Key>E</Key></span><span>Place the selected asset, in Asset Studio</span>
                   <span className="keys"><Key>Enter</Key></span><span>Fire it, in the prompt console and on Review</span>
-                  <span className="keys"><Key>Esc</Key></span><span>Close a dialog or Kiln Director; go back a step in New game</span>
-                  <span className="keys"><Key>Ctrl</Key>+<Key>Z</Key></span><span>Undo the last change to a project</span>
+                  <span className="keys"><Key>Esc</Key></span><span>Close a dialog, a menu or Kiln Director</span>
+                  <span className="keys"><Key>Ctrl</Key>+<Key>Z</Key></span><span>Undo the last change to a project. <Key>Ctrl</Key>+<Key>Shift</Key>+<Key>Z</Key> redoes it</span>
+                  <span className="keys"><Key>F6</Key></span><span>Go to the newest notification on screen</span>
                 </div>
+                <p className="small muted">The keys for Continue, Fire it and Publish cannot be changed yet. Each gives way if you bind its key to a shortcut above.</p>
                 <p className="small muted">Movement and action keys inside a game are set by the runtime and can&apos;t be changed in this pre-alpha.</p>
               </>
             ) : null}
@@ -259,12 +286,12 @@ export default function OptionsPage() {
                     <div className="table-wrap" tabIndex={0} role="region" aria-label="Local storage table">
                       <table className="table">
                         <caption className="sr-only">Local storage by folder</caption>
-                        <thead><tr><th scope="col">Folder (.quanta/)</th><th scope="col">Files</th><th scope="col">Size</th></tr></thead>
+                        <thead><tr><th scope="col">Folder (in the data folder)</th><th scope="col">Files</th><th scope="col">Size</th></tr></thead>
                         <tbody>{Object.entries(d.storage).map(([folder, s]) => <tr key={folder}><td className="mono">{folder}</td><td>{s.files}</td><td>{formatBytes(s.bytes)}</td></tr>)}</tbody>
                       </table>
                     </div>
                     <p className="small muted">New game notes and builder progress are in the same local database; the notes can be cleared on the <Link className="link" href="/usage">Usage</Link> page.
-                      To remove all local data, stop Kiln and delete the <code>.quanta</code> folder in the repository. There is no in-app delete-everything button.</p>
+                      To remove all local data, stop Kiln and delete the data folder. The Start Kiln window names it on its “Data” line: a new install uses <code>%LOCALAPPDATA%\Kiln</code>, and an older one may use <code>.quanta</code> in the Kiln folder. There is no in-app delete-everything button.</p>
                   </div>
                 ) : null}
               </>
@@ -272,8 +299,15 @@ export default function OptionsPage() {
           </section>
         </div>
       ) : null}
+      <section className="about-build" aria-labelledby="about-build-title">
+        <h2 id="about-build-title" className="label-display">About this build</h2>
+        {health.data?.version
+          ? <p className="mono about-build-line" data-testid="build-identity">Version {health.data.version}{health.data.commit ? ` (commit ${health.data.commit})` : ""}</p>
+          : health.loading ? <p className="small muted">Reading the version…</p>
+          : <p className="small muted">The version could not be read{health.error ? " because Kiln’s local service did not answer. Check that Kiln is still running, then reload this page" : ""}.</p>}
+      </section>
       <ConfirmDialog open={confirmReset} title="Reset every option?" confirmLabel="Reset options" busy={busy} onClose={() => setConfirmReset(false)} onConfirm={reset}
-        body="Density, motion, graphics, game window, sounds, volume, shortcuts and your builder name go back to their defaults. Projects, releases, saves and progress are not affected." />
+        body="Density, motion, graphics, game window, sounds, volume, shortcuts (single-key shortcuts go back to on) and your builder name go back to their defaults. Projects, releases, saves and progress are not affected." />
     </div>
   );
 }

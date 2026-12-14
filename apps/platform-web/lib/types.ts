@@ -59,6 +59,8 @@ export interface ProjectSummary {
 export interface Project extends Omit<ProjectSummary, "title" | "genre" | "biome" | "new_game" | "builds" | "quests" | "latest_build" | "last_played"> {
   spec: GameSpec; revision_created_at: string; history: HistoryState; current_build: Release | null; builds: number;
   interpretation?: Interpretation | null; new_game?: NewGameInfo;
+  /** Where the description came from: typed into New game word for word, Kiln's summary of the starting choices, or written by the builder. */
+  description_from?: "prompt" | "kiln" | "written";
 }
 export interface Revision { revision: number; created_at: string; summary: string; kind: string; spec_hash?: string }
 
@@ -82,6 +84,8 @@ export interface Job {
   id: string; project_id: string; base_revision: number; state: "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled";
   stage: string | null; stages: JobStage[]; attempt: number; error: { code: string; message: string; details?: { diagnostics?: Diagnostic[] } } | null;
   release_id: string | null; created_at: string; updated_at: string; provider?: string; estimated?: number; actual?: number;
+  /** Set when a build request started nothing new: a build of this revision is still "running", or it is already "built". */
+  reused?: "running" | "built";
 }
 export interface Launch {
   id: string; kind: "play" | "playtest" | "editor" | "newgame"; release_id: string | null; project_id: string | null;
@@ -129,7 +133,21 @@ export interface DirectorProposal {
   commands?: { command: string; parameters: Record<string, unknown> }[];
   changes?: { label: string; before: unknown; after: unknown }[]; summary?: string; destructive?: boolean; note?: string;
   blocked?: Diagnostic[];
+  /** Parts of the request that were left out of the offer, each with the reason and the nearest edits that do work. */
+  skipped?: { text: string; message: string; suggestions?: string[] }[];
+  /** For a request that was not understood: the nearest instructions that are, written so they can be sent as they are. */
+  suggestions?: string[];
 }
+/** A deleted project: kept with every revision and build until it is restored (GET /projects/deleted). */
+export interface DeletedProject { id: string; name: string; deleted_at: string; current_revision: number }
+/** One game written to a folder by POST /releases/{id}/export, and the rows of GET /exports. */
+export interface GameExport {
+  release_id: string; title: string; path: string; folder: string; exported_at: string; bytes: number; player_checked: boolean;
+  start_file?: string; files?: number; licences?: string[];
+}
+export interface ExportList { exports: GameExport[]; folder: string; player_built: boolean }
+/** GET /health: which build of Kiln this is. `commit` is null when the build was not made from a git checkout. */
+export interface Health { status: string; version?: string; commit?: string | null; runtime_version?: string }
 export interface DiagnosticsReport {
   runtime_available: boolean; runtime_version: string; database_schema: number;
   counts: { projects: number; releases: number; listed_releases: number; jobs: number; library: number };

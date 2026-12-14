@@ -28,13 +28,14 @@ export function JobProgress({ job, stageNames, size = "medium", tip }: { job: Jo
     : job.state === "queued" ? "Waiting for the kiln" : "Firing your world.";
   const detail = live && runningStage ? `${STAGE_ACTIVITY[runningStage] ?? STAGE_LABELS[runningStage] ?? runningStage} Stage ${Math.min(finished + 1, stageNames.length)} of ${stageNames.length}.`
     : job.state === "failed" ? `Stopped at ${STAGE_LABELS[job.stage ?? ""] ?? "a stage"}. The details are below.` : undefined;
+  // One short line for screen readers, changed only when a stage finishes or the build ends.
+  const announce = job.state === "queued" ? "Build queued"
+    : live ? `${job.state === "cancel_requested" ? "Cancelling" : "Building"}, step ${Math.min(finished + 1, stageNames.length)} of ${stageNames.length}`
+    : job.state === "succeeded" ? "Build finished" : job.state === "failed" ? "Build failed" : "Build cancelled";
   return (
     <div className="stack">
-      <FiringLoader size={size} tip={live ? tip : undefined} stage={fireStage} title={title} detail={detail} progress={live ? finished / Math.max(1, stageNames.length) : undefined} />
-      <div className="spread">
-        <div className="row-tight"><JobStateBadge state={job.state} />{job.attempt > 1 ? <Badge>Attempt {job.attempt}</Badge> : null}</div>
-        <span className="small muted mono">{job.id}</span>
-      </div>
+      <FiringLoader size={size} tip={live ? tip : undefined} stage={fireStage} title={title} detail={detail} announce={announce} progress={live ? finished / Math.max(1, stageNames.length) : undefined} />
+      <div className="row-tight"><JobStateBadge state={job.state} />{job.attempt > 1 ? <Badge>Attempt {job.attempt}</Badge> : null}</div>
       <ol className="stage-list">
         {stageNames.map((name) => {
           const stage = done.get(name);
@@ -56,11 +57,18 @@ export function JobProgress({ job, stageNames, size = "medium", tip }: { job: Jo
       </ol>
       {job.state === "failed" && job.error ? (
         <Notice kind="error" title={job.error.message}>
-          <span className="small mono">{job.error.code}</span>
-          {job.error.details?.diagnostics ? <Diagnostics items={job.error.details.diagnostics.filter((d) => d.severity === "error")} /> : null}
+          {job.error.details?.diagnostics ? <Diagnostics items={job.error.details.diagnostics.filter((d) => d.severity === "error")} /> : <>No release was created. Fix what the message names, then fire it again.</>}
         </Notice>
       ) : null}
       {job.state === "cancelled" ? <Notice kind="warning" title="Build cancelled">Stages that finished are listed above. No release was created.</Notice> : null}
+      <details className="error-details">
+        <summary>Details</summary>
+        <dl>
+          <dt>Build id</dt><dd className="mono">{job.id}</dd>
+          {job.error ? <><dt>Code</dt><dd className="mono">{job.error.code}</dd></> : null}
+          {job.release_id ? <><dt>Release id</dt><dd className="mono">{job.release_id}</dd></> : null}
+        </dl>
+      </details>
     </div>
   );
 }

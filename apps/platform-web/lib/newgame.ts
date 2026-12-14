@@ -24,21 +24,55 @@ export interface Registry {
   dimensions: Dimension[]; defaults: Preset; options: RegistryOption[]; etag: string;
 }
 export interface CheckChoice { dimension: string; value: string; label: string; status: Status; note: string | null }
-export interface PresetCheck { overall: Status; overall_label: string; can_generate: boolean; choices: CheckChoice[]; blocking: CheckChoice[]; limits: CheckChoice[] }
+export interface PresetCheck {
+  overall: Status; overall_label: string; can_generate: boolean; choices: CheckChoice[]; blocking: CheckChoice[]; limits: CheckChoice[];
+  /** What to do when the choices can't be built, worded from the statuses that block them. Absent or null when buildable. */
+  reason?: string | null;
+}
 export interface PresetEntry { preset: Preset; check: PresetCheck; summary: string; saved_at?: string }
 export interface PresetList { registry_version: string; engine: string; gallery: PresetEntry[]; saved: PresetEntry[] }
 export interface Wish { dimension: string; value: string }
-export interface Conflict { field: string; mentioned: string; matched: string; kept: string; message: string }
+export interface Conflict { field: string; mentioned: string | number; matched: string; kept: string | number; message: string }
+
+// ---- what Kiln read in a description (POST /director/interpret and /presets/match) -----------------------------
+export interface ReadItem { field: string; value: string | number; source?: string; matched: string | null }
+export interface Understood { field: string; value: string | number; matched: string; close: boolean }
+export interface Negated { field: string; value: string | number | boolean; matched: string }
+export interface ReadingNote { code: string; message: string }
+/**
+ * One reading of a description. With New game choices (a `preset` in the request) it carries `understood` and
+ * `conflicts`; without them `interpreted` says where each value came from. Every list may be missing on an older API.
+ */
+export interface Reading {
+  status?: "ok" | "choice_required";
+  provider?: { id: string; label: string; ai: boolean };
+  fallback?: { from: string; reason: string };
+  understanding?: "full" | "partial" | "none";
+  interpreted?: ReadItem[];
+  understood?: Understood[];
+  conflicts?: Conflict[];
+  unsupported?: { term: string; message: string }[];
+  unrecognised?: string[];
+  negated?: Negated[];
+  notes?: ReadingNote[];
+  choices?: { field: string; options: string[]; reason: string }[];
+}
 
 export const SEVERITY: Record<Status, number> = { ready: 0, preview: 1, coming: 2, unavailable: 3 };
 export const UNKNOWN_NOTE = "Not in the capability registry";
+/** The fallback sentence for choices that can't be built. The API's `check.reason` is shown when it is there. */
 export const BLOCKED_REASON = "Remove or change the choices marked Coming to build this game.";
+/** Mirror of presets.blocked_reason: the sentence names the statuses that really block the build. */
+export function blockedReason(blocking: CheckChoice[], labels: Record<Status, string>): string | null {
+  const marks = (["coming", "unavailable"] as Status[]).filter((s) => blocking.some((c) => c.status === s)).map((s) => labels[s]);
+  return marks.length === 0 ? null : `Remove or change the choices marked ${marks.join(" or ")} to build this game.`;
+}
 export const REGISTRY_FAILED = "Couldn't load the game options. Check that the local service is running, then try again.";
-export const COMING_HINT = "Not built yet. Pick it and we'll note you want it.";
+export const COMING_HINT = "Not built yet. Pick it and we'll note you want it. A game can't be built while it is picked.";
 export const WISH_NOTE = "Not built yet. We'll note you want it.";
 
 // ---- steps ------------------------------------------------------------------------------------------------
-export interface StepDef { id: string; label: string; heading: string; groups: { dimension: string; heading?: string }[] }
+export interface StepDef { id: string; label: string; heading: string; note?: string; groups: { dimension: string; heading?: string }[] }
 export const STEPS: StepDef[] = [
   { id: "start", label: "Start", heading: "Start from a preset, or build your own", groups: [] },
   { id: "camera", label: "Camera", heading: "How will players see the world?", groups: [{ dimension: "camera" }] },
@@ -46,8 +80,10 @@ export const STEPS: StepDef[] = [
   { id: "look", label: "Look", heading: "How should it look and feel?", groups: [{ dimension: "art_style", heading: "Art style" }, { dimension: "time_of_day", heading: "Time of day" }, { dimension: "weather", heading: "Weather" }] },
   { id: "world", label: "World", heading: "Where does it take place?", groups: [{ dimension: "biome", heading: "Biome" }, { dimension: "world_size", heading: "Size" }, { dimension: "structure", heading: "Structure" }] },
   { id: "players", label: "Players", heading: "Who plays it?", groups: [{ dimension: "player_mode" }] },
-  { id: "platform", label: "Platform", heading: "Where will people play it?", groups: [{ dimension: "platform" }] },
-  { id: "review", label: "Review", heading: "Ready to fire?", groups: [] },
+  { id: "platform", label: "Platform", heading: "Where will people play it?",
+    note: "Today a Kiln game plays on a Windows PC with a keyboard and mouse. There is no phone, tablet or browser version yet.",
+    groups: [{ dimension: "platform" }] },
+  { id: "review", label: "Review", heading: "Review your game", groups: [] },
 ];
 export function stepHref(id: string): string { return id === "start" ? "/new" : `/new/${id}`; }
 export function stepOf(dimension: string): StepDef { return STEPS.find((s) => s.groups.some((g) => g.dimension === dimension)) ?? STEPS[0]; }
@@ -140,9 +176,10 @@ export function checkPreset(registry: Registry, preset: Preset): PresetCheck {
       : { dimension, value, label: value, status: "unavailable" as Status, note: UNKNOWN_NOTE };
   });
   const overall = choices.reduce<Status>((worst, c) => SEVERITY[c.status] > SEVERITY[worst] ? c.status : worst, "ready");
+  const blocking = choices.filter((c) => SEVERITY[c.status] >= SEVERITY.coming);
   return {
     overall, overall_label: registry.status_labels[overall], can_generate: SEVERITY[overall] <= SEVERITY.preview, choices,
-    blocking: choices.filter((c) => SEVERITY[c.status] >= SEVERITY.coming), limits: choices.filter((c) => c.status === "preview"),
+    blocking, limits: choices.filter((c) => c.status === "preview"), reason: blockedReason(blocking, registry.status_labels),
   };
 }
 
@@ -157,14 +194,17 @@ function labelOf(registry: Registry, dimension: string, value: string): string {
   return optionOf(registry, dimension, value)?.label ?? value;
 }
 
-/** An example first prompt built from the choices: "A forest survival game at dusk with gathering, crafting and quests". */
-export function promptPlaceholder(registry: Registry, preset: Preset): string {
-  const loops = preset.loops.map((l) => labelOf(registry, "loop", l).toLowerCase());
-  const list = loops.length <= 1 ? loops.join("") : `${loops.slice(0, -1).join(", ")} and ${loops[loops.length - 1]}`;
-  const article = /^[aeiou]/i.test(preset.world.biome) ? "An" : "A";
-  const time = labelOf(registry, "time_of_day", preset.mood.time_of_day).toLowerCase();
-  const when = preset.mood.time_of_day === "overcast" ? "under an overcast sky" : preset.mood.time_of_day === "day" ? "by day" : `at ${time}`;
-  return `${article} ${labelOf(registry, "biome", preset.world.biome).toLowerCase()} ${labelOf(registry, "genre", preset.genre).toLowerCase()} game ${when}${list ? ` with ${list}` : ""}`;
+/**
+ * An example for the Review description box. It only names what a description can change once the choices are made
+ * (how hilly the land is and how much grows on it), so the example itself is read in full.
+ */
+export const REVIEW_PLACEHOLDER = "For example: hilly, with lots of trees";
+
+/** The title a game gets until the builder types one: "Forest survival". The API names an untitled game the same way. */
+export function titleFromChoices(registry: Registry, preset: Preset): string {
+  const biome = optionOf(registry, "biome", preset.world.biome)?.label;
+  const genre = optionOf(registry, "genre", preset.genre)?.label;
+  return biome && genre ? `${biome} ${genre.toLowerCase()}`.slice(0, 48) : UNTITLED;
 }
 
 /** A line of chips text, as the API's summary: "Forest survival, first person, dusk, small". */
@@ -253,12 +293,20 @@ export async function loadRegistry(signal?: AbortSignal): Promise<LoadedRegistry
 }
 
 // ---- the choices in progress: kept for this browser tab -----------------------------------------------------------------
-export interface Source { kind: "blank" | "gallery" | "saved" | "remix" | "prompt"; preset: Preset | null; release_id?: string; game_title?: string }
+export interface Source {
+  kind: "blank" | "gallery" | "saved" | "remix" | "prompt" | "random"; preset: Preset | null; release_id?: string; game_title?: string;
+  /** For a description typed first: what the matcher found. "pending" until it answers, "failed" when it could not be asked. */
+  match?: "gallery" | "adjusted" | "blank" | "pending" | "failed";
+}
 export interface NewGameState {
   preset: Preset; title: string; prompt: string; wishes: Wish[]; source: Source;
   /** True once the builder has picked or typed anything. Leaving then asks first. */
   touched: boolean;
   opened_at: number; steps_changed: string[];
+  /** Steps the builder has opened. Only these get a tick in the step strip. */
+  visited: string[];
+  /** Dimensions the builder set by hand. Everything else is a default, or came from a preset or the description. */
+  picked: string[];
 }
 const STATE_KEY = "kiln.newgame";
 export const PROMPT_HANDOFF_KEY = "kiln.newgame.prompt";
@@ -266,7 +314,9 @@ export const PROMPT_HANDOFF_KEY = "kiln.newgame.prompt";
 export function loadState(): NewGameState | null {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(STATE_KEY) ?? "null") as NewGameState | null;
-    return saved && typeof saved === "object" && saved.preset && Array.isArray(saved.preset.loops) ? saved : null;
+    if (!(saved && typeof saved === "object" && saved.preset && Array.isArray(saved.preset.loops))) return null;
+    // Choices saved before these lists existed: nothing is claimed as visited or picked by hand.
+    return { ...saved, visited: Array.isArray(saved.visited) ? saved.visited : [], picked: Array.isArray(saved.picked) ? saved.picked : [] };
   } catch { return null; }
 }
 export function saveState(state: NewGameState): void {
@@ -276,6 +326,80 @@ export function clearState(): void {
   try { window.sessionStorage.removeItem(STATE_KEY); } catch { /* nothing to clear */ }
 }
 export function freshState(registry: Registry): NewGameState {
-  return { preset: registry.defaults, title: "", prompt: "", wishes: [], source: { kind: "blank", preset: null }, touched: false, opened_at: Date.now(), steps_changed: [] };
+  return { preset: registry.defaults, title: "", prompt: "", wishes: [], source: { kind: "blank", preset: null }, touched: false,
+    opened_at: Date.now(), steps_changed: [], visited: [], picked: [] };
+}
+
+// ---- where each choice came from ------------------------------------------------------------------------------------
+/**
+ * yours: the builder picked it. preset: it is still the value of the preset (or remixed game) they started from.
+ * description: the matcher set it from the words typed on the home page. random: Randomise rolled it.
+ * default: nobody chose it; it is Kiln's starting value. swapped: put in place of a choice that can't be built.
+ */
+export type Provenance = "yours" | "preset" | "description" | "random" | "default" | "swapped";
+export const PROVENANCE_LABEL: Record<Provenance, string> = {
+  yours: "Your pick", preset: "From the preset", description: "From your description", random: "Picked at random",
+  default: "Default", swapped: "Swapped in",
+};
+function sameValues(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((v) => b.includes(v));
+}
+export function provenanceOf(registry: Registry, state: NewGameState, dimension: string): Provenance {
+  if (state.picked.includes(dimension)) return "yours";
+  const values = valuesOf(state.preset, dimension);
+  if (state.source.preset && sameValues(values, valuesOf(state.source.preset, dimension))) return "preset";
+  if (state.source.kind === "random") return "random";
+  if (sameValues(values, valuesOf(registry.defaults, dimension))) return "default";
+  return state.source.kind === "prompt" ? "description" : "swapped";
+}
+
+// ---- showing what was read ------------------------------------------------------------------------------------------------
+/** One name per setting, the same on every screen (the registry's own dimension labels). */
+export const FIELD_LABELS: Record<string, string> = {
+  biome: "Biome", genre: "Genre", lighting: "Time of day", size_m: "World size", loops: "Combat", hostile: "Enemies",
+  vegetation_density: "Plants and trees", elevation_m: "Terrain", template: "Starting point",
+};
+const WORLD_SIZE_NAMES: Record<number, string> = { 256: "Small", 512: "Medium" };
+/** "Medium, 512 m": the New game name and the measured size together, so the two never look like different things. */
+export function sizeName(size_m: number): string {
+  return WORLD_SIZE_NAMES[size_m] ? `${WORLD_SIZE_NAMES[size_m]}, ${size_m} m` : `${size_m} m`;
+}
+/** A read value in plain words: "forest", "Medium, 512 m", "dense", "hilly", "no combat". */
+export function readValue(field: string, value: string | number | boolean): string {
+  if (field === "size_m") return sizeName(Number(String(value).replace(/[^0-9.]/g, "")) || 0).toLowerCase();
+  if (field === "vegetation_density" && typeof value === "number") return value >= 0.7 ? "dense" : value <= 0.3 ? "sparse" : "medium";
+  if (field === "elevation_m" && typeof value === "number") return value >= 16 ? "hilly" : value <= 6 ? "flat" : "gentle";
+  if (field === "hostile") return value === "none" ? "none" : value === true || value === "enemies" ? "enemies" : String(value);
+  return String(value).replace(/_/g, " ");
+}
+
+/** The New game choice that would make a conflict go away, when this flow can change it. Null otherwise. */
+export interface ConflictSwitch { dimension: string; value: string; label: string }
+export function switchFor(registry: Registry, preset: Preset, conflict: Conflict): ConflictSwitch | null {
+  const mentioned = String(conflict.mentioned);
+  const pickable = (dimension: string, value: string | undefined): ConflictSwitch | null => {
+    const option = value === undefined ? null : optionOf(registry, dimension, value);
+    if (!option || SEVERITY[option.status] > SEVERITY.preview || valuesOf(preset, dimension).includes(option.value)) return null;
+    return { dimension, value: option.value, label: `Switch to ${option.label.toLowerCase()}` };
+  };
+  switch (conflict.field) {
+    case "biome": return pickable("biome", mentioned);
+    case "genre": return pickable("genre", mentioned);
+    case "lighting": return pickable("time_of_day", mentioned);
+    case "size_m": {
+      const metres = mentioned.replace(/[^0-9]/g, "");
+      const found = pickable("world_size", optionsOf(registry, "world_size").find((o) => new RegExp(`\\b${metres} m\\b`).test(`${o.description} ${o.note ?? ""}`))?.value);
+      return found && metres ? { ...found, label: `Switch to ${sizeName(Number(metres)).toLowerCase()}` } : null;
+    }
+    case "loops": {
+      const has = preset.loops.includes("combat");
+      const option = optionOf(registry, "loop", "combat");
+      if (!option || SEVERITY[option.status] > SEVERITY.preview) return null;
+      if (mentioned === "combat" && !has) return { dimension: "loop", value: "combat", label: "Add combat" };
+      if (mentioned === "no combat" && has && preset.loops.length > 1) return { dimension: "loop", value: "combat", label: "Remove combat" };
+      return null;
+    }
+    default: return null;
+  }
 }
 export const UNTITLED = "Untitled world";
