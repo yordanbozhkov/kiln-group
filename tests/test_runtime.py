@@ -3,6 +3,7 @@
 Covers AC05 (data-only packages), AC06 (rejection before load), AC07 (same runtime, different specs),
 AC10/AC11 (domain invariants and save integrity, via the in-engine unit tests) and AC19 (no game-specific code).
 """
+import copy
 import json
 import os
 import re
@@ -195,6 +196,28 @@ def test_correctly_hashed_but_semantically_invalid_spec_rejected(tmp_path, packa
     expect_rejected(tmp_path, package, "package.game_invalid")
 
 
+_STORM = {"id": "storm", "event": "timer.completed", "seconds": 600, "condition": {"type": "always"},
+          "action": {"type": "fail_session", "message": "The storm caught you."}, "frequency": "once_per_session"}
+
+
+def test_a_game_with_rules_v2_loads_when_it_declares_runtime_0_1_2(tmp_path, fixtures):
+    """3.4: the compiler raises the declared runtime for rules v2 and the runtime accepts the package."""
+    from quanta_engine import RULES_RUNTIME_VERSION
+    spec = copy.deepcopy(fixtures["afterlight"])
+    spec["runtime_version"] = RULES_RUNTIME_VERSION
+    spec["rules"].append(dict(_STORM))
+    path = compiler.compile_spec(spec, tmp_path / "out")["path"]
+    code, result, out = run_runtime("validate", tmp_path, path)
+    assert code == 0 and result["ok"], out
+
+
+def test_rules_v2_behind_an_older_declared_runtime_are_refused(tmp_path, package):
+    reseal(package, mutate_game=lambda g: g["rules"].append(dict(_STORM)))
+    expect_rejected(tmp_path, package, "package.game_invalid")
+    code, result, out = run_runtime("validate", tmp_path, package)
+    assert "rules added in runtime 0.1.2" in json.dumps(result), result
+
+
 def test_manifest_identity_must_match_spec(tmp_path, package):
     reseal(package, mutate_manifest=lambda m: m.update(project_id="someone-else"))
     expect_rejected(tmp_path, package, "package.identity")
@@ -235,13 +258,29 @@ def test_save_persists_and_is_release_scoped(tmp_path, packages):
     assert code == 0 and second["load_message"] == "Save loaded" and second["ok"], out
     assert second["inventory"] == first["inventory"] and second["sim_seconds"] >= first["sim_seconds"]
     assert second["event_count"] < first["event_count"]
-    # The same save offered to a different release is refused, and that game still plays from a clean state.
+    # The same save offered to a different game is refused, and that game still plays from a clean state.
     other_dir = tmp_path / "saves" / "other"
     other_dir.mkdir(parents=True)
     shutil.copyfile(save_dir / "save.json", other_dir / "save.json")
     code, third, out = run_runtime("test", tmp_path, packages["showcase_sector_17"], extra=["--save-dir=" + other_dir.as_posix()])
-    assert "different release" in third["load_message"], third["load_message"]
+    assert "different game" in third["load_message"], third["load_message"]
     assert code == 0 and third["ok"] and "camp_kit" not in third["inventory"]
+
+
+def test_a_save_survives_publishing_a_new_version_of_the_game(tmp_path, fixtures):
+    """3.7: the next release of the same game carries the progress over (the API keeps one save folder per game)."""
+    first_pkg = compiler.compile_spec(copy.deepcopy(fixtures["afterlight"]), tmp_path / "v1")["path"]
+    spec = copy.deepcopy(fixtures["afterlight"])
+    spec["revision"] += 1
+    spec["title"] += " (second version)"
+    second_pkg = compiler.compile_spec(spec, tmp_path / "v2")["path"]
+    save_dir = tmp_path / "saves" / "game"
+    code, first, out = run_runtime("test", tmp_path, first_pkg, extra=["--save-dir=" + save_dir.as_posix()])
+    assert code == 0 and first["saved"] is True, out
+    code, second, out = run_runtime("test", tmp_path, second_pkg, extra=["--save-dir=" + save_dir.as_posix()])
+    assert second["release_id"] != first["release_id"]
+    assert code == 0 and second["load_message"] == "Progress carried over from the previous version", second["load_message"]
+    assert second["ok"] and second["inventory"] == first["inventory"] and second["event_count"] < first["event_count"], out
 
 
 def test_corrupt_save_falls_back_cleanly(tmp_path, packages):

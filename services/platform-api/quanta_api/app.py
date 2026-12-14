@@ -1114,15 +1114,11 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         info = {"relayout": False}
 
         def build(current: dict):
-            candidate = dict(copy.deepcopy(current["spec"]), world=copy.deepcopy(cfg))
-            diags, _world = full_diagnostics(candidate)
-            if semantic.has_errors(diags):          # the result is validated again by mutate() either way
-                try:
-                    candidate = director.relayout(current["spec"], cfg)
-                    info["relayout"] = True
-                except ValueError as exc:
-                    raise ApiError(422, "director.placement_failed",
-                                   "This world has no room for the game's objects: %s" % exc, details={"diagnostics": diags})
+            # The same engine function Kiln Director's world edits use; the result is validated again by mutate().
+            try:
+                candidate, info["relayout"] = director.change_world(current["spec"], cfg)
+            except ValueError as exc:
+                raise ApiError(422, "director.placement_failed", "This world has no room for the game's objects: %s" % exc)
             return candidate, "Updated world settings" + (" and re-placed objects" if info["relayout"] else ""), "edit", None
 
         result = mutate(owner, project_id, "world", key, canonical_hash({"world": cfg, "expected": expected}), expected, build)
@@ -1218,7 +1214,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             # checked, where a check can run) is not built again unless the request says rebuild: the finished job is
             # returned. Either way nothing new is queued or counted.
             build = None if rebuild else store.build_for(owner, project_id, expected)
-            if build is not None and build["runtime_version"] == RUNTIME_VERSION and \
+            # A game declares the lowest runtime it needs (semantic.required_runtime), so the question is whether the
+            # installed runtime accepts the build, not whether the two numbers are equal.
+            if build is not None and compiler.runtime_accepts(build["runtime_version"]) and \
                     (settings.data_dir / "releases" / build["manifest_hash"]).is_dir() and \
                     (build["runtime_validated"] or not bridge.available() or not settings.game_check_enabled):
                 done = store.job_for_release(owner, build["id"])
@@ -1437,7 +1435,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             except compiler.PackageError as exc:
                 raise ApiError(409, exc.code, "The installed package failed verification: %s" % exc)
             prefs = dict(SETTINGS_DEFAULTS, **store.get_settings(owner))
-            return 202, bridge.launch(owner, "play", path, ["--mode=play", "--save-dir=" + bridge.save_dir(release["manifest_hash"], owner).as_posix(),
+            return 202, bridge.launch(owner, "play", path, ["--mode=play", "--save-dir=" + bridge.save_dir(release["project_id"], owner, release["manifest_hash"]).as_posix(),
                                                             "--quality=" + prefs["graphics_quality"],
                                                             "--window=" + prefs["window_mode"]], release_id=release_id)
         return once(owner, "launch", idem, req_hash, work)

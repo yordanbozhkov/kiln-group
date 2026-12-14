@@ -43,16 +43,16 @@ def safe_name(title: str, fallback: str = "game") -> str:
     return name
 
 
-def start_file(name: str, manifest_hash: str) -> str:
+def start_file(name: str, project_id: str) -> str:
     """The .cmd a person double-clicks. It holds no title text beyond the already-safe name, and uses no shell
     features beyond starting the player next to it. Saves go to the player's own user folder, one folder per
-    game version, so the export folder can sit on read-only media."""
-    if not re.fullmatch(r"[0-9a-f]{64}", manifest_hash):
+    game, so the export folder can sit on read-only media and a newer export of the same game carries progress over."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", project_id):
         raise ExportError("package.reference", "Invalid package reference")
     return "\r\n".join([
         "@echo off",
         "rem Starts %s with the Kiln player in this folder. Saves go to your own user folder, not into this one." % name,
-        "set \"KILN_SAVES=%APPDATA%\\QuantaPreAlpha\\exported-saves\\" + manifest_hash + "\"",
+        "set \"KILN_SAVES=%APPDATA%\\QuantaPreAlpha\\exported-saves\\games\\" + project_id + "\"",
         "if not exist \"%~dp0Kiln.exe\" (",
         "  echo Kiln.exe is missing from this folder. Copy the whole folder, not only this file.",
         "  pause",
@@ -159,7 +159,7 @@ def export_game(*, exports_dir: Path, player_dir: Path, package_dir: Path, relea
                                   "The Windows player on this computer cannot write its engine licence text, so the folder would go "
                                   "out without it. Run scripts\\export.ps1 again, then export again.")
             licence_files.append(ENGINE_LICENCE_FILE)
-        (staging / ("Play %s.cmd" % name)).write_bytes(start_file(name, release["manifest_hash"]).encode("ascii"))
+        (staging / ("Play %s.cmd" % name)).write_bytes(start_file(name, json.loads((staging / "game" / "manifest.json").read_text(encoding="utf-8"))["project_id"]).encode("ascii"))
         (staging / "README.txt").write_bytes(readme(title, release, checked).encode("utf-8"))
         if notices is not None and notices.is_file():
             shutil.copy2(notices, staging / "NOTICES.txt")

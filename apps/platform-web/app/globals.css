@@ -431,6 +431,10 @@ a.chip { display: inline-flex; align-items: center; gap: 6px; }
 .preset-card[data-status="coming"], .preset-card[data-status="unavailable"] { border-style: dashed; border-color: var(--line-strong); }
 .preset-card[data-status="coming"] .card-media img, .preset-card[data-status="unavailable"] .card-media img { opacity: 0.6; }
 .preset-card:hover { border-color: var(--fire-hover); }
+/* Presets that can't be built yet: one row of small cards under the buildable ones (scrolls sideways when narrow). */
+.coming-row { display: grid; gap: 12px; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); overflow-x: auto; padding-bottom: 4px; }
+.preset-card-compact .card-body { padding: 12px 14px; gap: 6px; }
+.preset-card-compact .card-body p { font-size: 0.875rem; }
 .blank-card { border-style: dashed; border-color: var(--line-control); max-width: 440px; }
 .blank-row { max-width: none; border-style: solid; }
 .blank-row-body { flex-direction: row; align-items: center; gap: 14px; padding: 14px 18px; }

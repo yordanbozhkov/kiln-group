@@ -10,7 +10,8 @@ from referencing import Registry, Resource
 
 from . import CONTRACTS_DIR
 
-SCHEMA_NAMES = ("game", "world", "module", "asset", "authoring-command", "release-manifest", "preset", "capability-registry")
+SCHEMA_NAMES = ("game", "world", "module", "asset", "authoring-command", "release-manifest", "preset", "capability-registry",
+                "blueprint", "blueprint-biomes")
 _BASE = "https://quanta.invalid/contracts/"
 
 

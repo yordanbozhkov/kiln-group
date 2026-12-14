@@ -74,7 +74,7 @@ def test_the_folder_holds_everything_needed_and_nothing_executable_in_the_packag
     assert {p.suffix for p in (folder / "game").rglob("*") if p.is_file()} <= {".json", ".bin"}      # data only, no programs
     start = (folder / "Play Salt Sand 100.cmd").read_bytes()
     assert b"\r\n" in start and b"--mode=play" in start and b"%~dp0game" in start and b"&" not in start.replace(b"\r\n", b"")
-    assert b"--save-dir=%KILN_SAVES%" in start and release["manifest_hash"].encode() in start      # saves outside the folder
+    assert b"--save-dir=%KILN_SAVES%" in start and (b"\\games\\" + json.loads((folder / "game" / "manifest.json").read_text(encoding="utf-8"))["project_id"].encode()) in start  # outside, one per game
     readme = (folder / "README.txt").read_text(encoding="utf-8")
     assert "not been tested on other computers" in readme and "not signed" in readme
     marker = json.loads((folder / "kiln-export.json").read_text(encoding="utf-8"))

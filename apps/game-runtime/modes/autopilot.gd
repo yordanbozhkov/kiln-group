@@ -409,7 +409,7 @@ func _run() -> void:
 			result["errors"].append("objective %s not completed" % o["id"])
 			break
 	if s.failed:
-		result["errors"].append("the session failed: %s" % ("the time limit ran out" if s.fail_reason == "time" else "the player was defeated"))
+		result["errors"].append("the session failed: %s" % ("the time limit ran out" if s.fail_reason == "time" else ("a rule ended it as lost: " + s.fail_message) if s.fail_reason == "rule" else "the player was defeated"))
 	elif s.objectives.all_complete() and result["errors"].is_empty():
 		if s.time_limit_s > 0.0 and s.time_left() < s.time_limit_s * MIN_TIME_LEFT_SHARE:
 			result["errors"].append("too little time to spare: %d of %d seconds left; a person would likely run out" % [int(s.time_left()), int(s.time_limit_s)])

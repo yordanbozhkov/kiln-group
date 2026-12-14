@@ -4,6 +4,22 @@
 version bump and a line here. A status may only be `ready` when Kiln Check passes on a real run
 (`scripts/verify_capabilities.py`, evidence in `artifacts/evidence/capability-verification.md`).
 
+## 0.4.0 (2026-12-14)
+
+Runtime 0.1.2 (a patch: games built for 0.1.0 and 0.1.1 still load and play as before). Generated games keep
+declaring the lowest runtime they need, so they still say 0.1.1 unless they use the new rules.
+
+- Rules v2: `timer.completed` rules run (they need `seconds`, counted in game time from the start of the session;
+  every_occurrence repeats every that many seconds). New conditions `entity_is` and `entity_kind_is` pick out the
+  entity an `entity.destroyed` or `area.entered` event is about. New actions `win_session` (the player wins) and
+  `fail_session` (the player loses and is told the rule's message). A game that uses any of them must declare
+  runtime 0.1.2; older runtimes refuse it instead of ignoring the rules.
+- Genre content (items, recipes, entity placement, quest steps, goals, time limits, biome keepsakes) moved from
+  code to checked tables in `content/blueprints/`. Built games are byte-identical to before, except the three
+  single-goal mixes below.
+- A game with one goal (no quest list) now leaves out items nothing needs and the pickups that hand them out:
+  exploration with gathering only, scavenging with gathering only, and scavenging with combat only.
+
 ## 0.3.0 (2026-12-14)
 
 Runtime 0.1.1 (a patch: games built for 0.1.0 still load and play as before). Changes to what the options mean:

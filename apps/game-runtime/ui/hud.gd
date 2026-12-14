@@ -399,10 +399,11 @@ func end_texts(kind: String) -> Dictionary:
 	var stats: Dictionary = session.run_stats()
 	if kind == "failed":
 		var timed_out: bool = session.fail_reason == "time"
+		var by_rule: bool = session.fail_reason == "rule"
 		var kept := "Your progress up to the last save is kept." if can_retry else "Nothing was saved in this session."
-		return {"title": "Out of time" if timed_out else "You were defeated",
-			"body": ((session.time_limit_message + "\n") if timed_out else "") + kept,
-			"stats": "", "restart": "Start again"}
+		var why: String = (session.time_limit_message + "\n") if timed_out else (session.fail_message + "\n") if by_rule else ""
+		return {"title": "Out of time" if timed_out else "Game over" if by_rule else "You were defeated",
+			"body": why + kept, "stats": "", "restart": "Start again"}
 	var lines := PackedStringArray()
 	if kind == "ended":
 		# A rule ended the game. It is not called complete unless every objective really is.

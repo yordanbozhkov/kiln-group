@@ -105,6 +105,52 @@ test.describe("empty, error and recovery states", () => {
     await expect(page.getByText("show “Night is coming.”")).toHaveCount(0);
   });
 
+  test("gameplay: a timer rule that ends the game as lost can be added (rules v2)", async ({ page }) => {
+    await page.goto(`/projects/${scratch}/gameplay`);
+    const rules = page.locator("section[aria-labelledby='rules-title']");
+    await rules.getByLabel("When").selectOption("timer.completed");
+    await rules.getByLabel("After seconds").fill("300");
+    await rules.getByLabel("After seconds").press("Enter");
+    await rules.getByLabel("Then").selectOption("fail_session");
+    await expect(rules.getByRole("button", { name: "Add rule" })).toBeDisabled();       // a loss needs its words
+    await rules.getByLabel("What the player is told").fill("The storm caught you.");
+    await rules.getByRole("button", { name: "Add rule" }).click();
+    await expect(rules.getByText("When a timer runs out after 300 s: the player loses: “The storm caught you.”", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Undo last change" }).click();
+    await expect(rules.getByText("The storm caught you.", { exact: false })).toHaveCount(0);
+  });
+
+  test("gameplay: a time limit and a tool lock can be authored, and undone", async ({ page }) => {
+    await page.goto(`/projects/${scratch}/gameplay`);
+    // Time limit (3.5): set to 37 minutes, saved as a revision, still there after a reload.
+    const time = page.locator("section[aria-labelledby='time-title']");
+    const timed = time.getByLabel("This game has a time limit");
+    const wasTimed = await timed.isChecked();
+    if (!wasTimed) await timed.check();
+    await time.getByLabel("Minutes").fill("37");
+    await time.getByLabel("Minutes").press("Enter");
+    await time.getByRole("button", { name: "Save time limit" }).click();
+    await expect(time.getByRole("button", { name: "Save time limit" })).toBeDisabled();
+    await page.reload();
+    await expect(page.locator("section[aria-labelledby='time-title']").getByLabel("Minutes")).toHaveValue("37");
+    // A lock on a cache: the first loot cache now needs a tool.
+    const things = page.locator("section[aria-labelledby='things-title']");
+    const thing = things.getByLabel("Thing");
+    const cache = await thing.locator("option", { hasText: "crate or cache" }).first().getAttribute("value");
+    await thing.selectOption(cache as string);
+    const tool = things.getByLabel("Needs a tool");
+    const choice = await tool.locator("option").nth(1).getAttribute("value");
+    await tool.selectOption(choice as string);
+    await things.getByRole("button", { name: `Save ${cache}` }).click();
+    await expect(things.getByRole("button", { name: `Save ${cache}` })).toBeDisabled();
+    await expect(tool).toHaveValue(choice as string);
+    // Undo takes the lock off again, then the time limit.
+    await page.getByRole("button", { name: "Undo last change" }).click();
+    await expect(tool).toHaveValue("");
+    await page.getByRole("button", { name: "Undo last change" }).click();
+    await expect(page.locator("section[aria-labelledby='time-title']").getByLabel("This game has a time limit")).toBeChecked({ checked: wasTimed });
+  });
+
   test("settings persist across reloads and reset on confirmation", async ({ page }) => {
     await page.goto("/settings");
     await page.getByLabel("Reduced motion").selectOption("on");

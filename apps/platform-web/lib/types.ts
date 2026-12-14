@@ -13,17 +13,23 @@ export interface Recipe { id: string; inputs: { item_id: string; quantity: numbe
 export interface Entity {
   id: string; asset_id: string; kind: "prop" | "resource" | "loot" | "marker" | "npc" | "building";
   position: Vec3; rotation_deg: Vec3; scale: Vec3; item_id?: string; quantity?: number;
+  /** Runtime 0.1.1: a tool needed to take it, an extra item it gives, a cache the game can be finished without,
+   *  health it gives back, and a use step on a marker. */
+  requires_item?: string; bonus_item?: string; optional?: boolean; heal?: number; use?: { label: string; effect: "none" | "light" };
 }
+export interface TimeLimit { seconds: number; label: string; message: string }
 export interface Objective { id: string; type: "collect" | "craft" | "reach" | "defeat"; target_id: string; quantity: number; label: string }
 export interface Rule {
   id: string; event: string;
   condition: { type: string; target_id?: string; quantity?: number };
   action: { type: string; target_id?: string; quantity?: number; message?: string };
   frequency: string;
+  /** timer.completed only (runtime 0.1.2). */
+  seconds?: number;
 }
 export interface GameSpec {
   schema_version: string; id: string; revision: number; runtime_version: string; title: string; genre: string;
-  description: string; world: WorldConfig; session: { max_players: number; mode: string; friendly_fire: boolean };
+  description: string; world: WorldConfig; session: { max_players: number; mode: string; friendly_fire: boolean; time_limit?: TimeLimit };
   modules: ModuleRef[]; items: Item[]; recipes: Recipe[]; entities: Entity[]; objectives: Objective[]; rules: Rule[];
 }
 export interface Diagnostic { code: string; message: string; path?: string; severity: "error" | "warning" | "info" }

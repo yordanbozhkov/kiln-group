@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quanta.invalid/contracts/blueprint.schema.json",
+  "title": "blueprint",
+  "description": "One genre's content for the blueprint builder (content/blueprints/<id>.json): items, recipes, the entities to place, the objective chain, rules, and what each optional loop adds. Strings may hold {placeholders} filled from the biome table's keepsake row; an asset of '@wood_asset' is the biome's wood. A distance is [metres, metres per node, share of the far distance, share of the far distance per node]; with 'scale' the metres grow with the map.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "summary", "modules", "items", "recipes", "entities", "objectives", "rules", "goal", "guard_points", "stash", "waypoint", "time_limit"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$"},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 300},
+    "modules": {"$ref": "#/$defs/modules"},
+    "items": {"$ref": "#/$defs/items"},
+    "recipes": {"$ref": "#/$defs/recipes"},
+    "entities": {"$ref": "#/$defs/entities"},
+    "objectives": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/objective"}},
+    "rules": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
+    "loops": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gathering": {"$ref": "#/$defs/loop"},
+        "crafting": {"$ref": "#/$defs/loop"}
+      }
+    },
+    "goal": {"$ref": "#/$defs/id", "description": "The one objective kept when the game has no quest list."},
+    "guard_points": {"type": "array", "items": {"$ref": "#/$defs/id"}, "maxItems": 4},
+    "stash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "quantity"],
+      "properties": {
+        "item": {"$ref": "#/$defs/text_id"},
+        "quantity": {"type": "integer", "minimum": 1, "maximum": 50},
+        "with_gathering": {
+          "type": "object", "additionalProperties": false, "required": ["item", "quantity"],
+          "properties": {"item": {"$ref": "#/$defs/text_id"}, "quantity": {"type": "integer", "minimum": 1, "maximum": 50}}
+        }
+      }
+    },
+    "waypoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "objective", "label"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "objective": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 100},
+        "guarded": {"type": "boolean"}
+      }
+    },
+    "time_limit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "message"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1, "maxLength": 40},
+        "message": {"type": "string", "minLength": 1, "maxLength": 200},
+        "by_biome": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["label", "message"],
+            "properties": {"label": {"type": "string", "minLength": 1, "maxLength": 40}, "message": {"type": "string", "minLength": 1, "maxLength": 200}}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+    "text_id": {"type": "string", "pattern": "^([a-z][a-z0-9_]{0,63}|\\{[a-z_]+\\})$"},
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id"],
+        "properties": {"id": {"$ref": "#/$defs/id"}, "config": {"type": "object"}}
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "name", "weight_kg", "tags"],
+        "properties": {
+          "id": {"$ref": "#/$defs/text_id"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 60},
+          "weight_kg": {"type": "number", "minimum": 0, "maximum": 100},
+          "tags": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]+$"}},
+          "max_stack": {"type": "integer", "minimum": 1, "maximum": 999}
+        }
+      }
+    },
+    "recipes": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "inputs", "output"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "inputs": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["item_id", "quantity"],
+              "properties": {
+                "item_id": {"$ref": "#/$defs/text_id"},
+                "quantity": {"type": "integer", "minimum": 1, "maximum": 99},
+                "with_loop": {"enum": ["gathering", "crafting"], "description": "Only when the game also has this loop."}
+              }
+            }
+          },
+          "output": {
+            "type": "object", "additionalProperties": false, "required": ["item_id", "quantity"],
+            "properties": {"item_id": {"$ref": "#/$defs/text_id"}, "quantity": {"type": "integer", "minimum": 1, "maximum": 99}}
+          }
+        }
+      }
+    },
+    "distance": {
+      "type": "array", "minItems": 4, "maxItems": 4,
+      "items": {"type": "number", "minimum": 0, "maximum": 400}
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "asset", "kind", "at", "min", "max"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^(\\{[a-z_]+\\}|[a-z][a-z0-9_]*)(_%02d)?$", "description": "With 'count', '%02d' is the node number from 01."},
+          "count": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 0, "maximum": 20},
+                    "description": "[nodes on a 256 m map, extra nodes per two extra on a large map]."},
+          "asset": {
+            "oneOf": [
+              {"type": "string", "pattern": "^(builtin\\.[a-z0-9_]+|@wood_asset|\\{[a-z_]+\\})$"},
+              {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^builtin\\.[a-z0-9_]+$"}, "description": "Used in turn."}
+            ]
+          },
+          "kind": {"enum": ["resource", "loot", "marker", "prop"]},
+          "at": {"enum": ["route", "found"], "description": "found: things that are found lie along the shore when there is one."},
+          "min": {"$ref": "#/$defs/distance"},
+          "max": {"$ref": "#/$defs/distance"},
+          "scale": {"type": "boolean"},
+          "spacing": {"type": "number", "minimum": 1, "maximum": 40},
+          "item": {"$ref": "#/$defs/text_id"},
+          "quantity": {"type": "integer", "minimum": 1, "maximum": 50},
+          "extra": {"type": "object"},
+          "note": {"type": "string"}
+        }
+      }
+    },
+    "objective": {
+      "type": "object", "additionalProperties": false, "required": ["id", "type", "target_id", "quantity", "label"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "type": {"enum": ["collect", "craft", "reach", "use", "defeat"]},
+        "target_id": {"$ref": "#/$defs/text_id"},
+        "quantity": {"type": "integer", "minimum": 1, "maximum": 99},
+        "label": {"type": "string", "minLength": 1, "maxLength": 100}
+      }
+    },
+    "rule": {
+      "type": "object", "additionalProperties": false, "required": ["id", "event", "condition", "message"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "event": {"type": "string"},
+        "condition": {"type": "object"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 100}
+      }
+    },
+    "loop": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "modules": {"$ref": "#/$defs/modules"},
+        "items": {"$ref": "#/$defs/items"},
+        "recipes": {"$ref": "#/$defs/recipes"},
+        "entities": {"$ref": "#/$defs/entities"},
+        "objectives_before": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["before", "objective"],
+            "properties": {"before": {"$ref": "#/$defs/id"}, "objective": {"$ref": "#/$defs/objective"}}
+          }
+        },
+        "relabel": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 100}},
+        "requires": {"type": "object", "additionalProperties": {"$ref": "#/$defs/text_id"}, "description": "entity id -> the item it now needs"}
+      }
+    }
+  }
+}

@@ -141,7 +141,7 @@ Status is updated as each item lands. Every "Done" names the check that ran.
 | 0 — Gates | Done, except 0.5's green run on GitHub (needs a push and a CI run) |
 | 1 — Correctness | Done |
 | 2 — Honest and smooth | Done, with the gaps listed below |
-| 3 — Content | Not started |
+| 3 — Content | 3.1, 3.3, 3.4, 3.5, 3.7 and 3.8 done; 3.2, 3.6 and 3.9 not started. Checks for this part: quick suite 478 passed, 1 skipped; browser suite 44 of 44 with `tsc` and `next build` clean; Godot runtime and Studio files 40 passed (the keyboard-and-mouse probe for Sector 17 failed once while the quick suite ran beside it and passed on its own) |
 | 4 — Platform | Needs owner |
 
 Checks behind "Done" (all run on 14 December 2026 on this branch):
@@ -172,7 +172,16 @@ Checks behind "Done" (all run on 14 December 2026 on this branch):
 | 2.7 | Done | the description reading announces only its one-line verdict; toasts read out through two live regions that are always on the page |
 | 2.8 | Done | no "Under a minute"; plain Director badges; "Planned:" pitches; no "cold" or "get past"; capability notes no longer recommend other engines |
 | 2.9 | Done | "an object is destroyed"; timer events not offered (`test_honesty.py`); "use" objectives with marker targets |
-| 2.10 | Partly | single-goal games end on their use step (Godot test); a new `item.unused` warning. Still open: three loop sets you can only pick yourself (exploration with gathering only, scavenging with gathering only or combat only) leave one item unused. This moves to 3.1. Distinct industrial wood, wood from caches without a tool, and use steps that consume their item also move to Phase 3 |
+| 2.10 | Done, with gaps | single-goal games end on their use step (Godot test); a new `item.unused` warning; a game with one goal now leaves out items nothing needs and the pickups that give them (`test_blueprints.py`). Only the three loop sets named here changed (72 of 1,008 compared builds). Still open: distinct industrial wood, wood from caches without a tool, use steps that consume their item |
+| 3.1 | Done | genre and biome content in `content/blueprints/` (four genre tables, one biome table), schema- and cross-reference-checked (`blueprints.py`, `tests/test_blueprints.py`). The table builder gave byte-identical games to the old code for 1,008 settings combinations (3 biomes × 2 sizes × 2 lightings × 2 seeds × 3 genres × loop, hostile and gentle variants) before the 2.10 change |
+| 3.2 | Not started | |
+| 3.3 | Done | `director.change_world`, used by `world.configure` and World Studio: a size change re-places content, leaving dusk drops the clock, entering dusk adds the genre's clock (never for the gentle walk); `tests/test_world_change.py` |
+| 3.4 | Done | runtime 0.1.2: timers (`seconds`), `entity_is` / `entity_kind_is`, `win_session` / `fail_session`. Games declare the lowest runtime they need, so generated games still say 0.1.1; the loader refuses v2 rules behind an older version. `tests/test_rules_v2.py`, 6 Godot unit cases, 2 loader tests, Gameplay Studio options |
+| 3.5 | Done | `entity.update` (what a thing gives and needs, optional caches, health, use steps; its kind cannot change) and `session.configure` (the time limit); "Things in the world" and "Time limit" panels in Gameplay Studio. `tests/test_authoring_v2.py`, browser test. Not yet in Kiln Studio |
+| 3.6 | Not started | |
+| 3.7 | Done | one save folder per game and player (`saves/games/<game>/<player>`, an older per-version save is copied over once); the runtime carries progress over from an earlier release of the same game and leaves out what it no longer has; a quiet save every 60 s of play. Godot unit cases, a republish playthrough (`test_runtime.py`), `tests/test_saves.py`. Exported games key saves by game too |
+| 3.8 | Done | buildable presets get full cards; the five that can't be built share one compact "Not built yet" row. No two launch presets build the same objectives, items and rules (`tests/test_presets.py`); a stronger hook for the near pairs waits on 3.2 |
+| 3.9 | Not started | |
 | 2.11 | Done | order-aware supply, carry judged per moment, `combat.no_damage`; `test_honesty.py` |
 | 2.12 | Done | Kiln Check needs 25% of the clock and 20% of health left; Godot margin test, six showcases still pass |
 | WEB-12 | Done | after the first read, Review re-reads quietly; only the button asks again |

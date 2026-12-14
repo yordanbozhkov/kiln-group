@@ -4,10 +4,14 @@ extends RefCounted
 
 const Schema = preload("res://core/schema.gd")
 
-const RUNTIME_VERSION := "0.1.1"
+const RUNTIME_VERSION := "0.1.2"
 ## Game data added in 0.1.1 (session.time_limit, entity requires_item / bonus_item / optional / heal / use, the
 ## "use" objective). A game that uses any of it must declare at least this version.
 const FEATURE_VERSION := "0.1.1"
+## Rules added in 0.1.2: timer.completed with seconds, entity_is / entity_kind_is conditions, win_session and
+## fail_session actions. A game that uses any of them must declare at least this version.
+const RULES_VERSION := "0.1.2"
+const ENTITY_KINDS: Array[String] = ["resource", "loot", "marker", "npc", "prop"]
 const NEW_ENTITY_FIELDS: Array[String] = ["requires_item", "bonus_item", "optional", "heal", "use"]
 const NPC_STAT_LIMITS := {"max_health": [1.0, 10000.0], "speed": [0.0, 8.0], "aggro_range_m": [0.0, 40.0],
 	"attack_range_m": [0.5, 4.0], "attack_damage": [0.0, 100.0], "attack_cooldown_s": [0.3, 10.0], "attack_windup_s": [0.0, 5.0]}
@@ -362,16 +366,25 @@ func _check_game_semantics() -> String:
 		if declared.is_empty() or declared[2] < needed[2]:
 			return "the game uses data added in runtime %s but declares runtime %s" % [FEATURE_VERSION, game["runtime_version"]]
 	var rule_ids: Dictionary = {}
+	var uses_rules_v2 := false
 	for r: Dictionary in game["rules"]:
 		if rule_ids.has(r["id"]):
 			return "duplicate rule " + r["id"]
 		rule_ids[r["id"]] = true
 		if not modules.has("rules"):
 			return "rules require the rules module"
-		if r["event"] == "timer.completed":
-			return "rule %s uses an unsupported event" % r["id"]
 		var c: Dictionary = r["condition"]
 		var a: Dictionary = r["action"]
+		if (r["event"] == "timer.completed") != r.has("seconds"):
+			return "rule %s: a timer rule needs seconds, and only a timer rule has them" % r["id"]
+		if r["event"] == "timer.completed" or c["type"] in ["entity_is", "entity_kind_is"] or a["type"] in ["win_session", "fail_session"]:
+			uses_rules_v2 = true
+		if c["type"] == "entity_is" and not entities.has(c.get("target_id", "")):
+			return "rule %s has an invalid condition" % r["id"]
+		if c["type"] == "entity_kind_is" and not ENTITY_KINDS.has(c.get("target_id", "")):
+			return "rule %s has an invalid condition" % r["id"]
+		if a["type"] == "fail_session" and not a.has("message"):
+			return "rule %s has an invalid action" % r["id"]
 		if c["type"] == "item_quantity_at_least" and (not items.has(c.get("target_id", "")) or not c.has("quantity")):
 			return "rule %s has an invalid condition" % r["id"]
 		if c["type"] == "objective_is" and not objective_ids.has(c.get("target_id", "")):
@@ -382,6 +395,10 @@ func _check_game_semantics() -> String:
 			return "rule %s has an invalid action" % r["id"]
 		if a["type"] == "notify" and not a.has("message"):
 			return "rule %s has an invalid action" % r["id"]
+	if uses_rules_v2:
+		var declared := _semver(String(game["runtime_version"]))
+		if declared.is_empty() or declared[2] < _semver(RULES_VERSION)[2]:
+			return "the game uses rules added in runtime %s but declares runtime %s" % [RULES_VERSION, game["runtime_version"]]
 	return ""
 
 

@@ -54,7 +54,12 @@ var player_position := Vector3.ZERO
 var completed := false      # every objective done
 var ended := false          # a rule ended the session
 var failed := false         # the player was defeated or the time limit ran out
-var fail_reason := ""       # "defeated" or "time" once failed
+var fail_reason := ""       # "defeated", "time" or "rule" once failed
+var fail_message := ""      # what a fail_session rule says (runtime 0.1.2)
+var won_by_rule := false    # a win_session rule completed the session (runtime 0.1.2)
+## True while restoring a save from an earlier release of the same game (improvement plan 3.7): progress carries
+## over, and anything that release had and this one does not (an item, a step, a pickup) is left out.
+var carry_over := false
 ## Optional time limit from the game data (session.time_limit); 0 means the game has none.
 var time_limit_s := 0.0
 var time_limit_label := ""
@@ -426,8 +431,8 @@ func snapshot(player_state: Dictionary) -> Dictionary:
 		var s: Dictionary = modules[id].snapshot()
 		if not s.is_empty():
 			module_state[id] = s
-	return {"schema_version": SAVE_SCHEMA_VERSION, "release_id": release_id, "clock": clock, "player": player_state,
-		"world": world_state, "modules": module_state, "ended": ended}
+	return {"schema_version": SAVE_SCHEMA_VERSION, "release_id": release_id, "game_id": String(spec["id"]), "clock": clock, "player": player_state,
+		"world": world_state, "modules": module_state, "ended": ended, "won": won_by_rule}
 
 
 ## Restores a snapshot. Returns "" or the reason it was rejected; a rejected save changes nothing durable
@@ -435,8 +440,15 @@ func snapshot(player_state: Dictionary) -> Dictionary:
 func restore(state: Dictionary) -> String:
 	if typeof(state.get("schema_version")) not in [TYPE_INT, TYPE_FLOAT] or int(state["schema_version"]) != SAVE_SCHEMA_VERSION:
 		return "Save uses an unsupported schema version"
+	carry_over = false
+	var gid: Variant = state.get("game_id", "")
+	if state.has("game_id") and (typeof(gid) != TYPE_STRING or gid != String(spec["id"])):
+		return "Save belongs to a different game"
 	if state.get("release_id", "") != release_id:
-		return "Save belongs to a different release"
+		# A save from another release of the same game carries over; saves from before game ids were saved do not.
+		if not state.has("game_id"):
+			return "Save belongs to a different release"
+		carry_over = true
 	var world_state: Variant = state.get("world", {})
 	var module_state: Variant = state.get("modules", {})
 	if typeof(world_state) != TYPE_DICTIONARY or typeof(module_state) != TYPE_DICTIONARY:
@@ -449,6 +461,8 @@ func restore(state: Dictionary) -> String:
 			return "Save is malformed"
 		var ent: Dictionary = entities[id]
 		var remaining := int(s.get("remaining", 0))
+		if carry_over:
+			remaining = clampi(remaining, 0, int(ent["def"].get("quantity", 0)))
 		if remaining < 0 or remaining > int(ent["def"].get("quantity", 0)):
 			return "Save has an out-of-range entity quantity"
 		ent["remaining"] = remaining
@@ -475,8 +489,12 @@ func restore(state: Dictionary) -> String:
 		return "Save was made after time ran out"
 	clock = saved_clock
 	ended = bool(state.get("ended", false))
+	won_by_rule = state.get("won", false) is bool and bool(state.get("won", false))
+	if won_by_rule:
+		completed = true
 	failed = false
 	fail_reason = ""
+	fail_message = ""
 	_time_warned = time_limit_s > 0.0 and time_limit_s - clock <= time_warning_at()
 	return ""
 

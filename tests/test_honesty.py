@@ -58,9 +58,14 @@ def test_a_defeat_objective_with_harmless_attacks_is_refused():
     assert "combat.no_damage" in codes(spec)
 
 
-def test_the_rule_editor_does_not_offer_events_the_runtime_never_raises(api):
-    options = api.get("/capabilities").json()["rule_options"]["event"]
-    assert "timer.completed" not in options and "entity.destroyed" in options
+def test_the_rule_editor_offers_only_events_the_runtime_raises(api):
+    """Timers were hidden while the runtime had none (2.9); runtime 0.1.2 runs them (3.4), so they are offered."""
+    from quanta_engine import semantic
+    options = api.get("/capabilities").json()["rule_options"]
+    assert not semantic.UNSUPPORTED_EVENTS
+    assert "timer.completed" in options["event"] and "entity.destroyed" in options["event"]
+    assert {"entity_is", "entity_kind_is"} <= set(options["condition"])
+    assert {"win_session", "fail_session"} <= set(options["action"])
 
 
 # ---- 1.8: a Director proposal is one change ---------------------------------------------------------------------

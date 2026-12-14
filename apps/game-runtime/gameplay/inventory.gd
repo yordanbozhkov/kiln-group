@@ -72,8 +72,12 @@ func restore(state: Dictionary) -> String:
 		return "inventory state malformed"
 	for item_id: Variant in saved.keys():
 		var qty: Variant = saved[item_id]
+		if session.carry_over and typeof(item_id) == TYPE_STRING and not session.items.has(item_id):
+			continue   # an earlier release of this game had this item; this one does not
 		if typeof(item_id) != TYPE_STRING or not session.items.has(item_id):
 			return "inventory references unknown item"
+		if session.carry_over and (typeof(qty) == TYPE_INT or typeof(qty) == TYPE_FLOAT) and int(qty) == qty and int(qty) >= 1:
+			qty = mini(int(qty), int(session.items[item_id]["max_stack"]))
 		if not (typeof(qty) == TYPE_INT or typeof(qty) == TYPE_FLOAT) or int(qty) != qty or int(qty) < 1 \
 				or int(qty) > int(session.items[item_id]["max_stack"]):
 			return "inventory quantity out of range"

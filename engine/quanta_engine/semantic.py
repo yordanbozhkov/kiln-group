@@ -5,13 +5,14 @@ A spec is releasable only when no error diagnostics remain.
 """
 from __future__ import annotations
 
-from . import BASE_RUNTIME_VERSION, CATALOGUE_VERSION, FEATURE_RUNTIME_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, runtime_accepts
+from . import BASE_RUNTIME_VERSION, CATALOGUE_VERSION, FEATURE_RUNTIME_VERSION, GENERATOR_VERSION, RULES_RUNTIME_VERSION, RUNTIME_VERSION, runtime_accepts
 from . import catalogue
 from .contracts import schema_errors
 from .worldgen import World, generate_cached as generate
 
 INTERACTABLE_KINDS = ("resource", "loot", "marker", "npc")
-UNSUPPORTED_EVENTS = {"timer.completed": "Timers are not implemented in runtime %s" % RUNTIME_VERSION}
+UNSUPPORTED_EVENTS: dict[str, str] = {}        # every rule event is raised by runtime 0.1.2 (timers came last)
+ENTITY_KINDS = ("resource", "loot", "marker", "npc", "prop")
 MAX_Y_OFFSET_M = 50.0
 MIN_INTERACTABLE_SPACING_M = 0.75
 
@@ -36,8 +37,16 @@ def enabled_modules(spec: dict) -> dict[str, dict]:
 NEW_ENTITY_FIELDS = ("requires_item", "bonus_item", "optional", "heal", "use")
 
 
+def uses_rules_v2(spec: dict) -> bool:
+    return any(r["event"] == "timer.completed" or "seconds" in r
+               or r["condition"]["type"] in ("entity_is", "entity_kind_is")
+               or r["action"]["type"] in ("win_session", "fail_session") for r in spec.get("rules", []))
+
+
 def required_runtime(spec: dict) -> str:
     """The lowest runtime version that understands everything this spec uses."""
+    if uses_rules_v2(spec):
+        return RULES_RUNTIME_VERSION
     uses_new = "time_limit" in spec.get("session", {}) \
         or any(k in e for e in spec.get("entities", []) for k in NEW_ENTITY_FIELDS) \
         or any(o.get("type") == "use" for o in spec.get("objectives", []))
@@ -80,7 +89,8 @@ def validate_spec(spec: dict) -> list[dict]:
                       % (spec["runtime_version"], RUNTIME_VERSION), "/runtime_version"))
     elif _version_tuple(spec["runtime_version"]) < _version_tuple(required_runtime(spec)):
         out.append(_d("version.feature", "This game uses data added in runtime %s (a time limit, a tool requirement, a "
-                      "use step, a health pickup or an optional cache) but declares runtime %s"
+                      "use step, a health pickup, an optional cache, a timer, an entity condition or a win or fail rule) "
+                      "but declares runtime %s"
                       % (required_runtime(spec), spec["runtime_version"]), "/runtime_version"))
     w = spec["world"]
     if w["generator_version"] != GENERATOR_VERSION:
@@ -322,6 +332,16 @@ def validate_spec(spec: dict) -> list[dict]:
         elif c["type"] == "objective_is":
             if c.get("target_id") not in objectives or "quantity" in c:
                 out.append(_d("rule.condition", "Rule %s: objective_is needs a known objective id only" % r["id"], path + "/condition"))
+        elif c["type"] == "entity_is":
+            if c.get("target_id") not in entities or "quantity" in c:
+                out.append(_d("rule.condition", "Rule %s: entity_is needs a known entity id only" % r["id"], path + "/condition"))
+            elif r["event"] not in ("entity.destroyed", "area.entered"):
+                out.append(_d("rule.condition", "Rule %s: entity_is only means something for entity.destroyed and area.entered" % r["id"], path + "/condition"))
+        elif c["type"] == "entity_kind_is":
+            if c.get("target_id") not in ENTITY_KINDS or "quantity" in c:
+                out.append(_d("rule.condition", "Rule %s: entity_kind_is needs one of %s" % (r["id"], ", ".join(ENTITY_KINDS)), path + "/condition"))
+            elif r["event"] not in ("entity.destroyed", "area.entered"):
+                out.append(_d("rule.condition", "Rule %s: entity_kind_is only means something for entity.destroyed and area.entered" % r["id"], path + "/condition"))
         elif len(c) != 1:
             out.append(_d("rule.condition", "Rule %s: always takes no parameters" % r["id"], path + "/condition"))
         if a["type"] in ("grant_item", "remove_item"):
@@ -338,8 +358,16 @@ def validate_spec(spec: dict) -> list[dict]:
         elif a["type"] == "notify":
             if "message" not in a or "target_id" in a or "quantity" in a:
                 out.append(_d("rule.action", "Rule %s: notify needs only a message" % r["id"], path + "/action"))
+        elif a["type"] == "fail_session":
+            if "message" not in a or "target_id" in a or "quantity" in a:
+                out.append(_d("rule.action", "Rule %s: fail_session needs only a message, which the player sees" % r["id"], path + "/action"))
+        elif a["type"] == "win_session":
+            if "target_id" in a or "quantity" in a:
+                out.append(_d("rule.action", "Rule %s: win_session takes at most a message" % r["id"], path + "/action"))
         elif len(a) != 1:
             out.append(_d("rule.action", "Rule %s: end_session takes no parameters" % r["id"], path + "/action"))
+        if (r["event"] == "timer.completed") != ("seconds" in r):
+            out.append(_d("rule.timer", "Rule %s: a timer rule needs seconds, and only a timer rule has them" % r["id"], path))
     # objective.completed -> complete_objective chains must not loop back
     for start in list(completes):
         seen, stack = set(), list(completes.get(start, ()))

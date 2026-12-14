@@ -768,7 +768,9 @@
                 "enum": [
                   "always",
                   "item_quantity_at_least",
-                  "objective_is"
+                  "objective_is",
+                  "entity_is",
+                  "entity_kind_is"
                 ]
               },
               "target_id": {
@@ -795,7 +797,9 @@
                   "remove_item",
                   "complete_objective",
                   "notify",
-                  "end_session"
+                  "end_session",
+                  "win_session",
+                  "fail_session"
                 ]
               },
               "target_id": {
@@ -824,6 +828,12 @@
               "once_per_session",
               "every_occurrence"
             ]
+          },
+          "seconds": {
+            "description": "timer.completed only: game seconds from the start of the session (every that many seconds for every_occurrence). Runtime 0.1.2.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 14400
           }
         },
         "required": [

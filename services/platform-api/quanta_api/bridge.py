@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -120,11 +121,20 @@ class RuntimeBridge:
             raise BridgeError("package.missing", "Package is not available on this machine")
         return path
 
-    def save_dir(self, manifest_hash: str, owner: str) -> Path:
-        if not _HEX64.match(manifest_hash) or not re.match(r"^[a-z0-9-]{1,40}$", owner):
+    def save_dir(self, project_id: str, owner: str, manifest_hash: str | None = None) -> Path:
+        """One save folder per game and player (improvement plan 3.7), so a save survives publishing a new version:
+        the runtime carries progress over from an earlier release of the same game. A save kept under the package
+        hash by earlier builds is copied over the first time (the old folder is left as it was)."""
+        if not re.match(r"^[a-z0-9][a-z0-9-]{0,63}$", project_id) or not re.match(r"^[a-z0-9-]{1,40}$", owner) \
+                or (manifest_hash is not None and not _HEX64.match(manifest_hash)):
             raise BridgeError("package.reference", "Invalid save reference")
-        path = self.settings.data_dir / "saves" / manifest_hash / owner
+        path = self.settings.data_dir / "saves" / "games" / project_id / owner
         path.mkdir(parents=True, exist_ok=True)
+        legacy = self.settings.data_dir / "saves" / manifest_hash / owner if manifest_hash else None
+        if legacy is not None and legacy.is_dir() and not any((path / n).exists() for n in ("save.json", "save.json.bak")):
+            for name in ("save.json", "save.json.bak"):
+                if (legacy / name).is_file() and not (legacy / name).is_symlink():
+                    shutil.copyfile(legacy / name, path / name)
         return path
 
     # ---- process helpers ----------------------------------------------------------------------------

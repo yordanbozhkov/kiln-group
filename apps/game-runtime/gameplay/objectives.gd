@@ -92,6 +92,8 @@ func restore(state: Dictionary) -> String:
 		ids[o["id"]] = true
 	completed = {}
 	for id: Variant in state.get("completed", []):
+		if session.carry_over and typeof(id) == TYPE_STRING and not ids.has(id):
+			continue   # a step that an earlier release of this game had
 		if typeof(id) != TYPE_STRING or not ids.has(id):
 			return "objective state references unknown objective"
 		completed[id] = true

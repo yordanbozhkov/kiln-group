@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "id": "scavenging",
+  "summary": "Recover supplies, find the access card and open the exit gate.",
+  "modules": [
+    {"id": "attributes", "config": {"max_health": 100}}
+  ],
+  "items": [
+    {"id": "supplies", "name": "Supplies", "weight_kg": 1.0, "tags": ["resource"]},
+    {"id": "access_card", "name": "Access card", "weight_kg": 0.1, "tags": ["key"], "max_stack": 1}
+  ],
+  "recipes": [],
+  "entities": [
+    {"id": "cache_%02d", "count": [5, 0.5], "asset": ["builtin.loot", "builtin.crate", "builtin.barrel"], "kind": "loot", "at": "found",
+     "min": [12, 0, 0, 0.12], "max": [26, 0, 0, 0.17], "spacing": 8, "item": "supplies", "quantity": 2},
+    {"id": "card_locker", "asset": "builtin.loot", "kind": "loot", "at": "route",
+     "min": [0, 0, 0.45, 0], "max": [0, 0, 0.7, 0], "spacing": 10, "item": "access_card", "quantity": 1},
+    {"id": "exit_gate", "asset": "builtin.marker", "kind": "marker", "at": "route",
+     "min": [0, 0, 0.7, 0], "max": [0, 0, 0.95, 0], "spacing": 14,
+     "extra": {"requires_item": "access_card", "use": {"label": "Open the exit gate", "effect": "none"}}}
+  ],
+  "objectives": [
+    {"id": "recover_supplies", "type": "collect", "target_id": "supplies", "quantity": 6, "label": "Recover supplies"},
+    {"id": "find_card", "type": "collect", "target_id": "access_card", "quantity": 1, "label": "Find the access card"},
+    {"id": "reach_exit", "type": "reach", "target_id": "exit_gate", "quantity": 1, "label": "Reach the exit gate"},
+    {"id": "open_gate", "type": "use", "target_id": "exit_gate", "quantity": 1, "label": "Open the exit gate with the card"}
+  ],
+  "rules": [
+    {"id": "card_found", "event": "item.collected", "condition": {"type": "item_quantity_at_least", "target_id": "access_card", "quantity": 1},
+     "message": "Access card acquired. The exit gate is marked."}
+  ],
+  "loops": {
+    "gathering": {
+      "modules": [{"id": "gathering"}],
+      "items": [{"id": "scrap", "name": "Scrap metal", "weight_kg": 0.6, "tags": ["resource"]}],
+      "entities": [
+        {"id": "scrap_%02d", "count": [3, 0.5], "asset": "builtin.resource", "kind": "resource", "at": "route",
+         "min": [10, 7, 0, 0], "max": [24, 9, 0, 0], "scale": true, "item": "scrap", "quantity": 2}
+      ],
+      "objectives_before": [
+        {"before": "find_card", "objective": {"id": "gather_scrap", "type": "collect", "target_id": "scrap", "quantity": 4, "label": "Salvage scrap metal"}}
+      ]
+    },
+    "crafting": {
+      "modules": [{"id": "crafting"}],
+      "items": [{"id": "pry_bar", "name": "Pry bar", "weight_kg": 1.5, "tags": ["tool"], "max_stack": 1}],
+      "recipes": [
+        {"id": "pry_bar_recipe", "inputs": [{"item_id": "supplies", "quantity": 2}, {"item_id": "scrap", "quantity": 2, "with_loop": "gathering"}],
+         "output": {"item_id": "pry_bar", "quantity": 1}}
+      ],
+      "objectives_before": [
+        {"before": "find_card", "objective": {"id": "craft_pry_bar", "type": "craft", "target_id": "pry_bar", "quantity": 1, "label": "Craft a pry bar for the locker"}}
+      ],
+      "requires": {"card_locker": "pry_bar"},
+      "relabel": {"find_card": "Pry open the locker for the access card"}
+    }
+  },
+  "goal": "open_gate",
+  "guard_points": ["card_locker", "exit_gate"],
+  "stash": {"item": "supplies", "quantity": 3},
+  "waypoint": {"id": "checkpoint", "objective": "reach_checkpoint", "label": "Reach the checkpoint"},
+  "time_limit": {"label": "Dark in", "message": "Night fell before you got out.",
+                 "by_biome": {"industrial": {"label": "Lockdown in", "message": "The site locked down before you got out."}}}
+}

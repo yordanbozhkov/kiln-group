@@ -351,6 +351,81 @@ func test_rule_conditions_and_actions() -> void:
 	eq(s.op_interact("tree", Vector3.ZERO)["code"], "session.over", "no operations after the end")
 
 
+# ---- runtime 0.1.2: rules v2 (timers, conditions about the entity, win and fail) -------------------------------
+
+func _timer(id: String, seconds: int, action: Dictionary, frequency := "once_per_session") -> Dictionary:
+	var r := _rule(id, "timer.completed", action, frequency)
+	r["seconds"] = seconds
+	return r
+
+
+func test_a_once_timer_fires_once_when_its_seconds_have_passed() -> void:
+	var s := _session([_timer("gift", 5, {"type": "grant_item", "target_id": "wood", "quantity": 1})])
+	_advance(s, 4.8)
+	eq(s.inventory.count("wood"), 0, "not before 5 s")
+	_advance(s, 0.4)
+	eq(s.inventory.count("wood"), 1, "given at 5 s")
+	_advance(s, 12.0)
+	eq(s.inventory.count("wood"), 1, "a once timer does not come back")
+
+
+func test_a_repeating_timer_fires_every_period_and_each_timer_answers_only_itself() -> void:
+	var s := _session([_timer("drip", 2, {"type": "grant_item", "target_id": "wood", "quantity": 1}, "every_occurrence"),
+		_timer("late", 100, {"type": "grant_item", "target_id": "stone", "quantity": 1})])
+	_advance(s, 6.05)
+	eq(s.inventory.count("wood"), 3, "every 2 s: at 2, 4 and 6")
+	eq(s.inventory.count("stone"), 0, "the 100 s timer is not set off by the 2 s one")
+
+
+func test_a_fail_rule_ends_the_game_as_lost_with_its_words() -> void:
+	var s := _session([_timer("storm", 3, {"type": "fail_session", "message": "The storm caught you."})])
+	_advance(s, 3.2)
+	check(s.failed and not s.completed, "lost")
+	eq(s.fail_reason, "rule", "the reason is the rule")
+	eq(s.fail_message, "The storm caught you.", "the player is told why")
+	eq(_count("session.failed"), 1, "announced once")
+	eq(s.op_interact("tree", Vector3.ZERO)["code"], "session.over", "no operations after a loss")
+
+
+func test_a_win_rule_completes_the_game_and_the_win_survives_a_save() -> void:
+	var s := _session([_rule("camp", "area.entered", {"type": "win_session"}, "once_per_session", {"type": "entity_is", "target_id": "goal"})])
+	check(not s.completed, "the chain is not done")
+	s.update_player_position(Vector3(20, 0, 0))
+	check(s.completed and s.won_by_rule and not s.failed, "won by the rule")
+	eq(_count("session.completed"), 1, "announced once")
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(s.snapshot({})))
+	var fresh := _session([_rule("camp", "area.entered", {"type": "win_session"}, "once_per_session", {"type": "entity_is", "target_id": "goal"})])
+	eq(fresh.restore(snap), "", "restore accepted")
+	check(fresh.completed and fresh.won_by_rule, "still won after loading")
+
+
+func test_entity_conditions_pick_out_one_entity_or_one_kind() -> void:
+	var s := _session([
+		_rule("by_id", "entity.destroyed", {"type": "grant_item", "target_id": "stone", "quantity": 1}, "every_occurrence", {"type": "entity_is", "target_id": "rock"}),
+		_rule("by_kind", "entity.destroyed", {"type": "grant_item", "target_id": "kit", "quantity": 1}, "every_occurrence", {"type": "entity_kind_is", "target_id": "loot"})])
+	s.emit("entity.destroyed", {"entity_id": "tree"})
+	eq(s.inventory.count("stone") + s.inventory.count("kit"), 0, "a tree matches neither")
+	s.emit("entity.destroyed", {"entity_id": "rock"})
+	eq(s.inventory.count("stone"), 1, "entity_is matched the rock")
+	s.emit("entity.destroyed", {"entity_id": "cache"})
+	eq(s.inventory.count("kit"), 1, "entity_kind_is matched the loot cache")
+
+
+func test_timers_resume_from_a_save_without_firing_twice() -> void:
+	var rules := [_timer("gift", 5, {"type": "grant_item", "target_id": "wood", "quantity": 1}),
+		_timer("drip", 4, {"type": "grant_item", "target_id": "stone", "quantity": 1}, "every_occurrence")]
+	var s := _session(rules)
+	_advance(s, 6.0)
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(s.snapshot({})))
+	var fresh := _session(rules)
+	eq(fresh.restore(snap), "", "restore accepted")
+	var wood: int = fresh.inventory.count("wood")
+	_advance(fresh, 1.0)
+	eq(fresh.inventory.count("wood"), wood, "the once timer that already fired stays fired")
+	_advance(fresh, 1.2)
+	eq(fresh.inventory.count("stone"), 2, "the repeating timer comes back at 8 s, not again at 4 s")
+
+
 # ---- attributes, combat, npc -----------------------------------------------------------------------------------
 
 func test_health_is_clamped_and_death_happens_once() -> void:
@@ -441,10 +516,38 @@ func test_save_roundtrip_restores_progress() -> void:
 	eq(fresh.op_interact("cache", Vector3.ZERO)["code"], "loot.empty", "loot cannot be collected twice across a reload")
 
 
+func test_a_save_from_an_earlier_release_of_the_same_game_carries_over() -> void:
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(_progressed().snapshot({"position": [1, 2, 3]})))
+	eq(String(snap.get("game_id", "")), "unit", "saves name their game")
+	# The next release of the same game: the kit is gone, and so is the step that crafts it; the cache holds 1.
+	var change := func(spec: Dictionary) -> void:
+		spec["items"] = spec["items"].filter(func(i: Dictionary) -> bool: return i["id"] != "kit")
+		spec["recipes"] = []
+		spec["objectives"] = spec["objectives"].filter(func(o: Dictionary) -> bool: return o["id"] != "make")
+		for e: Dictionary in spec["entities"]:
+			if e["id"] == "tree":
+				e["quantity"] = 1
+	var next := _session_with(change, {}, "r-unit-2")
+	eq(next.restore(snap), "", "carried over")
+	check(next.carry_over, "known as a carry-over")
+	eq(next.inventory.count("kit"), 0, "the item this release no longer has is left out")
+	check(next.inventory.count("stone") >= 0 and next.objectives.completed.has("get_wood"), "the rest of the progress is kept")
+	check(next.entity_destroyed("cache"), "the world state is kept")
+	# A save from a different game, or from before saves named their game, is still refused.
+	var other := snap.duplicate(true)
+	other["game_id"] = "someone-else"
+	check(not String(_session([], "r-unit-2").restore(other)).is_empty(), "another game's save is refused")
+	var old := snap.duplicate(true)
+	old.erase("game_id")
+	check(not String(_session([], "r-unit-2").restore(old)).is_empty(), "an old save from another release is refused")
+
+
 func test_restore_rejects_foreign_and_malformed_saves() -> void:
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(_progressed().snapshot({})))
 	var cases := {
-		"other release": func(d: Dictionary) -> void: d["release_id"] = "r-other",
+		# Another release of the same game carries over (3.7); another game's save, or an old one without a game id, does not.
+		"other game": func(d: Dictionary) -> void: d["game_id"] = "other-game",
+		"other release, no game id": func(d: Dictionary) -> void: d.erase("game_id"); d["release_id"] = "r-other",
 		"newer schema": func(d: Dictionary) -> void: d["schema_version"] = 99,
 		"missing schema": func(d: Dictionary) -> void: d.erase("schema_version"),
 		"unknown item": func(d: Dictionary) -> void: d["modules"]["inventory"]["counts"]["diamond"] = 5,
@@ -463,8 +566,9 @@ func test_restore_rejects_foreign_and_malformed_saves() -> void:
 		check(not String(fresh.restore(bad)).is_empty(), "save with %s must be rejected" % label)
 
 
-func test_save_from_another_release_is_never_applied() -> void:
+func test_save_from_another_game_is_never_applied() -> void:
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(_progressed().snapshot({})))
+	snap["game_id"] = "another-game"
 	var other := _session([], "r-second-release")
 	check(not String(other.restore(snap)).is_empty(), "rejected")
 	eq(other.inventory.counts.size(), 0, "inventory untouched")
@@ -1458,6 +1562,20 @@ func test_scene_health_bar_is_hidden_when_nothing_can_harm_the_player() -> void:
 	check(peaceful.hud.health_bar == null, "but a bar nothing can lower is not shown")
 	check(peaceful.hud.timer_label == null, "and a game without a time limit shows no clock")
 	_drop(peaceful)
+
+
+func test_scene_autosaves_during_play() -> void:
+	if tmp_dir.is_empty():
+		return
+	var dir := tmp_dir.path_join("autosave")
+	var game := _scene(_timed_scene_package(), dir)
+	await _frames(2)
+	check(not FileAccess.file_exists(dir.path_join("save.json")), "no save yet")
+	eq(game.autosave_seconds, 60.0, "a minute by default")
+	game.autosave_seconds = 0.1
+	await _frames(12)
+	check(FileAccess.file_exists(dir.path_join("save.json")), "saved without the player asking")
+	_drop(game)
 
 
 func test_scene_time_out_shows_the_fail_state_and_never_overwrites_the_save() -> void:

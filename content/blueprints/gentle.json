@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "gentle",
+  "summary": "A walk with nothing to fight: collect keepsakes, gather wood and light the beacon. The biome keepsake row fills the placeholders.",
+  "modules": [
+    {"id": "gathering"}
+  ],
+  "items": [
+    {"id": "{keep_id}", "name": "{keep_name}", "weight_kg": 0.1, "tags": ["keepsake"]},
+    {"id": "wood", "name": "{wood_name}", "weight_kg": 0.5, "tags": ["resource"]}
+  ],
+  "recipes": [],
+  "entities": [
+    {"id": "{keep_id}_%02d", "count": [5, 1], "asset": "{keep_asset}", "kind": "resource", "at": "found",
+     "min": [16, 0, 0, 0.16], "max": [30, 0, 0, 0.22], "spacing": 12, "item": "{keep_id}", "quantity": 2},
+    {"id": "wood_%02d", "count": [3, 0.5], "asset": "builtin.log_pile", "kind": "resource", "at": "found",
+     "min": [12, 0, 0, 0.14], "max": [26, 0, 0, 0.2], "spacing": 10, "item": "wood", "quantity": 2},
+    {"id": "beacon", "asset": "builtin.beacon_tower", "kind": "marker", "at": "route",
+     "min": [0, 0, 0.6, 0], "max": [0, 0, 0.9, 0], "spacing": 12,
+     "extra": {"requires_item": "wood", "use": {"label": "Light the beacon", "effect": "light"}}}
+  ],
+  "objectives": [
+    {"id": "collect_keepsakes", "type": "collect", "target_id": "{keep_id}", "quantity": 6, "label": "{keep_label}"},
+    {"id": "gather_wood", "type": "collect", "target_id": "wood", "quantity": 3, "label": "{wood_label} for the beacon"},
+    {"id": "reach_beacon", "type": "reach", "target_id": "beacon", "quantity": 1, "label": "Walk to the beacon"},
+    {"id": "light_beacon", "type": "use", "target_id": "beacon", "quantity": 1, "label": "Light the beacon"}
+  ],
+  "rules": [
+    {"id": "wood_ready", "event": "item.collected", "condition": {"type": "item_quantity_at_least", "target_id": "wood", "quantity": 3},
+     "message": "Enough {wood_lower} for the beacon. Follow the light to it."}
+  ],
+  "goal": "light_beacon",
+  "guard_points": [],
+  "stash": {"item": "{keep_id}", "quantity": 2},
+  "waypoint": {"id": "lookout", "objective": "reach_lookout", "label": "Reach the lookout marker"},
+  "time_limit": {"label": "Dark in", "message": "Night fell before you were done."}
+}

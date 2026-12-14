@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quanta.invalid/contracts/blueprint-biomes.schema.json",
+  "title": "blueprint-biomes",
+  "description": "One table for every biome the blueprint builder knows (content/blueprints/biomes.json): world defaults, the asset used for wood, and the keepsake row that fills the gentle walk's {placeholders}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "biomes"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "biomes": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["elevation_m", "vegetation_density", "wood_asset", "keepsake"],
+        "properties": {
+          "elevation_m": {"type": "number", "minimum": 0, "maximum": 80},
+          "vegetation_density": {"type": "number", "minimum": 0, "maximum": 1},
+          "wood_asset": {"type": "string", "pattern": "^builtin\\.[a-z0-9_]+$"},
+          "keepsake": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["keep_id", "keep_name", "keep_asset", "keep_label", "wood_name", "wood_label"],
+            "properties": {
+              "keep_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$"},
+              "keep_name": {"type": "string", "minLength": 1, "maxLength": 60},
+              "keep_asset": {"type": "string", "pattern": "^builtin\\.[a-z0-9_]+$"},
+              "keep_label": {"type": "string", "minLength": 1, "maxLength": 80},
+              "wood_name": {"type": "string", "minLength": 1, "maxLength": 60},
+              "wood_label": {"type": "string", "minLength": 1, "maxLength": 60}
+            }
+          }
+        }
+      }
+    }
+  }
+}

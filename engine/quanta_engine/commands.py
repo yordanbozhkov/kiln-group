@@ -10,7 +10,7 @@ import copy
 from .contracts import schema_errors
 from .semantic import required_runtime
 
-MUTATING = ("entity.transform", "entity.create", "entity.delete", "world.configure", "module.configure",
+MUTATING = ("entity.transform", "entity.create", "entity.delete", "entity.update", "session.configure", "world.configure", "module.configure",
             "module.enable", "module.disable", "rule.create", "rule.delete", "game.describe", "content.replace")
 
 
@@ -44,6 +44,10 @@ def summarise(command: dict) -> str:
         return "Added %s %s" % (p["kind"], p["id"])
     if name == "entity.delete":
         return "Deleted %s" % p["entity_id"]
+    if name == "entity.update":
+        return "Changed %s" % p["id"]
+    if name == "session.configure":
+        return "Changed the session settings"
     if name == "world.configure":
         return "Updated world settings"
     if name in ("module.configure", "module.enable"):
@@ -109,6 +113,21 @@ def describe_change(before: dict, after: dict, command: dict) -> str:
             if bits:
                 parts.append("%ss: %s" % (word.capitalize(), "; ".join(bits)))
         text = ". ".join(parts)
+    elif name == "entity.update":
+        old = next((e for e in before["entities"] if e["id"] == p["id"]), {})
+        keys = sorted(k for k in set(old) | set(p) if k not in ("position", "rotation_deg", "scale") and old.get(k) != p.get(k))
+        parts = ["%s %s" % (k.replace("_", " "), ("removed" if k not in p else "set to " + _short(p[k]) if k not in old else
+                                                   "%s to %s" % (_short(old[k]), _short(p[k])))) for k in keys]
+        text = "%s: %s" % (p["id"], ", ".join(parts)) if parts else ""
+    elif name == "session.configure":
+        old, new = before["session"].get("time_limit"), p.get("time_limit")
+        if old != new:
+            parts.append("time limit removed" if new is None else "time limit %d s" % new["seconds"] if old is None
+                         else "time limit %d s to %d s" % (old["seconds"], new["seconds"]) if old["seconds"] != new["seconds"]
+                         else "time limit wording changed")
+        parts += ["%s %s to %s" % (k.replace("_", " "), _short(before["session"].get(k)), _short(p.get(k)))
+                  for k in ("max_players", "mode", "friendly_fire") if before["session"].get(k) != p.get(k)]
+        text = "Session: " + ", ".join(parts) if parts else ""
     elif name == "entity.transform":
         old = next((e for e in before["entities"] if e["id"] == p["entity_id"]), None)
         text = "Moved %s to %s, %s" % (p["entity_id"], _short(p["position"][0]), _short(p["position"][2])) if old else ""
@@ -143,8 +162,23 @@ def apply(spec: dict, command: dict) -> dict:
             raise CommandError("entity.referenced", "Entity %s is the target of objective %s; change the objective first"
                                % (p["entity_id"], ", ".join(refs)), "/parameters/entity_id")
         del out["entities"][i]
+    elif name == "entity.update":
+        # Changes what a thing is (its lock, use step, cache, pickup, item), not where it is: entity.transform moves it.
+        i = _index(out["entities"], "id", p["id"])
+        if i < 0:
+            raise CommandError("entity.unknown", "Entity %s does not exist" % p["id"], "/parameters/id")
+        if out["entities"][i]["kind"] != p["kind"]:
+            raise CommandError("entity.kind_change", "Entity %s is a %s; delete it and add a %s instead"
+                               % (p["id"], out["entities"][i]["kind"], p["kind"]), "/parameters/kind")
+        out["entities"][i] = copy.deepcopy(p)
+    elif name == "session.configure":
+        out["session"] = copy.deepcopy(p)
     elif name == "world.configure":
-        out["world"] = copy.deepcopy(p)
+        from .director import change_world      # one rule for every world change (ENG-10)
+        try:
+            out, _moved = change_world(out, p)
+        except ValueError as exc:
+            raise CommandError("director.placement_failed", "This world has no room for the game's objects: %s" % exc, "/parameters")
     elif name == "module.configure":
         i = _index(out["modules"], "id", p["id"])
         if i < 0:

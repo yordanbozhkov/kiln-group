@@ -22,6 +22,9 @@ export default function StartPage() {
   const order = (entries: PresetEntry[]) => [...entries].sort((a, b) => SEVERITY[a.check.overall] - SEVERITY[b.check.overall]);
   const saved = list ? order(list.saved) : [];
   const gallery = list ? order(list.gallery) : [];
+  // Presets that can be built get full cards; the ones that can't yet share one compact row below them (GD-3).
+  const buildable = gallery.filter((entry) => SEVERITY[entry.check.overall] < SEVERITY.coming);
+  const notYet = gallery.filter((entry) => SEVERITY[entry.check.overall] >= SEVERITY.coming);
   // Number keys: the blank game is 1, then the cards in the order they are shown, up to 9.
   const keyOf = (presetId: string): number | undefined => {
     const index = [...saved, ...gallery].findIndex((entry) => entry.preset.preset_id === presetId) + 2;
@@ -100,15 +103,27 @@ export default function StartPage() {
           <div>
             <h3 id="gallery-title" className="title-s">Kiln gallery</h3>
             <p className="small muted" style={{ marginTop: 4 }}>
-              A preset fills in every choice and takes you to Review, where you can change any of them. Presets that can be built are listed first.
+              A preset fills in every choice and takes you to Review, where you can change any of them.
             </p>
           </div>
           <div className="grid-wide">
-            {gallery.map((entry) => (
+            {buildable.map((entry) => (
               <PresetCard key={entry.preset.preset_id} entry={entry} registry={ng.registry} keyIndex={keyOf(entry.preset.preset_id)}
                 onChoose={() => ng.applyPreset(entry, "gallery")} />
             ))}
           </div>
+          {notYet.length > 0 ? (
+            <section className="stack-sm" aria-labelledby="not-yet-title">
+              <h4 id="not-yet-title" className="field-label">Not built yet</h4>
+              <p className="small muted">Ideas Kiln can't build today. Opening one shows which choices to change.</p>
+              <div className="coming-row">
+                {notYet.map((entry) => (
+                  <PresetCard key={entry.preset.preset_id} entry={entry} registry={ng.registry} keyIndex={keyOf(entry.preset.preset_id)} compact
+                    onChoose={() => ng.applyPreset(entry, "gallery")} />
+                ))}
+              </div>
+            </section>
+          ) : null}
         </section>
       ) : null}
 

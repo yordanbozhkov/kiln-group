@@ -138,7 +138,7 @@ def test_rule_payload_and_event_checks(survival):
     spec = copy.deepcopy(survival)
     spec["rules"].append({"id": "timer", "event": "timer.completed", "condition": {"type": "always"},
                           "action": {"type": "end_session"}, "frequency": "once_per_session"})
-    assert "unsupported.event" in codes(spec)
+    assert "rule.timer" in codes(spec)           # runtime 0.1.2 has timers; a timer rule must say when
 
 
 def test_unreachable_objective_on_island():

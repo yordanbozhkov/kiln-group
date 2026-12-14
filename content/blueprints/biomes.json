@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "biomes": {
+    "forest": {
+      "elevation_m": 12,
+      "vegetation_density": 0.6,
+      "wood_asset": "builtin.tree_pine",
+      "keepsake": {"keep_id": "flower", "keep_name": "Wildflower", "keep_asset": "builtin.flowers", "keep_label": "Pick wildflowers",
+                   "wood_name": "Firewood", "wood_label": "Gather firewood"}
+    },
+    "island": {
+      "elevation_m": 12,
+      "vegetation_density": 0.45,
+      "wood_asset": "builtin.palm",
+      "keepsake": {"keep_id": "shell", "keep_name": "Sea shell", "keep_asset": "builtin.shells", "keep_label": "Collect sea shells",
+                   "wood_name": "Driftwood", "wood_label": "Gather driftwood"}
+    },
+    "industrial": {
+      "elevation_m": 2,
+      "vegetation_density": 0.35,
+      "wood_asset": "builtin.log_pile",
+      "keepsake": {"keep_id": "offcut", "keep_name": "Metal offcut", "keep_asset": "builtin.resource", "keep_label": "Collect metal offcuts",
+                   "wood_name": "Scrap wood", "wood_label": "Gather scrap wood"}
+    }
+  }
+}

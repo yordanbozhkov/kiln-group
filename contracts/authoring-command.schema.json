@@ -10,6 +10,8 @@
         "entity.transform",
         "entity.create",
         "entity.delete",
+        "entity.update",
+        "session.configure",
         "world.configure",
         "module.configure",
         "module.enable",
@@ -64,6 +66,14 @@
           }
         }
       }
+    },
+    {
+      "if": { "properties": { "command": { "const": "entity.update" } } },
+      "then": { "properties": { "parameters": { "$ref": "game.schema.json#/properties/entities/items" } } }
+    },
+    {
+      "if": { "properties": { "command": { "const": "session.configure" } } },
+      "then": { "properties": { "parameters": { "$ref": "game.schema.json#/properties/session" } } }
     },
     {
       "if": { "properties": { "command": { "const": "world.configure" } } },

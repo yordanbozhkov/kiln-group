@@ -1,0 +1,119 @@
+"""Genre content for the blueprint builder, as data (content/blueprints/*.json).
+
+Each genre table lists its items, recipes, the entities to place and where, the objective chain, rules, and what the
+optional gathering and crafting loops add. One biome table holds what differs per biome. Both are checked against
+their contracts and against each other when first read, so a broken table fails at start-up with the reason, never
+half-way through building a game. director.build_blueprint reads them; nothing here places anything.
+"""
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+
+from . import CONTENT_DIR, catalogue
+from .contracts import schema_errors
+
+BLUEPRINT_DIR = CONTENT_DIR / "blueprints"
+GENRE_TABLES = ("survival", "gentle", "exploration", "scavenging")
+
+
+class BlueprintError(ValueError):
+    pass
+
+
+def _read(name: str, contract: str) -> dict:
+    path = BLUEPRINT_DIR / ("%s.json" % name)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    errs = schema_errors(contract, data)
+    if errs:
+        raise BlueprintError("content/blueprints/%s.json is invalid: %s %s" % (name, errs[0]["path"], errs[0]["message"]))
+    return data
+
+
+@lru_cache(maxsize=1)
+def biomes() -> dict[str, dict]:
+    return _read("biomes", "blueprint-biomes")["biomes"]
+
+
+@lru_cache(maxsize=None)
+def table(name: str) -> dict:
+    data = _read(name, "blueprint")
+    if data["id"] != name:
+        raise BlueprintError("content/blueprints/%s.json says its id is %s" % (name, data["id"]))
+    for biome in biomes():
+        _check(name, fill(data, biome_vars(biome)), biome)
+    return data
+
+
+def biome_vars(biome: str) -> dict[str, str]:
+    row = biomes()[biome]["keepsake"]
+    return dict(row, wood_lower=row["wood_name"].lower())
+
+
+def fill(value, values: dict[str, str]):
+    """The table with every {placeholder} in its strings replaced (keys and values alike)."""
+    if isinstance(value, str):
+        return value.format(**values) if "{" in value else value
+    if isinstance(value, list):
+        return [fill(v, values) for v in value]
+    if isinstance(value, dict):
+        return {fill(k, values): fill(v, values) for k, v in value.items()}
+    return value
+
+
+def _check(name: str, t: dict, biome: str) -> None:
+    """Cross-references a schema cannot see: every item, entity and objective a table names exists, assets are in
+    the catalogue, and objectives inserted by a loop go before an objective that is there."""
+    where = "content/blueprints/%s.json (%s)" % (name, biome)
+    parts = [t] + [t["loops"][k] for k in ("gathering", "crafting") if k in t.get("loops", {})]
+    items = {i["id"] for p in parts for i in p.get("items", [])}
+    known_assets = set(catalogue.assets()) | {"@wood_asset"}
+    entity_ids, objective_ids = set(), {o["id"] for o in t["objectives"]}
+    for p in parts:
+        for e in p.get("entities", []):
+            for asset in (e["asset"] if isinstance(e["asset"], list) else [e["asset"]]):
+                if asset not in known_assets:
+                    raise BlueprintError("%s: entity %s uses unknown asset %s" % (where, e["id"], asset))
+            if "item" in e and e["item"] not in items:
+                raise BlueprintError("%s: entity %s gives unknown item %s" % (where, e["id"], e["item"]))
+            if ("count" in e) != ("%02d" in e["id"]):
+                raise BlueprintError("%s: entity %s needs both a count and %%02d in its id, or neither" % (where, e["id"]))
+            for key in ("requires_item", "bonus_item"):
+                if key in e.get("extra", {}) and e["extra"][key] not in items:
+                    raise BlueprintError("%s: entity %s needs unknown item %s" % (where, e["id"], e["extra"][key]))
+            entity_ids.add(e["id"])
+        for r in p.get("recipes", []):
+            for io in r["inputs"] + [r["output"]]:
+                if io["item_id"] not in items:
+                    raise BlueprintError("%s: recipe %s names unknown item %s" % (where, r["id"], io["item_id"]))
+        for step in p.get("objectives_before", []):
+            if step["before"] not in objective_ids:
+                raise BlueprintError("%s: a loop step goes before %s, which is not an objective" % (where, step["before"]))
+            objective_ids.add(step["objective"]["id"])
+        for eid, item in p.get("requires", {}).items():
+            if eid not in entity_ids or item not in items:
+                raise BlueprintError("%s: requires %s -> %s names something unknown" % (where, eid, item))
+    for o in t["objectives"]:
+        known = items if o["type"] in ("collect", "craft") else entity_ids
+        if o["target_id"] not in known:
+            raise BlueprintError("%s: objective %s targets unknown %s" % (where, o["id"], o["target_id"]))
+    if t["goal"] not in objective_ids:
+        raise BlueprintError("%s: the goal %s is not an objective" % (where, t["goal"]))
+    for g in t["guard_points"]:
+        if g not in entity_ids:
+            raise BlueprintError("%s: guard point %s is not an entity" % (where, g))
+
+
+def table_for(genre: str, gentle: bool) -> str:
+    """The table a game is built from."""
+    if genre == "exploration" and gentle:
+        return "gentle"
+    if genre not in GENRE_TABLES:
+        raise BlueprintError("No content table for genre %s" % genre)
+    return genre
+
+
+def check_all() -> list[str]:
+    """Reads every table (raising on the first problem) and returns their ids."""
+    biomes()
+    return [table(name)["id"] for name in GENRE_TABLES]

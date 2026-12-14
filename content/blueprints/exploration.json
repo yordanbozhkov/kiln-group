@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "exploration",
+  "summary": "Recover signal components, send the signal from the tower and reach the rescue point.",
+  "modules": [],
+  "items": [
+    {"id": "signal_part", "name": "Signal component", "weight_kg": 1.5, "tags": ["component"], "max_stack": 10}
+  ],
+  "recipes": [],
+  "entities": [
+    {"id": "part_%02d", "count": [5, 0.5], "asset": "builtin.signal_part", "kind": "loot", "at": "found",
+     "min": [16, 0, 0, 0.18], "max": [30, 0, 0, 0.24], "spacing": 12, "item": "signal_part", "quantity": 1,
+     "note": "One more than the chain needs."},
+    {"id": "signal_tower", "asset": "builtin.beacon_tower", "kind": "marker", "at": "route",
+     "min": [0, 0, 0.45, 0], "max": [0, 0, 0.7, 0], "spacing": 12,
+     "extra": {"requires_item": "signal_part", "use": {"label": "Send the signal", "effect": "light"}}},
+    {"id": "rescue_point", "asset": "builtin.marker", "kind": "marker", "at": "route",
+     "min": [0, 0, 0.7, 0], "max": [0, 0, 0.95, 0], "spacing": 14}
+  ],
+  "objectives": [
+    {"id": "collect_parts", "type": "collect", "target_id": "signal_part", "quantity": 4, "label": "Recover signal components"},
+    {"id": "reach_tower", "type": "reach", "target_id": "signal_tower", "quantity": 1, "label": "Bring them to the signal tower"},
+    {"id": "send_signal", "type": "use", "target_id": "signal_tower", "quantity": 1, "label": "Send the signal"},
+    {"id": "reach_rescue", "type": "reach", "target_id": "rescue_point", "quantity": 1, "label": "Reach the rescue point"}
+  ],
+  "rules": [
+    {"id": "parts_found", "event": "item.collected", "condition": {"type": "item_quantity_at_least", "target_id": "signal_part", "quantity": 4},
+     "message": "All components recovered. Head for the signal tower."},
+    {"id": "signal_sent", "event": "objective.completed", "condition": {"type": "objective_is", "target_id": "send_signal"},
+     "message": "Signal sent. Rescue is inbound at the marked point."}
+  ],
+  "loops": {
+    "gathering": {
+      "modules": [{"id": "gathering"}],
+      "items": [{"id": "wood", "name": "Wood", "weight_kg": 0.5, "tags": ["resource"]}],
+      "entities": [
+        {"id": "wood_%02d", "count": [3, 0.5], "asset": "@wood_asset", "kind": "resource", "at": "route",
+         "min": [10, 7, 0, 0], "max": [24, 9, 0, 0], "scale": true, "item": "wood", "quantity": 2}
+      ],
+      "objectives_before": [
+        {"before": "reach_tower", "objective": {"id": "gather_wood", "type": "collect", "target_id": "wood", "quantity": 4, "label": "Gather wood for the signal mast"}}
+      ]
+    },
+    "crafting": {
+      "modules": [{"id": "crafting"}],
+      "items": [{"id": "signal_array", "name": "Signal array", "weight_kg": 5.0, "tags": ["crafted"], "max_stack": 1}],
+      "recipes": [
+        {"id": "signal_array_recipe", "inputs": [{"item_id": "signal_part", "quantity": 4}, {"item_id": "wood", "quantity": 2, "with_loop": "gathering"}],
+         "output": {"item_id": "signal_array", "quantity": 1}}
+      ],
+      "objectives_before": [
+        {"before": "reach_tower", "objective": {"id": "craft_array", "type": "craft", "target_id": "signal_array", "quantity": 1, "label": "Assemble the signal array"}}
+      ],
+      "relabel": {"reach_tower": "Carry the array to the signal tower"},
+      "requires": {"signal_tower": "signal_array"}
+    }
+  },
+  "goal": "send_signal",
+  "guard_points": ["signal_tower", "rescue_point"],
+  "stash": {"item": "signal_part", "quantity": 1, "with_gathering": {"item": "wood", "quantity": 2}},
+  "waypoint": {"id": "lookout", "objective": "reach_lookout", "label": "Reach the lookout marker"},
+  "time_limit": {"label": "Dark in", "message": "Night fell before rescue could find you."}
+}

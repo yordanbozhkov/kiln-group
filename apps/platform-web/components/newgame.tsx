@@ -174,10 +174,12 @@ export function OptionGroup({ registry, preset, dimension, heading, onPick, onNe
 }
 
 // ---- PresetCard -----------------------------------------------------------------------------------------------------------
-export function PresetCard({ entry, registry, onChoose, onRemove, busy = false, keyIndex }:
+export function PresetCard({ entry, registry, onChoose, onRemove, busy = false, keyIndex, compact = false }:
   { entry: PresetEntry; registry: Registry; onChoose: () => void; onRemove?: () => void; busy?: boolean;
     /** Position among the first nine cards on the page: shows the number key that jumps to this card. */
-    keyIndex?: number }) {
+    keyIndex?: number;
+    /** A small card without the picture or the option badges, for the row of presets that can't be built yet. */
+    compact?: boolean }) {
   const { preset, check } = entry;
   const cover = art(`cover.${preset.preset_id}`) ?? art(`option.biome.${preset.world.biome}`);
   const title = preset.title ?? "Untitled preset";
@@ -185,17 +187,19 @@ export function PresetCard({ entry, registry, onChoose, onRemove, busy = false, 
   const blocked = SEVERITY[check.overall] >= SEVERITY.coming;
   const combat = preset.loops.includes("combat");
   return (
-    <article className="card preset-card" data-status={check.overall} data-preset={preset.preset_id}>
-      <div className="card-media">{cover ? <Art id={cover.id} decorative /> : null}</div>
+    <article className={compact ? "card preset-card preset-card-compact" : "card preset-card"} data-status={check.overall} data-preset={preset.preset_id}>
+      {compact ? null : <div className="card-media">{cover ? <Art id={cover.id} decorative /> : null}</div>}
       <div className="card-body">
         <h3><button type="button" className="card-link preset-choose" aria-label={name} disabled={busy} onClick={onChoose}
           data-card-key={keyIndex} aria-keyshortcuts={keyIndex ? String(keyIndex) : undefined}>{title}</button></h3>
         <p>{preset.pitch ?? entry.summary}</p>
         <div className="row-tight">
+          {compact ? null : <>
           <span className="badge">{optionOf(registry, "biome", preset.world.biome)?.label ?? preset.world.biome}</span>
           <span className="badge">{optionOf(registry, "genre", preset.genre)?.label ?? preset.genre}</span>
           <span className="badge">{optionOf(registry, "time_of_day", preset.mood.time_of_day)?.label ?? preset.mood.time_of_day}</span>
           <span className="badge">{combat ? "Has combat" : "No combat"}</span>
+          </>}
           <StatusBadge status={check.overall} label={registry.status_labels[check.overall]} />
           {keyIndex ? <kbd className="keys-only" aria-hidden="true">{keyIndex}</kbd> : null}
         </div>

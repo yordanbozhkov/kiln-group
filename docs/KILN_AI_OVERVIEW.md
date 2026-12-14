@@ -115,7 +115,7 @@ publishing in the current build.
 |---|---|---|
 | `apps/platform-web/` | Next.js 16, React 19, TypeScript | Home, New game, Review, studios, Director drawer, Discover, Library, Profile, Options, Docs, legal pages. Talks only to its own relay (`proxy.ts`), never to the API directly. Browser tests in `tests/e2e/` (Playwright) |
 | `services/platform-api/quanta_api/` | Python 3.13, FastAPI, SQLite | `app.py` routes and security checks; `store.py` persistence (owner filter on every query, append-only revisions, idempotency); `jobs.py` the staged build pipeline; `bridge.py` safe launch of Godot (argument list, timeout, output cap, no shell); `exporter.py` standalone export; `progress.py` builder XP/levels/badges counted from recorded events; `hosted_ai.py` optional Claude interpreter |
-| `engine/quanta_engine/` | Pure Python | `reading.py` words, plurals, misspellings, negation; `director.py` the keyword interpreter and blueprint builder; `presets.py` presets + capability registry; `commands.py` typed authoring commands as pure functions; `semantic.py` validation beyond schema (references, module graph, rule loops, supply, reachability); `worldgen.py` deterministic seeded terrain/props; `compiler.py` immutable package writer; `canonical.py` canonical JSON + SHA-256 |
+| `engine/quanta_engine/` | Pure Python | `reading.py` words, plurals, misspellings, negation; `director.py` the keyword interpreter and blueprint builder; `blueprints.py` loads the genre and biome tables in `content/blueprints/` (items, recipes, placement, quest steps, goals; schema-checked, cross-references checked); `presets.py` presets + capability registry; `commands.py` typed authoring commands as pure functions; `semantic.py` validation beyond schema (references, module graph, rule loops, supply, reachability); `worldgen.py` deterministic seeded terrain/props; `compiler.py` immutable package writer; `canonical.py` canonical JSON + SHA-256 |
 | `apps/game-runtime/` | Godot 4.7.2, typed GDScript | `core/` package loader (re-validates every package), settings, input actions; `gameplay/` session, objectives, modules (gathering, crafting, combat, inventory…); `world/` world and prefab builders; `modes/` game, autopilot (Kiln Check), input probe; `studio/` Kiln Studio and native New game; `ui/` HUD and theme; `audio/` procedural sound; `save/` saves |
 | `contracts/` | JSON Schema 2020-12 | `game`, `world`, `module`, `asset`, `authoring-command`, `preset`, `capability-registry`, `release-manifest`. Copied into the runtime by `scripts/sync_contracts.py` |
 | `content/` | JSON data | `capabilities.json` (the single source of Ready/Preview/Coming), `catalogue.json` (assets), `modules.json`, `presets/`, `showcases/` (Afterlight, The Last Coast, Sector 17) |
@@ -136,7 +136,8 @@ version) before loading. Writes are atomic (staging folder then rename). Canonic
 makes hashes reproducible, so the same revision always compiles to the same package.
 
 Runtime compatibility: packages carry a runtime version; the runtime accepts the same major.minor with a patch that
-is the same or lower (currently `0.1.1`, `engine/quanta_engine/__init__.py`).
+is the same or lower (currently `0.1.2`, `engine/quanta_engine/__init__.py`). A game declares the lowest version that
+understands what it uses (`semantic.required_runtime`), so generated games without the 0.1.2 rules still say `0.1.1`.
 
 ### Data model (SQLite)
 

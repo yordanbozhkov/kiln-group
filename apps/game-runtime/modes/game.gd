@@ -30,6 +30,8 @@ var _end_shown := ""
 var _exploring := false            # "Keep exploring" after the last objective: the world keeps running
 var _attack_flash := 0.0
 var _attack_down := false          # the attack action is held (a trigger reports many events while held)
+var autosave_seconds := 60.0   # a var so the scene tests can shorten it
+var _since_autosave := 0.0
 var _write_rotates_backup := true  # false while save.json holds a save that was refused on load
 var settings: RefCounted = null     # player preferences; set by main.gd for play and playtest only
 var sound: Node = null              # audio/sound.gd; set by main.gd for play and playtest where there is an audio device
@@ -138,10 +140,25 @@ func _try_load() -> void:
 			continue
 		session.restore(candidate)
 		var ps: Variant = candidate.get("player", {})
-		if typeof(ps) == TYPE_DICTIONARY:
+		# After a republish the world may have moved: the player starts at the spawn point with their progress.
+		if typeof(ps) == TYPE_DICTIONARY and not session.carry_over:
 			player.apply_state(ps)
-		load_message = "Save loaded" if sources[index] == "primary" else "Last good save loaded"
+		if session.carry_over:
+			load_message = "Progress carried over from the previous version"
+		else:
+			load_message = "Save loaded" if sources[index] == "primary" else "Last good save loaded"
 		return
+
+
+## A quiet save every autosave_seconds of play (paused time and end panels do not count), so a crash or a power
+## cut loses at most a minute.
+func _autosave_tick(delta: float) -> void:
+	if saves == null:
+		return
+	_since_autosave += delta
+	if _since_autosave >= autosave_seconds:
+		_since_autosave = 0.0
+		save_game(false)
 
 
 func save_game(announce: bool) -> bool:
@@ -334,6 +351,7 @@ func _physics_process(delta: float) -> void:
 	if _menu_open() or (interactive and not _end_shown.is_empty() and not _exploring):
 		return
 	session.tick(delta)
+	_autosave_tick(delta)
 	session.update_player_position(player.global_position)
 	world.sync_entities(session)
 	if interactive:
@@ -457,5 +475,5 @@ func _on_event(event_name: String, payload: Dictionary) -> void:
 			_play("warn")
 		"session.completed":
 			_play("win")
-		"player.died", "session.timed_out":
+		"player.died", "session.timed_out", "session.failed":
 			_play("fail")
