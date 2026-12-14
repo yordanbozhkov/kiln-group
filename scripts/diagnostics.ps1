@@ -87,7 +87,14 @@ try {
     $runtime = [ordered]@{ state = $run.State; api_port = $run.ApiPort; web_port = $run.WebPort }
     if ($run.State -eq 'running' -and -not $NoApi) {
         try { $runtime.health = Invoke-RestMethod -Uri "http://127.0.0.1:$($run.ApiPort)/health" -TimeoutSec 5 } catch { $runtime.health_error = $_.Exception.Message }
-        try { $runtime.diagnostics = Invoke-RestMethod -Uri "http://127.0.0.1:$($run.WebPort)/api/q/diagnostics" -TimeoutSec 20 -UseBasicParsing }
+        try {
+            # The relay answers only a caller that holds this start's session cookie (set by any page) and sends the
+            # web client header, so load the home page first and reuse its cookie.
+            $webUrl = "http://127.0.0.1:$($run.WebPort)"
+            $webSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+            [void](Invoke-WebRequest -Uri "$webUrl/" -WebSession $webSession -TimeoutSec 20 -UseBasicParsing)
+            $runtime.diagnostics = Invoke-RestMethod -Uri "$webUrl/api/q/diagnostics" -WebSession $webSession -Headers @{ 'X-Quanta-Client' = 'web' } -TimeoutSec 20 -UseBasicParsing
+        }
         catch { $runtime.diagnostics_error = $_.Exception.Message }
     } elseif ($run.State -eq 'running') { $runtime.note = 'Not asked (-NoApi).' }
     else { $runtime.note = 'Kiln was not running for this data folder, so no live summary was collected.' }
