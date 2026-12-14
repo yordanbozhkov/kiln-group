@@ -11,3 +11,7 @@
 *.bin binary
 *.ico binary
 *.woff2 binary
+
+# A zip made by scripts/package.ps1 (git archive) has no .git folder. Git writes the commit into this file when it
+# makes the archive, so an unpacked build can still say which commit it is.
+COMMIT export-subst
