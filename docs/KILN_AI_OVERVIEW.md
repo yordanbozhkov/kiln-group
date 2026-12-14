@@ -198,8 +198,10 @@ Known limits (the honest list):
   on a second computer.
 - Windows only, English only, single local owner assumed throughout (config, schema, job queue).
 - No moderation of text — acceptable on one PC, a blocker before any sharing.
-- Props have no culling/LOD; heavy scenes are slow on integrated graphics. No frame-rate claims are made.
-- Licence texts for some redistributed web packages are still missing (`LICENSES/README.md`).
+- Props are chunked and culled, small ones fade out and trees switch to a simpler version far away; frame rates have
+  been measured on one PC only (`scripts/benchmark.py`), never on integrated graphics.
+- Some licence texts are still missing, among them MPL-1.1 and the notices of the libraries inside sharp
+  (`LICENSES/README.md`).
 - Legal pages are honest drafts; the trademark is not cleared; no company exists yet.
 
 The current review and test results are in [REVIEW_2026-12-14.md](REVIEW_2026-12-14.md); the plan is [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md).

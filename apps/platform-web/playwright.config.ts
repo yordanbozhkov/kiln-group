@@ -42,6 +42,9 @@ export default defineConfig({
     { name: "screens-1920", testMatch: /screens\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 1920, height: 1080 } } },
     { name: "screens-1280", testMatch: /screens\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 1280, height: 720 } } },
     { name: "screens-mobile", testMatch: /screens\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    // The common laptop size, and the narrowest width WCAG reflow asks for (320 CSS px), each with the same checks.
+    { name: "screens-1366", testMatch: /screens\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 1366, height: 768 } } },
+    { name: "screens-320", testMatch: /screens\.spec\.ts/, dependencies: ["journey"], use: { viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true } },
   ],
   webServer: [
     {

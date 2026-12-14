@@ -2,7 +2,7 @@
   "name": "quanta-platform-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Quanta platform web application (local pre-alpha)",
+  "description": "Kiln platform web application (local pre-alpha)",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3000",
     "build": "next build",

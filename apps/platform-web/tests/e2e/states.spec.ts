@@ -200,6 +200,20 @@ test.describe("local security boundary", () => {
     expect(stored).not.toContain(token);
   });
 
+  test("pages are served with a per-request script nonce, not 'unsafe-inline' scripts", async ({ page }) => {
+    const problems = watchConsole(page);
+    const first = await page.goto("/projects");
+    const csp = first?.headers()["content-security-policy"] ?? "";
+    const scripts = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src")) ?? "";
+    expect(scripts).toMatch(/'nonce-[A-Za-z0-9+/=]+'/);
+    expect(scripts).toContain("'strict-dynamic'");
+    expect(scripts).not.toContain("'unsafe-inline'");
+    await expect(page.getByRole("heading", { name: "Projects" }).first()).toBeVisible();      // the app still runs under it
+    const second = await page.goto("/projects");
+    expect(second?.headers()["content-security-policy"]).not.toBe(csp);                       // a fresh nonce each time
+    expect(problems).toEqual([]);
+  });
+
   test("the relay refuses callers without the session, cross-site and unmarked requests", async ({ request, baseURL }) => {
     // No session cookie (no page was loaded in this context): refused first, whatever else the request carries.
     const noSession = await request.get("/api/q/projects", { headers: WEB });

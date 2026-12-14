@@ -242,3 +242,61 @@ def test_the_gallery_match_never_starts_a_model_call(tmp_path):
         r = client.post("/presets/match", headers=headers, json={"prompt": "misty pine forest, survive the night"})
         assert r.status_code == 200 and fake.requests == []
         assert r.json()["interpretation"]["provider"]["ai"] is False
+
+
+# ---- review API-6 (improvement plan phase 4): typed errors, credential, answering model, daily count, timing ----
+
+def test_a_defect_in_kiln_is_not_reported_as_the_service_and_does_not_use_up_the_day(tmp_path):
+    hosted = HostedInterpreter(tmp_path, env=dict(ON, QUANTA_HOSTED_AI_DAILY_LIMIT="1"), client=FakeClient(error=TypeError("bug")))
+    result = hosted.interpret("forest at dusk")
+    assert result["fallback"]["defect"] is True and "fault in Kiln" in result["fallback"]["reason"]
+    assert hosted.status()["calls_today"] == 0                       # refunded
+    log = (tmp_path / "logs" / "hosted-ai-usage.jsonl").read_text(encoding="utf-8")
+    assert '"defect": true' in log
+
+
+def test_service_errors_still_count_and_are_not_called_defects(tmp_path):
+    class RateLimitError(Exception):
+        pass
+    hosted = HostedInterpreter(tmp_path, env=ON, client=FakeClient(error=RateLimitError("slow down")))
+    result = hosted.interpret("forest at dusk")
+    assert "defect" not in result["fallback"] and "could not be reached (RateLimitError)" in result["fallback"]["reason"]
+    assert hosted.status()["calls_today"] == 1
+
+
+def test_the_model_that_answered_is_reported(tmp_path):
+    fake = FakeClient(reply(answer()))
+    fake.replies[0].model = "claude-sonnet-5-5"                      # a server-side fallback answered
+    hosted = HostedInterpreter(tmp_path, env=dict(ON, QUANTA_HOSTED_AI_MODEL="claude-opus-5-5"), client=fake)
+    provider = hosted.interpret("forest at dusk")["provider"]
+    assert provider["model"] == "claude-sonnet-5-5" and provider["requested_model"] == "claude-opus-5-5"
+
+
+def test_the_daily_count_survives_a_restart(tmp_path):
+    env = dict(ON, QUANTA_HOSTED_AI_DAILY_LIMIT="1")
+    first = HostedInterpreter(tmp_path, env=env, client=FakeClient(reply(answer())))
+    first.interpret("forest at dusk")
+    again = HostedInterpreter(tmp_path, env=env, client=FakeClient(reply(answer())))
+    assert again.status()["calls_today"] == 1
+    assert "daily limit" in again.interpret("island at dawn")["fallback"]["reason"]
+
+
+def test_call_times_are_kept_against_the_timeout(tmp_path):
+    hosted = HostedInterpreter(tmp_path, env=ON, client=FakeClient(reply(answer())))
+    hosted.interpret("forest at dusk")
+    recent = hosted.status()["recent_calls"]
+    assert recent["count"] == 1 and recent["over_timeout"] == 0 and recent["slowest_s"] < hosted.timeout_s
+    assert hosted.status()["timeout_s"] == 12.0
+
+
+def test_a_missing_credential_is_reported_at_start_without_a_call(tmp_path, monkeypatch):
+    import sys
+    import types
+    fake_sdk = types.ModuleType("anthropic")
+    made = []
+    fake_sdk.Anthropic = lambda **kw: made.append(kw) or object()
+    monkeypatch.setitem(sys.modules, "anthropic", fake_sdk)
+    hosted = HostedInterpreter(tmp_path, env=ON)
+    assert not hosted.enabled and "No Anthropic credential" in hosted.status()["reason"] and made == []
+    with_key = HostedInterpreter(tmp_path, env=dict(ON, ANTHROPIC_API_KEY="sk-test-not-real"))
+    assert with_key.enabled and len(made) == 1

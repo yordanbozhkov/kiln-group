@@ -17,6 +17,10 @@ const SMALL_CHUNK_M := 32.0
 const LARGE_CHUNK_M := 64.0
 const SMALL_VISIBILITY_END_M := 130.0     # measured to the chunk centre; a chunk is at most 23 m across from it
 const SMALL_VISIBILITY_MARGIN_M := 10.0
+## Tall props (trees) switch to a version with fewer sides past this distance (to the chunk centre). Shadows are not
+## drawn that far on balanced quality (90 m), so the distant version casts none.
+const FAR_LOD_BEGIN_M := 96.0
+const FAR_LOD_MARGIN_M := 8.0
 const LIGHTING := {
 	"day": {"sun": Color("#fff3d9"), "energy": 1.35, "pitch": -52.0, "yaw": 35.0, "top": Color("#3c6db0"),
 		"horizon": Color("#a8c3de"), "ambient": 0.9, "fog": Color("#b4c8dc"), "fog_density": 0.0022},
@@ -36,6 +40,7 @@ var root: Node3D
 var entity_nodes: Dictionary = {}     # entity id -> Node3D
 var entity_bodies: Dictionary = {}    # entity id -> StaticBody3D (an AnimatableBody3D for NPCs)
 var terrain_body: StaticBody3D
+var _high_quality := false             # high quality draws shadows to 160 m, so distant trees keep theirs
 var prop_stats: Dictionary = {}       # chunk counts for the prop MultiMeshes (reported by Kiln Check)
 var structure_rects: Array = []       # [{center: Vector2, half: Vector2}] for path planning
 var sun: DirectionalLight3D
@@ -70,6 +75,13 @@ func mesh_for(asset_id: String) -> ArrayMesh:
 	return _mesh_cache[asset_id]
 
 
+func far_mesh_for(asset_id: String) -> ArrayMesh:
+	var key := asset_id + "#far"
+	if not _mesh_cache.has(key):
+		_mesh_cache[key] = PrefabBuilder.build_mesh(_prefabs[asset_id], true)
+	return _mesh_cache[key]
+
+
 func build(parent: Node, pkg: RefCounted, quality: String = "balanced") -> Node3D:
 	size = int(pkg.world["size_m"])
 	samples = int(pkg.world["samples"])
@@ -88,6 +100,7 @@ func build(parent: Node, pkg: RefCounted, quality: String = "balanced") -> Node3
 		_build_water()
 	_build_bounds()
 	_build_structures(pkg.world["structures"])
+	_high_quality = quality == "high"
 	_build_props(pkg.instances)
 	for e: Dictionary in pkg.game["entities"]:
 		_build_entity(e, pkg.entity_positions[e["id"]])
@@ -317,6 +330,7 @@ func _build_props(instances: Dictionary) -> void:
 	# Colliders are grouped into one static body per 32 m cell and attached only when complete. A single body
 	# holding every shape makes the physics engine rebuild one huge compound shape again and again.
 	var collider_cells: Dictionary = {}
+	var collider_shapes := 0
 	for row: Array in instances["instances"]:
 		var a := int(row[0])
 		if not solid[a]:
@@ -328,13 +342,14 @@ func _build_props(instances: Dictionary) -> void:
 			body = StaticBody3D.new()
 			body.name = "PropColliders_%d_%d" % [cell_key.x, cell_key.y]
 			collider_cells[cell_key] = body
-		PrefabBuilder.add_colliders(body, _prefabs[assets[a]], xf)
+		collider_shapes += PrefabBuilder.add_shapes(body, _prefabs[assets[a]], xf)
 	# One MultiMesh per asset per chunk. Its bounds then cover only that chunk, so culling works.
 	var chunks := chunk_rows(instances["instances"], small)
 	var keys: Array = chunks.keys()
 	keys.sort()
 	var largest := 0
 	var shadowed := 0
+	var far_chunks := 0
 	for key: String in keys:
 		var rows: Array = chunks[key]
 		var a := int(key.get_slice(":", 0))
@@ -353,6 +368,24 @@ func _build_props(instances: Dictionary) -> void:
 			mmi.visibility_range_end_margin = SMALL_VISIBILITY_MARGIN_M
 		else:
 			shadowed += 1
+			# Near: the full mesh up to the switch distance. Far: the same transforms with the simpler mesh.
+			mmi.visibility_range_end = FAR_LOD_BEGIN_M
+			mmi.visibility_range_end_margin = FAR_LOD_MARGIN_M
+			var far_mm := MultiMesh.new()
+			far_mm.transform_format = MultiMesh.TRANSFORM_3D
+			far_mm.mesh = far_mesh_for(assets[a])
+			far_mm.instance_count = rows.size()
+			for k in rows.size():
+				far_mm.set_instance_transform(k, mm.get_instance_transform(k))
+			var far := MultiMeshInstance3D.new()
+			far.name = mmi.name + "_far"
+			far.multimesh = far_mm
+			if not _high_quality:
+				far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			far.visibility_range_begin = FAR_LOD_BEGIN_M
+			far.visibility_range_begin_margin = FAR_LOD_MARGIN_M
+			holder.add_child(far)
+			far_chunks += 1
 		largest = maxi(largest, rows.size())
 		holder.add_child(mmi)
 	for body: StaticBody3D in collider_cells.values():
@@ -361,7 +394,8 @@ func _build_props(instances: Dictionary) -> void:
 	for row: Array in instances["instances"]:
 		small_count += 1 if small[int(row[0])] else 0
 	prop_stats = {"instances": instances["instances"].size(), "small_instances": small_count, "chunks": keys.size(),
-		"shadow_casting_chunks": shadowed, "max_instances_per_chunk": largest,
+		"shadow_casting_chunks": shadowed, "max_instances_per_chunk": largest, "far_lod_chunks": far_chunks,
+		"far_lod_begin_m": FAR_LOD_BEGIN_M, "collider_shapes": collider_shapes, "collider_bodies": collider_cells.size(),
 		"small_chunk_m": SMALL_CHUNK_M, "large_chunk_m": LARGE_CHUNK_M, "small_visibility_end_m": SMALL_VISIBILITY_END_M}
 
 
@@ -421,14 +455,20 @@ func flash_entity(id: String, clock: float) -> void:
 	_flash_until[id] = clock + HIT_FLASH_S
 
 
+## The player setting "Reduce flashing": hit flashes are much fainter.
+var reduce_flash := false
+
+
 func _overlay(kind: String) -> StandardMaterial3D:
-	if not _overlays.has(kind):
+	var key := kind + (":calm" if reduce_flash else "")
+	if not _overlays.has(key):
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(1, 1, 1, 0.75) if kind == "hit" else Color(1.0, 0.25, 0.2, 0.55)
-		_overlays[kind] = mat
-	return _overlays[kind]
+		var strong := Color(1, 1, 1, 0.75) if kind == "hit" else Color(1.0, 0.25, 0.2, 0.55)
+		mat.albedo_color = Color(strong, strong.a * 0.35) if reduce_flash else strong
+		_overlays[key] = mat
+	return _overlays[key]
 
 
 func _flat_material(color: Color) -> StandardMaterial3D:

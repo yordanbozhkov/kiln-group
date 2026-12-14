@@ -20,12 +20,6 @@ Must be added before any distribution:
   `added/tool-godot-export-templates-4.7.2.stable.txt`.
 - **client-only 0.0.1 (npm).** The installed package holds no licence file; its metadata declares `MIT`. Add as
   `added/npm-client-only-0.0.1.txt`.
-- **GNU Lesser General Public License, version 3 (for `@img/sharp-win32-x64` 0.35.6).** Needed because these libraries
-  are under it: fribidi, glib, libexif, libheif, librsvg, libvips, pango, proxy-libintl. This text is not in the
-  package and was not found in any licence file collected from this machine. Add as `added/LGPL-3.0.txt`.
-- **GNU General Public License, version 3 (for `@img/sharp-win32-x64` 0.35.6).** Needed because the LGPL version 3 is
-  written as additions to it and refers to it. This text is not in the package and was not found in any licence file
-  collected from this machine. Add as `added/GPL-3.0.txt`.
 - **Mozilla Public License, version 1.1 (for `@img/sharp-win32-x64` 0.35.6).** Needed because these libraries are
   under it: cairo. This text is not in the package and was not found in any licence file collected from this machine.
   Add as `added/MPL-1.1.txt`.
@@ -58,6 +52,8 @@ Files in `LICENSES/added/` were supplied by a person, not collected by the scrip
 
 | File | Settles |
 |---|---|
+| [`added/GPL-3.0.txt`](added/GPL-3.0.txt) | GNU General Public License, version 3 (for `@img/sharp-win32-x64` 0.35.6) |
+| [`added/LGPL-3.0.txt`](added/LGPL-3.0.txt) | GNU Lesser General Public License, version 3 (for `@img/sharp-win32-x64` 0.35.6) |
 | [`added/tool-godot-4.7.2-stable.txt`](added/tool-godot-4.7.2-stable.txt) | Godot Engine 4.7.2-stable |
 
 ## Toolchain

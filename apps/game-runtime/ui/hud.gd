@@ -28,6 +28,16 @@ var prompt_label: Label
 var prompt_key: PanelContainer
 var health_bar: ProgressBar
 var health_label: Label
+var gamepad := false                # the last input came from a gamepad: legends and prompts show its buttons
+var legend: VBoxContainer
+var inventory_close_row: HBoxContainer
+var toast_log: Array[String] = []  # every message shown this session, newest last (pause > Recent messages)
+const TOAST_LOG_KEPT := 40
+var messages_box: VBoxContainer
+var messages_list: VBoxContainer
+var reduce_flash_check: CheckBox
+var scale_slider: HSlider
+var scale_value: Label
 var needs_bars: Dictionary = {}     # "hunger" / "warmth" -> [Label, ProgressBar], only when the game has them
 var toast_box: VBoxContainer
 var inventory_panel: PanelContainer
@@ -212,29 +222,10 @@ func _build_game_ui() -> void:
 	# Controls hint (bottom-right): keycaps for the controls this game really has
 	var hint_panel := _panel(Control.PRESET_BOTTOM_RIGHT, Vector2.ZERO, Vector2.ZERO)
 	hint_panel.add_theme_stylebox_override("panel", T.box(Color(T.NIGHT_WELL, 0.86), T.LINE, 12, 2, 10))
-	var hint_v := VBoxContainer.new()
-	hint_v.add_theme_constant_override("separation", 6)
-	hint_v.add_child(T.key_hint(["W", "A", "S", "D"], "Move"))
-	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 14)
-	row2.add_child(T.key_hint(["Shift"], "Sprint"))
-	row2.add_child(T.key_hint(["Space"], "Jump"))
-	row2.add_child(T.key_hint(["Ctrl"], "Crouch"))
-	hint_v.add_child(row2)
-	var row3 := HBoxContainer.new()
-	row3.add_theme_constant_override("separation", 14)
-	row3.add_child(T.key_hint(["E"], "Interact"))
-	if session.inventory != null:
-		row3.add_child(T.key_hint(["Tab"], "Inventory" + (" and crafting" if session.crafting != null else "")))
-	hint_v.add_child(row3)
-	var row4 := HBoxContainer.new()
-	row4.add_theme_constant_override("separation", 14)
-	if session.combat != null:
-		row4.add_child(T.key_hint(["Left click"], "Attack"))
-	row4.add_child(T.key_hint(["F5"], "Save"))
-	row4.add_child(T.key_hint(["Esc"], "Pause"))
-	hint_v.add_child(row4)
-	hint_panel.add_child(hint_v)
+	legend = VBoxContainer.new()
+	legend.add_theme_constant_override("separation", 6)
+	_fill_legend()
+	hint_panel.add_child(legend)
 	hint_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
@@ -297,8 +288,8 @@ func _build_inventory() -> void:
 		v.add_child(craft_list)
 	var close_row := HBoxContainer.new()
 	close_row.add_theme_constant_override("separation", 14)
-	close_row.add_child(T.key_hint(["Tab"], "Close"))
-	close_row.add_child(T.key_hint(["Esc"], "Close"))
+	inventory_close_row = close_row
+	_fill_close_row()
 	v.add_child(close_row)
 	inventory_panel.add_child(v)
 	root.add_child(inventory_panel)
@@ -335,6 +326,7 @@ func _build_pause() -> void:
 	v.add_child(settings_button)
 	credits_button = _menu_button("Credits", false, func() -> void: _show_credits(true))
 	v.add_child(credits_button)
+	v.add_child(_menu_button("Recent messages", false, func() -> void: show_messages(true)))
 	v.add_child(_menu_button("Save and quit to Kiln", false, func() -> void: quit_requested.emit()))
 	v.add_child(T.key_hint(["Esc"], "Resume", T.HAZE))
 	pause_menu = v
@@ -346,6 +338,19 @@ func _build_pause() -> void:
 	credits_box = _build_credits()
 	credits_box.visible = false
 	outer.add_child(credits_box)
+	messages_box = VBoxContainer.new()
+	messages_box.add_theme_constant_override("separation", 10)
+	messages_box.add_child(T.heading("Recent messages", 30, T.SNOW, 800))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(360, 260)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	messages_list = VBoxContainer.new()
+	messages_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(messages_list)
+	messages_box.add_child(scroll)
+	messages_box.add_child(_menu_button("Back", true, func() -> void: show_messages(false)))
+	messages_box.visible = false
+	outer.add_child(messages_box)
 	pause_panel.add_child(outer)
 	root.add_child(pause_panel)
 
@@ -444,6 +449,7 @@ func end_texts(kind: String) -> Dictionary:
 func hide_overlays() -> void:
 	_show_settings(false)
 	_show_credits(false)
+	show_messages(false)
 	pause_panel.visible = false
 	dim.visible = false
 	end_panel.visible = false
@@ -451,9 +457,50 @@ func hide_overlays() -> void:
 		inventory_panel.visible = false
 
 
+## The messages shown as toasts this session, newest first, so one that vanished too fast can be read again.
+func show_messages(open: bool) -> void:
+	if messages_box == null:
+		return
+	var was_open := messages_box.visible
+	messages_box.visible = open
+	if open:
+		settings_box.visible = false
+		credits_box.visible = false
+		pause_menu.visible = false
+		for c in messages_list.get_children():
+			c.queue_free()
+		if toast_log.is_empty():
+			messages_list.add_child(T.label("No messages yet.", 14, T.TEXT_MUTED))
+		for i in range(toast_log.size() - 1, -1, -1):
+			var l := T.label(toast_log[i], 14, T.SNOW, 500)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size = Vector2(340, 0)
+			messages_list.add_child(l)
+		(messages_box.get_child(messages_box.get_child_count() - 1) as Button).grab_focus()
+	elif was_open:
+		pause_menu.visible = true
+		pause_resume.grab_focus()
+
+
+## A step back in whatever menu is open (gamepad B): a sub-panel goes back to the pause menu. Returns false when the
+## pause menu itself is showing, so the caller can resume.
+func back() -> bool:
+	if messages_box != null and messages_box.visible:
+		show_messages(false)
+		return true
+	if settings_box != null and settings_box.visible:
+		_show_settings(false)
+		return true
+	if credits_box != null and credits_box.visible:
+		_show_credits(false)
+		return true
+	return false
+
+
 func show_pause() -> void:
 	_show_settings(false)
 	_show_credits(false)
+	show_messages(false)
 	pause_panel.visible = true
 	dim.visible = true
 	pause_resume.grab_focus()
@@ -464,7 +511,97 @@ func toggle_inventory() -> bool:
 		return false
 	inventory_panel.visible = not inventory_panel.visible
 	_dirty = true
+	if inventory_panel.visible:
+		_refresh_inventory()
+		_focus_craft("")             # a gamepad can craft at once: D-pad to choose, A to craft, B to close
 	return inventory_panel.visible
+
+
+## Puts focus on a craft button: the one for `recipe_id` if it can still be pressed, else the first that can.
+func _focus_craft(recipe_id: String) -> void:
+	if craft_list == null or not inventory_panel.visible:
+		return
+	var first: Button = null
+	for row in craft_list.get_children():
+		if row.is_queued_for_deletion():
+			continue
+		for b in row.get_children():
+			if b is Button and not (b as Button).disabled:
+				if first == null:
+					first = b
+				if String(b.get_meta("recipe_id", "")) == recipe_id:
+					(b as Button).grab_focus()
+					return
+	if first != null:
+		first.grab_focus()
+
+
+## Keyboard keys used in prompts and the gamepad buttons bound to the same actions (core/input_actions.gd).
+const PAD_NAMES := {"E": "X", "Tab": "Y", "Esc": "Start", "Space": "A", "Ctrl": "B", "Shift": "L3"}
+
+
+## Switches legends and prompts between keyboard keys and gamepad buttons. Called by the game when the device changes.
+func set_gamepad(on: bool) -> void:
+	if on == gamepad:
+		return
+	gamepad = on
+	_fill_legend()
+	_fill_close_row()
+	var shown := (prompt_key.get_child(0) as Label).text if prompt_key != null else ""
+	if prompt_panel != null and prompt_panel.visible and not shown.is_empty():
+		(prompt_key.get_child(0) as Label).text = PAD_NAMES.get(shown, shown) if on else _key_for(shown)
+
+
+func _key_for(pad: String) -> String:
+	for k: String in PAD_NAMES.keys():
+		if PAD_NAMES[k] == pad:
+			return k
+	return pad
+
+
+## The controls this game really has, for the device in use.
+func _fill_legend() -> void:
+	if legend == null:
+		return
+	for c in legend.get_children():
+		legend.remove_child(c)
+		c.queue_free()
+	var pad := gamepad
+	legend.add_child(T.key_hint(["Left stick"] if pad else ["W", "A", "S", "D"], "Move"))
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 14)
+	row2.add_child(T.key_hint(["L3" if pad else "Shift"], "Sprint"))
+	row2.add_child(T.key_hint(["A" if pad else "Space"], "Jump"))
+	row2.add_child(T.key_hint(["B" if pad else "Ctrl"], "Crouch"))
+	legend.add_child(row2)
+	var row3 := HBoxContainer.new()
+	row3.add_theme_constant_override("separation", 14)
+	row3.add_child(T.key_hint(["X" if pad else "E"], "Interact"))
+	if session.inventory != null:
+		row3.add_child(T.key_hint(["Y" if pad else "Tab"], "Inventory" + (" and crafting" if session.crafting != null else "")))
+	legend.add_child(row3)
+	var row4 := HBoxContainer.new()
+	row4.add_theme_constant_override("separation", 14)
+	if session.combat != null:
+		row4.add_child(T.key_hint(["RT" if pad else "Left click"], "Attack"))
+	if not pad:
+		row4.add_child(T.key_hint(["F5"], "Save"))     # a gamepad saves from the pause menu
+	row4.add_child(T.key_hint(["Start" if pad else "Esc"], "Pause"))
+	legend.add_child(row4)
+
+
+func _fill_close_row() -> void:
+	if inventory_close_row == null:
+		return
+	for c in inventory_close_row.get_children():
+		inventory_close_row.remove_child(c)
+		c.queue_free()
+	if gamepad:
+		inventory_close_row.add_child(T.key_hint(["A"], "Craft"))
+		inventory_close_row.add_child(T.key_hint(["B"], "Close"))
+	else:
+		inventory_close_row.add_child(T.key_hint(["Tab"], "Close"))
+		inventory_close_row.add_child(T.key_hint(["Esc"], "Close"))
 
 
 ## `text` is "KEY|action", e.g. "E|Gather Wood  (3 left)". The key is shown as a keycap.
@@ -474,6 +611,8 @@ func set_prompt(text: String) -> void:
 		return
 	var parts := text.split("|", true, 1)
 	var key := parts[0] if parts.size() == 2 else "E"
+	if gamepad:
+		key = PAD_NAMES.get(key, key)
 	var action := parts[1] if parts.size() == 2 else text
 	(prompt_key.get_child(0) as Label).text = key
 	prompt_label.text = action
@@ -487,6 +626,9 @@ func set_status(text: String) -> void:
 
 ## Toasts: success (meadow) and danger (rose) are solid with night-sky text; everything else is a panel.
 func toast(message: String, color: Color = T.TEXT_PRIMARY) -> void:
+	toast_log.append(message)
+	if toast_log.size() > TOAST_LOG_KEPT:
+		toast_log = toast_log.slice(toast_log.size() - TOAST_LOG_KEPT)
 	if toast_box == null:
 		return
 	var p := PanelContainer.new()
@@ -547,7 +689,12 @@ func _process(delta: float) -> void:
 ## Called by the play scene when the player is hit.
 func flash_damage() -> void:
 	if damage_flash != null:
-		damage_flash.color.a = 0.32
+		damage_flash.color.a = 0.1 if reduces_flash() else 0.32
+
+
+## The player asked for softer flashes (pause > Settings).
+func reduces_flash() -> bool:
+	return settings != null and bool(settings.reduce_flash)
 
 
 func timer_text() -> String:
@@ -622,6 +769,8 @@ func _refresh_inventory() -> void:
 		inventory_list.add_child(T.label("%s  x%d" % [def["name"], session.inventory.count(item_id)], 14))
 	if craft_list == null:
 		return
+	var focused := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	var keep := String(focused.get_meta("recipe_id", "")) if focused != null and craft_list.is_ancestor_of(focused) else ""
 	for c in craft_list.get_children():
 		c.queue_free()
 	if session.spec["recipes"].is_empty():
@@ -644,9 +793,12 @@ func _refresh_inventory() -> void:
 		if can:
 			T.make_primary(b)
 		var rid: String = r["id"]
+		b.set_meta("recipe_id", rid)
 		b.pressed.connect(func() -> void: craft_requested.emit(rid))
 		row.add_child(b)
 		craft_list.add_child(row)
+	if not keep.is_empty():
+		_focus_craft.call_deferred(keep)     # crafting rebuilt the list: focus stays on the same recipe
 
 
 # ---------------------------------------------------------------- player settings (pause > Settings)
@@ -715,6 +867,36 @@ func _build_settings() -> VBoxContainer:
 		settings_changed.emit())
 	v.add_child(fov_slider)
 
+	reduce_flash_check = CheckBox.new()
+	reduce_flash_check.text = "Reduce flashing (softer hit and damage flashes)"
+	reduce_flash_check.toggled.connect(func(on: bool) -> void:
+		if settings == null:
+			return
+		settings.reduce_flash = on
+		settings_changed.emit())
+	v.add_child(reduce_flash_check)
+
+	var scale_row := HBoxContainer.new()
+	var scale_name := T.label("Interface size", 15, T.SNOW, 500)
+	scale_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scale_value = T.label("", 15, T.MIST, 500)
+	scale_row.add_child(scale_name)
+	scale_row.add_child(scale_value)
+	v.add_child(scale_row)
+	scale_slider = HSlider.new()
+	scale_slider.min_value = 80
+	scale_slider.max_value = 150
+	scale_slider.step = 10
+	scale_slider.custom_minimum_size = Vector2(280, 24)
+	scale_slider.accessibility_name = "Interface size"
+	scale_slider.value_changed.connect(func(value: float) -> void:
+		if settings == null:
+			return
+		settings.set_ui_scale(value / 100.0)
+		_sync_labels()
+		settings_changed.emit())
+	v.add_child(scale_slider)
+
 	# Sound: one slider per audio bus. The sounds are simple generated tones and noise (audio/sound.gd).
 	for row: Array in VOLUME_ROWS:
 		var bus: String = row[0]
@@ -777,6 +959,8 @@ func _sync_settings() -> void:
 	sens_slider.set_value_no_signal(settings.look_sensitivity)
 	invert_check.set_pressed_no_signal(settings.invert_look)
 	fov_slider.set_value_no_signal(settings.fov)
+	reduce_flash_check.set_pressed_no_signal(settings.reduce_flash)
+	scale_slider.set_value_no_signal(roundf(settings.ui_scale * 100.0))
 	for bus: String in volume_sliders.keys():
 		(volume_sliders[bus] as HSlider).set_value_no_signal(roundf(settings.volume(bus) * 100.0))
 	_sync_labels()
@@ -785,6 +969,7 @@ func _sync_settings() -> void:
 func _sync_labels() -> void:
 	sens_value.text = "%.2f×" % settings.look_sensitivity
 	fov_value.text = "%d°" % int(round(settings.fov))
+	scale_value.text = "%d%%" % int(round(settings.ui_scale * 100.0))
 	for bus: String in volume_values.keys():
 		(volume_values[bus] as Label).text = "%d%%" % int(round(settings.volume(bus) * 100.0))
 

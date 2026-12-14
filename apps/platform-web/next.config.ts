@@ -1,11 +1,11 @@
 import type { NextConfig } from "next";
 
 // Everything the app loads is served by itself: no third-party scripts, fonts, images or connections.
-// Next's hydration scripts are inline, so by default scripts allow 'unsafe-inline'; `next dev` additionally needs eval.
-// With QUANTA_CSP_NONCE=1 (set for the build and for the run) proxy.ts sends a per-request nonce policy with
-// 'strict-dynamic' instead and this static policy is left out, so the two never disagree.
+// By default proxy.ts sends a per-request nonce policy with 'strict-dynamic' (review API-17), and this static policy is
+// left out so the two never disagree. QUANTA_CSP_NONCE=0 (for the build and the run) goes back to this static policy,
+// where Next's inline hydration scripts need 'unsafe-inline'; `next dev` additionally needs eval.
 const dev = process.env.NODE_ENV !== "production";
-const nonceCsp = process.env.QUANTA_CSP_NONCE === "1";
+const nonceCsp = process.env.QUANTA_CSP_NONCE !== "0";
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,

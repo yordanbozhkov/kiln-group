@@ -410,7 +410,7 @@ test.describe("game-style components", () => {
     await expect(page.getByTestId("last-action")).toHaveText("Last action: Try again: offline");
     // A real one: an address that doesn't exist.
     const missing = await page.goto("/projects/p-000000000000");
-    expect(missing?.status()).toBe(200);
+    expect(missing?.status()).toBe(404);                                      // answered by the server, not only drawn
     await expect(page.locator(".game-over")).toBeVisible();
     await expect(page.locator(".game-over").getByRole("link").or(page.locator(".game-over").getByRole("button"))).toHaveCount(1);
   });

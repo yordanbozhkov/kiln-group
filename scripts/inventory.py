@@ -89,6 +89,9 @@ def first_licence_in(path: Path) -> str:
 
 
 def is_standard_text(text: str, key: str) -> bool:
+    # A text a person added may open with one "Source:" paragraph saying where it was copied from.
+    if text.startswith("Source:") and "\n\n" in text:
+        text = text.split("\n\n", 1)[1]
     return " ".join(text[:600].split()).upper().startswith(STANDARD_TEXTS[key][0].upper())
 
 

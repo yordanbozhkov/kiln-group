@@ -35,7 +35,7 @@ from .config import Settings
 from .hosted_ai import HostedInterpreter
 from . import exporter, progress
 from .jobs import MAX_UNFINISHED_PER_OWNER, STAGES, JobRunner
-from .store import USAGE_PREFIX, Busy, Conflict, NotFound, Store
+from .store import IDEMPOTENCY_SWEEP_S, USAGE_PREFIX, Busy, Conflict, NotFound, Store
 
 MAX_BODY_BYTES = 1024 * 1024
 RATE_LIMIT_PER_MINUTE = 600
@@ -361,7 +361,16 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             store.idempotent_release(owner, scope, key)
             raise
         store.idempotent_put(owner, scope, key, req_hash, status, payload)
+        sweep_now()
         return _json(status, payload)
+
+    last_sweep = [time.monotonic()]
+
+    def sweep_now() -> None:
+        """Forget finished requests older than a day, about once an hour while Kiln runs (not only at start-up)."""
+        if time.monotonic() - last_sweep[0] >= IDEMPOTENCY_SWEEP_S:
+            last_sweep[0] = time.monotonic()
+            store.idempotent_sweep()
 
     def idem_key(request: Request, body: dict | None = None) -> str:
         key = request.headers.get("idempotency-key") or (body or {}).get("idempotency_key") or ""

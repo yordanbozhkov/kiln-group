@@ -26,9 +26,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#13203A", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  // With the nonce policy switched on (see proxy.ts) every page is rendered for its request, because Next.js can only
-  // put the request's nonce on its inline scripts while rendering. Without the switch pages stay prerendered.
-  if (process.env.QUANTA_CSP_NONCE === "1") await connection();
+  // With the nonce policy (the default, see proxy.ts) every page is rendered for its request, because Next.js can only
+  // put the request's nonce on its inline scripts while rendering. With QUANTA_CSP_NONCE=0 pages stay prerendered.
+  if (process.env.QUANTA_CSP_NONCE !== "0") await connection();
   return (
     <html lang="en">
       <head>

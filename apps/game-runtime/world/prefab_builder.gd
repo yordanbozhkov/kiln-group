@@ -31,7 +31,9 @@ static func part_transform(part: Dictionary) -> Transform3D:
 	return Transform3D(basis, Vector3(float(o[0]), float(o[1]), float(o[2])))
 
 
-static func _primitive(part: Dictionary) -> PrimitiveMesh:
+## `far` builds the distant version (review RT-16): the same shapes and colours with fewer sides, for props seen
+## from far away where the extra sides cannot be told apart.
+static func _primitive(part: Dictionary, far: bool = false) -> PrimitiveMesh:
 	var s: Array = part["size"]
 	match part["shape"]:
 		"box":
@@ -43,26 +45,26 @@ static func _primitive(part: Dictionary) -> PrimitiveMesh:
 			c.bottom_radius = float(s[0])
 			c.top_radius = 0.0 if part["shape"] == "cone" else float(s[0])
 			c.height = float(s[1])
-			c.radial_segments = 10
+			c.radial_segments = 6 if far else 10
 			c.rings = 1
 			return c
 		_:
 			var sp := SphereMesh.new()
 			sp.radius = float(s[0])
 			sp.height = float(s[0]) * 2.0
-			sp.radial_segments = 12
-			sp.rings = 6
+			sp.radial_segments = 6 if far else 12
+			sp.rings = 3 if far else 6
 			return sp
 
 
-static func build_mesh(prefab: Dictionary) -> ArrayMesh:
+static func build_mesh(prefab: Dictionary, far: bool = false) -> ArrayMesh:
 	var sets := [
 		{"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()},
 		{"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()},
 	]
 	for part: Dictionary in prefab["parts"]:
 		var target: Dictionary = sets[1] if part.has("emissive") else sets[0]
-		var arrays := _primitive(part).get_mesh_arrays()
+		var arrays := _primitive(part, far).get_mesh_arrays()
 		var xf := part_transform(part)
 		var color := Color.html(part["color"])
 		var base: int = target["v"].size()
@@ -116,6 +118,20 @@ static func _shape_for(part: Dictionary) -> Shape3D:
 			shape = sp
 	_shape_cache[key] = shape
 	return shape
+
+
+## Adds the solid parts as shapes of `body` itself, with no node per shape (review RT-16). For the thousands of props
+## in a world this removes thousands of CollisionShape3D nodes; the physics engine gets the same shapes.
+static func add_shapes(body: CollisionObject3D, prefab: Dictionary, xform: Transform3D) -> int:
+	var added := 0
+	for part: Dictionary in prefab["parts"]:
+		if not part.get("solid", false):
+			continue
+		var owner_id := body.create_shape_owner(body)
+		body.shape_owner_set_transform(owner_id, xform * part_transform(part))
+		body.shape_owner_add_shape(owner_id, _shape_for(part))
+		added += 1
+	return added
 
 
 static func add_colliders(body: CollisionObject3D, prefab: Dictionary, xform: Transform3D) -> void:

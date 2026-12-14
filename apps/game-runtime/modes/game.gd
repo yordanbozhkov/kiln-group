@@ -66,6 +66,7 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 	player.scripted = not interactive
 	if settings != null:
 		player.apply_settings(settings)
+		_apply_view_settings()
 
 	if not save_dir.is_empty():
 		saves = SaveStore.new(save_dir)
@@ -89,7 +90,9 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 	hud.craft_requested.connect(func(recipe_id: String) -> void: craft(recipe_id))
 	if settings != null:
 		hud.bind_settings(settings)
-		hud.settings_changed.connect(func() -> void: player.apply_settings(settings))
+		hud.settings_changed.connect(func() -> void:
+			player.apply_settings(settings)
+			_apply_view_settings())
 		hud.settings_closed.connect(func() -> void:
 			var save_err: String = settings.save_file()
 			if not save_err.is_empty():
@@ -319,6 +322,15 @@ func _npc_blocked(from: Vector3, to: Vector3, entity_id: String) -> bool:
 	return false
 
 
+## Interface size scales menus and the HUD (the 2D layer), never the 3D view; reduce-flash softens hit flashes.
+func _apply_view_settings() -> void:
+	if settings == null:
+		return
+	world.reduce_flash = bool(settings.reduce_flash)
+	if interactive and is_inside_tree():
+		get_window().content_scale_factor = float(settings.ui_scale)
+
+
 func _menu_open() -> bool:
 	return _paused or (hud.inventory_panel != null and hud.inventory_panel.visible)
 
@@ -378,6 +390,16 @@ func _show_end(kind: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func _input(event: InputEvent) -> void:
+	# Legends follow the device last used; a slight stick drift does not count.
+	if not interactive:
+		return
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5):
+		hud.set_gamepad(true)
+	elif event is InputEventKey or event is InputEventMouseButton:
+		hud.set_gamepad(false)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not interactive:
 		return
@@ -395,7 +417,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif hud.end_panel.visible and not session.failed and not session.ended:
 			_resume()
 		elif not hud.end_panel.visible:
-			_set_paused(not _paused)
+			if not (_paused and hud.back()):    # Esc in Settings, Credits or Recent messages goes back a step first
+				_set_paused(not _paused)
+	elif event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B \
+			and event.is_pressed() and not event.is_echo() and _menu_open():
+		# Gamepad B backs out: closes the inventory, steps back in a pause sub-menu, then resumes.
+		if hud.inventory_panel != null and hud.inventory_panel.visible:
+			_set_inventory(false)
+		elif not hud.back() and not hud.end_panel.visible:
+			_resume()
 	elif event.is_action_pressed(InputActions.INVENTORY) and not _paused and not hud.end_panel.visible:
 		_set_inventory(not hud.inventory_panel.visible if hud.inventory_panel != null else false)
 	elif event.is_action_pressed(InputActions.INTERACT) and not _paused and player.input_enabled:

@@ -22,12 +22,12 @@ function secret(): string {
   }
   return slot.__kilnBrowserSecret;
 }
-// ---- Content-Security-Policy with a per-request nonce (opt-in) ---------------------------------------------------
-// With QUANTA_CSP_NONCE=1 at build time and at run time, scripts are allowed by a fresh nonce and 'strict-dynamic'
-// instead of 'unsafe-inline'. Next.js can only put a nonce on its own inline scripts when a page is rendered for the
-// request, so app/layout.tsx then renders every page on demand. Without the switch, next.config.ts sends the static
-// policy. Inline style attributes are used throughout the app, so styles keep 'unsafe-inline' either way.
-const NONCE_CSP = process.env.QUANTA_CSP_NONCE === "1";
+// ---- Content-Security-Policy with a per-request nonce (the default) ------------------------------------------------
+// Scripts are allowed by a fresh nonce and 'strict-dynamic' instead of 'unsafe-inline'. Next.js can only put a nonce on
+// its own inline scripts when a page is rendered for the request, so app/layout.tsx renders every page on demand.
+// QUANTA_CSP_NONCE=0 at build time and at run time switches back to the static policy in next.config.ts. Inline style
+// attributes are used throughout the app, so styles keep 'unsafe-inline' either way.
+const NONCE_CSP = process.env.QUANTA_CSP_NONCE !== "0";
 const DEV = process.env.NODE_ENV !== "production";
 function policy(nonce: string): string {
   return [

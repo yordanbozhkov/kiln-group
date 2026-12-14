@@ -23,6 +23,7 @@ Safety and honesty rules:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -39,6 +40,7 @@ from quanta_engine.canonical import canonical_hash
 ENV_SWITCH = "QUANTA_HOSTED_AI"
 ENV_MODEL = "QUANTA_HOSTED_AI_MODEL"
 ENV_DAILY_LIMIT = "QUANTA_HOSTED_AI_DAILY_LIMIT"
+log = logging.getLogger("quanta.hosted_ai")
 ENV_TIMEOUT = "QUANTA_HOSTED_AI_TIMEOUT"
 DEFAULT_TIMEOUT_S = 12.0          # an interactive field: after this the deterministic interpreter answers instead
 HOSTED_UNSUPPORTED_MESSAGE = "Claude read this as something Kiln can't build yet."
@@ -107,8 +109,26 @@ def _system_prompt() -> str:
     )
 
 
+# The SDK's own failures (it may not be installed, so they are recognised by name): a network problem, a timeout, a
+# refusal by the service. Anything else raised during a call is a defect in Kiln and is reported as one (review API-6).
+SDK_ERROR_NAMES = frozenset({"APIError", "APIConnectionError", "APITimeoutError", "APIStatusError", "APIResponseValidationError",
+                             "AuthenticationError", "PermissionDeniedError", "NotFoundError", "RateLimitError",
+                             "BadRequestError", "InternalServerError", "OverloadedError", "ConflictError",
+                             "UnprocessableEntityError", "ServiceUnavailableError", "DeadlineExceededError"})
+CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+RECENT_CALLS_KEPT = 20
+
+
+def _is_sdk_error(exc: BaseException) -> bool:
+    if type(exc).__module__.split(".")[0] in ("anthropic", "httpx", "httpcore"):
+        return True
+    return isinstance(exc, (TimeoutError, ConnectionError)) or any(c.__name__ in SDK_ERROR_NAMES for c in type(exc).__mro__)
+
+
 class HostedUnavailable(Exception):
-    pass
+    def __init__(self, message: str, defect: bool = False):
+        super().__init__(message)
+        self.defect = defect
 
 
 class HostedInterpreter:
@@ -127,20 +147,47 @@ class HostedInterpreter:
         except ValueError:
             self.timeout_s = DEFAULT_TIMEOUT_S
         self.usage_log = Path(data_dir) / "logs" / "hosted-ai-usage.jsonl"
+        self.counter_file = Path(data_dir) / "state" / "hosted-ai-calls.json"
+        self._env = env
         self._client = client
         self._client_error: str | None = None
         self._cache: OrderedDict[str, dict] = OrderedDict()
         self._lock = threading.Lock()
-        self._calls_today: tuple[str, int] = ("", 0)
+        self._calls_today: tuple[str, int] = self._load_count()     # survives a restart, so the limit is really per day
+        self._recent_seconds: list[float] = []                       # how long recent calls took, against the timeout
         if self.requested and self._client is None:
             self._client = self._make_client()
 
     # ---- status -----------------------------------------------------------------------------------------
+    def _load_count(self) -> tuple[str, int]:
+        try:
+            data = json.loads(self.counter_file.read_text(encoding="utf-8"))
+            day, n = data["day"], data["calls"]
+            if isinstance(day, str) and isinstance(n, int) and n >= 0:
+                return day, n
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return "", 0
+
+    def _save_count(self) -> None:
+        try:
+            self.counter_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.counter_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"day": self._calls_today[0], "calls": self._calls_today[1]}), encoding="utf-8")
+            tmp.replace(self.counter_file)
+        except OSError:
+            pass
+
     def _make_client(self) -> Any:
         try:
             import anthropic  # optional dependency group "hosted-ai"
         except ImportError:
             self._client_error = "The Anthropic SDK is not installed. Run: .tools\\uv\\uv.exe sync --locked --group hosted-ai"
+            return None
+        # Checked at start, without a call: a credential must be set. Whether it is valid shows on the first call.
+        if not any(self._env.get(name, "").strip() for name in CREDENTIAL_VARS):
+            self._client_error = ("No Anthropic credential is set. Set %s in the API environment before starting Kiln."
+                                  % CREDENTIAL_VARS[0])
             return None
         try:
             # One attempt with a short timeout: a person is waiting at a text field. A slow or failed call falls
@@ -169,8 +216,12 @@ class HostedInterpreter:
             reason = self._client_error or "Requested but not available."
         else:
             reason = "Off. Set %s=anthropic and an Anthropic credential before starting Kiln to turn it on." % ENV_SWITCH
+        recent = list(self._recent_seconds)
         return {"available": self.enabled, "requested": self.requested, "provider": "anthropic", "model": self.model,
                 "daily_limit": self.daily_limit, "calls_today": self._calls_today[1] if self._calls_today[0] == _today() else 0,
+                "timeout_s": self.timeout_s,
+                "recent_calls": {"count": len(recent), "slowest_s": max(recent) if recent else None,
+                                 "over_timeout": sum(1 for s in recent if s >= self.timeout_s)},
                 "reason": reason, "scope": "Interpreting new game descriptions. Edits use the deterministic Kiln Director."}
 
     # ---- interpretation ---------------------------------------------------------------------------------
@@ -189,12 +240,15 @@ class HostedInterpreter:
         if not hosted:
             return director.interpret(prompt, choices)
         try:
-            raw = self._ask(prompt, choices)
+            raw, answered_by = self._ask(prompt, choices)
             result = self._to_interpretation(prompt, choices, raw)
         except HostedUnavailable as exc:
             result = director.interpret(prompt, choices)
-            result["fallback"] = {"from": "anthropic-claude", "reason": str(exc)}
+            result["fallback"] = {"from": "anthropic-claude", "reason": str(exc), **({"defect": True} if exc.defect else {})}
             return result                                   # failures are not cached: the next try may work
+        if result.get("provider", {}).get("ai"):
+            # The model that really answered: with server-side fallbacks it can differ from the one asked for.
+            result["provider"] = dict(result["provider"], model=answered_by, requested_model=self.model)
         with self._lock:
             self._cache[key] = result
             while len(self._cache) > 64:
@@ -208,8 +262,17 @@ class HostedInterpreter:
             if n > self.daily_limit:
                 raise HostedUnavailable("The daily limit of %d hosted interpretations was reached (%s)." % (self.daily_limit, ENV_DAILY_LIMIT))
             self._calls_today = (_today(), n)
+            self._save_count()
 
-    def _ask(self, prompt: str, choices: dict | None = None) -> dict:
+    def _refund_call(self) -> None:
+        """A call that failed because of a defect in Kiln does not count against the daily limit."""
+        with self._lock:
+            day, n = self._calls_today
+            if day == _today() and n > 0:
+                self._calls_today = (day, n - 1)
+                self._save_count()
+
+    def _ask(self, prompt: str, choices: dict | None = None) -> tuple[dict, str]:
         self._count_call()
         chosen = {k: v for k, v in (choices or {}).items() if k in ("biome", "genre", "lighting")}
         content = "<description>\n%s\n</description>" % prompt[:2000]
@@ -226,13 +289,21 @@ class HostedInterpreter:
                 output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
                 messages=[{"role": "user", "content": content}],
             )
-        except Exception as exc:  # noqa: BLE001 - the SDK raises typed errors; the class name is reported literally
-            self._log({"ok": False, "error": type(exc).__name__, "seconds": round(time.monotonic() - started, 2)})
+        except Exception as exc:  # noqa: BLE001 - sorted below: the SDK's own errors, or a defect in Kiln
+            seconds = self._took(started)
+            if not _is_sdk_error(exc):
+                self._refund_call()
+                self._log({"ok": False, "defect": True, "error": type(exc).__name__, "seconds": seconds})
+                log.error("hosted interpreter defect: %s", type(exc).__name__, exc_info=True)
+                raise HostedUnavailable("Kiln's hosted reader failed (%s), a fault in Kiln. The keyword reader answered "
+                                        "instead." % type(exc).__name__, defect=True) from None
+            self._log({"ok": False, "error": type(exc).__name__, "seconds": seconds})
             raise HostedUnavailable("The hosted interpreter could not be reached (%s)." % type(exc).__name__) from None
+        seconds = self._took(started)
         usage = getattr(response, "usage", None)
         self._log({"ok": True, "model": getattr(response, "model", self.model), "stop_reason": response.stop_reason,
                    "input_tokens": getattr(usage, "input_tokens", None), "output_tokens": getattr(usage, "output_tokens", None),
-                   "seconds": round(time.monotonic() - started, 2)})
+                   "seconds": seconds, "over_timeout": seconds >= self.timeout_s})
         if response.stop_reason == "refusal":
             raise HostedUnavailable("The hosted model declined to interpret this description.")
         if response.stop_reason == "max_tokens":
@@ -247,7 +318,14 @@ class HostedInterpreter:
         errors = sorted(_VALIDATOR.iter_errors(data), key=lambda e: list(e.path))
         if errors:
             raise HostedUnavailable("The hosted model's answer failed Kiln's schema check (%s)." % errors[0].message[:120])
-        return data
+        answered_by = getattr(response, "model", None)
+        return data, answered_by if isinstance(answered_by, str) and answered_by else self.model
+
+    def _took(self, started: float) -> float:
+        seconds = round(time.monotonic() - started, 2)
+        with self._lock:
+            self._recent_seconds = (self._recent_seconds + [seconds])[-RECENT_CALLS_KEPT:]
+        return seconds
 
     def _to_interpretation(self, prompt: str, choices: dict, raw: dict) -> dict:
         """Map validated hosted output to the deterministic interpreter's result shape."""

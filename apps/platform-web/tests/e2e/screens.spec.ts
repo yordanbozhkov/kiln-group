@@ -96,7 +96,7 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
     await drawer.getByLabel("What should change?").focus();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
-    if (testInfo.project.name === "screens-mobile") {
+    if (testInfo.project.name === "screens-mobile" || testInfo.project.name === "screens-320") {
       await page.getByRole("button", { name: "Open navigation" }).click();
       await expect(page.getByRole("navigation", { name: "All pages" })).toBeVisible();
       await shot(page, group, "23-mobile-navigation");

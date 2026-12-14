@@ -7,6 +7,7 @@ const Session = preload("res://gameplay/session.gd")
 const SaveStore = preload("res://save/save_store.gd")
 const Schema = preload("res://core/schema.gd")
 const PlayerSettings = preload("res://core/player_settings.gd")
+const SimpleModules = preload("res://gameplay/simple_modules.gd")
 
 var tmp_dir := ""
 var _cases: Array[Dictionary] = []
@@ -705,6 +706,114 @@ func test_player_settings_ignore_damaged_values() -> void:
 
 
 
+func test_accessibility_settings_round_trip_and_are_clamped() -> void:
+	var path := tmp_dir.path_join("settings_a11y.cfg")
+	var a := PlayerSettings.new(path)
+	a.reduce_flash = true
+	a.set_ui_scale(9.0)
+	eq(a.ui_scale, PlayerSettings.UI_SCALE_MAX, "interface size is clamped high")
+	a.set_ui_scale(1.2)
+	eq(a.save_file(), "", "settings save")
+	var b := PlayerSettings.new(path)
+	eq(b.load_file(), "", "and load")
+	eq(b.reduce_flash, true, "reduce flashing survives a restart")
+	check(absf(b.ui_scale - 1.2) < 0.001, "and so does the interface size (got %f)" % b.ui_scale)
+	b.reset()
+	check(not b.reduce_flash and b.ui_scale == 1.0, "reset restores both")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[accessibility]
+reduce_flash=\"yes\"
+ui_scale=0.1
+")
+	f.close()
+	var c := PlayerSettings.new(path)
+	eq(c.load_file(), "", "a file with only the accessibility section is read")
+	eq(c.reduce_flash, false, "only true turns reduce flashing on")
+	eq(c.ui_scale, PlayerSettings.UI_SCALE_MIN, "a tiny interface size is clamped")
+
+
+func test_gamepad_names_in_the_hud_are_the_buttons_really_bound() -> void:
+	InputActions.install()
+	var pad := {"X": [InputActions.INTERACT, JOY_BUTTON_X], "Y": [InputActions.INVENTORY, JOY_BUTTON_Y],
+		"Start": [InputActions.PAUSE, JOY_BUTTON_START], "A": [InputActions.JUMP, JOY_BUTTON_A],
+		"B": [InputActions.CROUCH, JOY_BUTTON_B], "L3": [InputActions.SPRINT, JOY_BUTTON_LEFT_STICK]}
+	for key: String in Hud.PAD_NAMES.keys():
+		var name: String = Hud.PAD_NAMES[key]
+		check(pad.has(name), "the HUD names a known button for %s (got %s)" % [key, name])
+		if pad.has(name):
+			var ev := InputEventJoypadButton.new()
+			ev.button_index = pad[name][1]
+			ev.pressed = true
+			check(InputMap.event_is_action(ev, pad[name][0]), "gamepad %s is bound to %s, as the HUD says" % [name, pad[name][0]])
+
+
+func _legend_text(hud: CanvasLayer) -> String:
+	var out: Array[String] = []
+	var stack: Array[Node] = [hud.legend]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n.is_queued_for_deletion():
+			continue
+		if n is Label:
+			out.append((n as Label).text)
+		stack.append_array(n.get_children())
+	return " ".join(out)
+
+
+func test_scene_gamepad_legend_crafting_back_out_and_message_log() -> void:
+	var game := _scene(_timed_scene_package(), "")
+	await _frames(3)
+	var hud: CanvasLayer = game.hud
+	check(_legend_text(hud).contains("Tab") and not _legend_text(hud).contains("Start"), "the legend starts with keyboard keys")
+	game.interactive = true          # the test scene is built for scripted play; these checks feed it real input events
+	var press := InputEventJoypadButton.new()
+	press.button_index = JOY_BUTTON_A
+	press.pressed = true
+	game._input(press)
+	check(hud.gamepad and _legend_text(hud).contains("Start") and not _legend_text(hud).contains("Tab"), "a gamepad button switches the legend to buttons: " + _legend_text(hud))
+	hud.set_prompt("E|Gather Wood")
+	eq((hud.prompt_key.get_child(0) as Label).text, "X", "the prompt shows the gamepad button")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_W
+	key.pressed = true
+	game._input(key)
+	check(not hud.gamepad and (hud.prompt_key.get_child(0) as Label).text == "E", "a key switches back, prompt included")
+	game._input(press)
+	# Crafting from a gamepad: opening the inventory focuses the first recipe that can be made.
+	game.session.inventory.transact([], [{"item_id": "wood", "quantity": 4}, {"item_id": "stone", "quantity": 2}])
+	game._set_inventory(true)
+	await _frames(2)
+	var focused := hud.get_viewport().gui_get_focus_owner()
+	check(focused is Button and String(focused.get_meta("recipe_id", "")) == "make_kit", "the craft button has focus")
+	(focused as Button).pressed.emit()
+	await _frames(2)
+	eq(game.session.inventory.count("kit"), 1, "pressing it crafts")
+	focused = hud.get_viewport().gui_get_focus_owner()
+	check(focused is Button and String(focused.get_meta("recipe_id", "")) == "make_kit", "after crafting, focus stays on the recipe")
+	var b := InputEventJoypadButton.new()
+	b.button_index = JOY_BUTTON_B
+	b.pressed = true
+	game._unhandled_input(b)
+	check(not hud.inventory_panel.visible, "B closes the inventory")
+	# Messages that vanished can be read again from the pause menu; B steps back, then resumes.
+	hud.toast("First message")
+	hud.toast("Second message")
+	eq(hud.toast_log.slice(-2), ["First message", "Second message"], "toasts are kept in a log")
+	for i in Hud.TOAST_LOG_KEPT + 5:
+		hud.toast("filler %d" % i)
+	eq(hud.toast_log.size(), Hud.TOAST_LOG_KEPT, "the log keeps the latest %d" % Hud.TOAST_LOG_KEPT)
+	game._set_paused(true)
+	hud.show_messages(true)
+	await _frames(1)
+	check(hud.messages_box.visible and not hud.pause_menu.visible, "Recent messages opens in place of the pause menu")
+	game._unhandled_input(b)
+	check(not hud.messages_box.visible and hud.pause_menu.visible and game._paused, "B goes back to the pause menu")
+	game._unhandled_input(b)
+	check(not game._paused, "and B again resumes")
+	game.interactive = false
+	_drop(game)
+
+
 func test_platform_art_is_named_by_id_and_tagged_while_a_placeholder() -> void:
 	var Art: GDScript = load("res://ui/art.gd")
 	var ArtIndex: GDScript = load("res://ui/art_index.gd")
@@ -896,8 +1005,19 @@ func test_props_are_chunked_with_ranges_and_shadows_by_size() -> void:
 	var total := 0
 	var small_chunks := 0
 	var large_chunks := 0
+	var far_chunks := 0
 	for child: Node in props.get_children():
-		if child is MultiMeshInstance3D:
+		if child is MultiMeshInstance3D and String(child.name).ends_with("_far"):
+			var far := child as MultiMeshInstance3D
+			var near := props.get_node(String(far.name).trim_suffix("_far")) as MultiMeshInstance3D
+			far_chunks += 1
+			eq(far.visibility_range_begin, WorldBuilder.FAR_LOD_BEGIN_M, "the far version starts where the near one ends")
+			eq(near.visibility_range_end, WorldBuilder.FAR_LOD_BEGIN_M, "and the near one ends there")
+			eq(far.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "distant trees cast no shadow on balanced quality")
+			eq(far.multimesh.instance_count, near.multimesh.instance_count, "the far version has the same trees")
+			eq(far.multimesh.get_instance_transform(0), near.multimesh.get_instance_transform(0), "in the same places")
+			check(far.multimesh.mesh.get_faces().size() < near.multimesh.mesh.get_faces().size(), "with fewer triangles (%d vs %d)" % [far.multimesh.mesh.get_faces().size() / 3, near.multimesh.mesh.get_faces().size() / 3])
+		elif child is MultiMeshInstance3D:
 			var mmi := child as MultiMeshInstance3D
 			total += mmi.multimesh.instance_count
 			if String(mmi.name).begins_with("t_bush"):
@@ -907,12 +1027,25 @@ func test_props_are_chunked_with_ranges_and_shadows_by_size() -> void:
 			else:
 				large_chunks += 1
 				eq(mmi.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "tall props keep their shadow")
-				eq(mmi.visibility_range_end, 0.0, "tall props stay visible to the horizon")
+				eq(mmi.visibility_range_begin, 0.0, "tall props are drawn from up close")
 			check(mmi.multimesh.get_aabb().size.x <= 64.5, "a chunk's bounds cover one chunk, not the world")
 	eq(total, 80, "every instance is drawn exactly once")
 	eq(small_chunks, 5, "160 m of bushes in 32 m chunks")
 	eq(large_chunks, 3, "160 m of trees in 64 m chunks")
 	eq(int(wb.prop_stats["chunks"]), 8, "stats count the chunks")
+	eq(far_chunks, 3, "every tree chunk has a far version")
+	# Solid parts become shapes of one body per 32 m cell, with no node per shape.
+	var bodies := 0
+	var shapes := 0
+	for child: Node in props.get_children():
+		if child is StaticBody3D:
+			bodies += 1
+			eq(child.get_child_count(), 0, "a collider body holds its shapes without child nodes")
+			for owner_id: int in (child as StaticBody3D).get_shape_owners():
+				shapes += (child as StaticBody3D).shape_owner_get_shape_count(owner_id)
+	eq(shapes, 40, "one shape per solid tree part")
+	eq(bodies, 5, "160 m of trees in 32 m collider cells")
+	eq(int(wb.prop_stats["collider_shapes"]), 40, "stats count the shapes")
 	wb.root.free()
 
 
@@ -1622,6 +1755,45 @@ func test_scene_shows_food_and_warmth_and_a_fire_burns() -> void:
 	check(String(game.hud.needs_bars["hunger"][0].text).begins_with("Food "), "labelled Food: " + String(game.hud.needs_bars["hunger"][0].text))
 	check(game.world.entity_nodes["fire"].get_node_or_null("UseFlame") != null, "the warming fire burns from the start")
 	_drop(game)
+
+
+func _static_box(size: Vector3, at: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	body.add_child(cs)
+	body.position = at
+	return body
+
+
+func test_crouching_lowers_the_body_and_it_stays_low_under_a_ceiling() -> void:
+	var root := Node3D.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(root)
+	root.add_child(_static_box(Vector3(40, 1, 40), Vector3(0, -0.5, 0)))          # floor
+	root.add_child(_static_box(Vector3(4, 0.4, 4), Vector3(0, 1.6, 0)))           # a ceiling 1.4 m up
+	var player: CharacterBody3D = load("res://player/player.gd").new()
+	player.movement = SimpleModules.Movement.new()
+	player.movement.setup(null, {"walk_speed": 4.0, "sprint_speed": 7.0, "jump_height": 1.0})
+	player.scripted = true
+	root.add_child(player)
+	player.global_position = Vector3(10, 0.05, 0)
+	await _frames(3)
+	check(not player.crouched and player.can_stand(), "standing in the open")
+	player.intent_crouch = true
+	await _frames(2)
+	check(player.crouched, "crouch lowers the body")
+	player.global_position = Vector3(0, 0.05, 0)                                   # under the ceiling: only fits crouched
+	await _frames(2)
+	player.intent_crouch = false
+	await _frames(4)
+	check(player.crouched and not player.can_stand(), "letting go under the ceiling keeps the player crouched")
+	check(player.global_position.y < 0.3, "and does not push them up through it: %f" % player.global_position.y)
+	player.global_position = Vector3(10, 0.05, 0)
+	await _frames(3)
+	check(not player.crouched, "out in the open the player stands up again")
+	root.free()
 
 
 func test_scene_autosaves_during_play() -> void:

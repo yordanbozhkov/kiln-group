@@ -700,7 +700,7 @@ html[data-density="compact"] .grid-wide { gap: 14px; grid-template-columns: repe
 html[data-density="compact"] .page-head { margin-bottom: 16px; }
 @media (max-width: 900px) {
   .edition { grid-template-columns: 1fr; }
-  .options { grid-template-columns: 1fr; }
+  .options { grid-template-columns: minmax(0, 1fr); }   /* minmax(0, …): wide content (the storage table) scrolls inside, not the page */
   .options-tabs { flex-direction: row; flex-wrap: wrap; position: static; }
   .option-row { grid-template-columns: 1fr; }
   /* Kiln Director becomes a bottom sheet on narrow screens. */

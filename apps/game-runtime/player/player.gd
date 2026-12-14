@@ -5,6 +5,8 @@ extends CharacterBody3D
 const GRAVITY := 19.6
 const EYE_HEIGHT := 1.62
 const CROUCH_EYE_HEIGHT := 1.05
+const STAND_HEIGHT := 1.8           # the capsule standing
+const CROUCH_HEIGHT := 1.15         # and crouched (review RT-5): low gaps can be crawled under
 const MOUSE_SENSITIVITY := 0.0024
 const STICK_TURN_RATE := 3.0        # radians per second at full right-stick deflection
 const InputActions = preload("res://core/input_actions.gd")
@@ -21,6 +23,7 @@ var intent_move := Vector2.ZERO     # x = strafe right, y = forward
 var intent_sprint := false
 var intent_jump := false
 var intent_crouch := false
+var crouched := false               # the capsule is low; stays low under a ceiling even after crouch is let go
 var pitch := 0.0
 var look_scale := 1.0              # player setting: multiplies MOUSE_SENSITIVITY
 var invert_look := false           # player setting: moving the mouse up looks down
@@ -28,16 +31,18 @@ var last_safe_position := Vector3.ZERO
 var fall_floor := -INF              # below this the player is returned to the last safe position
 var _safe_timer := 0.0
 var _step_distance := 0.0
+var _shape: CapsuleShape3D
+var _shape_node: CollisionShape3D
 
 
 func _ready() -> void:
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.34
-	shape.height = 1.8
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	cs.position = Vector3(0, 0.9, 0)
-	add_child(cs)
+	_shape = CapsuleShape3D.new()
+	_shape.radius = 0.34
+	_shape.height = STAND_HEIGHT
+	_shape_node = CollisionShape3D.new()
+	_shape_node.shape = _shape
+	_shape_node.position = Vector3(0, STAND_HEIGHT / 2.0, 0)
+	add_child(_shape_node)
 	camera = Camera3D.new()
 	camera.position = Vector3(0, EYE_HEIGHT, 0)
 	camera.fov = 75.0
@@ -60,6 +65,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		var dy := -motion.relative.y if invert_look else motion.relative.y
 		pitch = clampf(pitch - dy * MOUSE_SENSITIVITY * look_scale, -1.45, 1.45)
 		camera.rotation.x = pitch
+
+
+## Crouching lowers the capsule, so the player fits under low gaps. Standing up again waits until there is room
+## overhead: letting go of crouch under a low ceiling keeps the player crouched instead of pushing them through it.
+func _update_crouch() -> void:
+	if intent_crouch and not crouched:
+		_set_height(CROUCH_HEIGHT)
+		crouched = true
+	elif not intent_crouch and crouched and can_stand():
+		_set_height(STAND_HEIGHT)
+		crouched = false
+
+
+## True when the standing capsule would fit where the player is.
+func can_stand() -> bool:
+	return not test_move(global_transform, Vector3(0, STAND_HEIGHT - CROUCH_HEIGHT, 0))
+
+
+func _set_height(height: float) -> void:
+	_shape.height = height
+	_shape_node.position = Vector3(0, height / 2.0, 0)
 
 
 func _read_human_intent() -> void:
@@ -92,8 +118,9 @@ func _physics_process(delta: float) -> void:
 		_read_human_intent()
 		if input_enabled:
 			_apply_stick_look(delta)
+	_update_crouch()
 	var speed: float = movement.walk_speed()
-	if intent_crouch:
+	if crouched:
 		speed = movement.crouch_speed()
 	elif intent_sprint and intent_move.y > 0.0:
 		speed = movement.sprint_speed()
@@ -107,7 +134,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, wish.x, accel * speed * delta)
 	velocity.z = move_toward(velocity.z, wish.z, accel * speed * delta)
 	if is_on_floor():
-		if intent_jump and not intent_crouch:
+		if intent_jump and not crouched:
 			velocity.y = movement.jump_velocity(GRAVITY)
 		elif velocity.y < 0.0:
 			velocity.y = 0.0
@@ -120,7 +147,7 @@ func _physics_process(delta: float) -> void:
 		if _step_distance >= STEP_LENGTH_M:
 			_step_distance = 0.0
 			stepped.emit()
-	camera.position.y = lerpf(camera.position.y, CROUCH_EYE_HEIGHT if intent_crouch else EYE_HEIGHT, minf(1.0, delta * 12.0))
+	camera.position.y = lerpf(camera.position.y, CROUCH_EYE_HEIGHT if crouched else EYE_HEIGHT, minf(1.0, delta * 12.0))
 	if is_on_floor() and global_position.y > fall_floor + 0.9:
 		_safe_timer += delta
 		if _safe_timer > 0.5:

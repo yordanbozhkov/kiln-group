@@ -5,10 +5,12 @@ filters on it. Revisions are append-only: undo, redo and restore create new revi
 """
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 import threading
 import uuid
+import zlib
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -77,6 +79,9 @@ MIGRATIONS: list[tuple[int, str]] = [
 ]
 MAX_SAVED_PRESETS = 50
 IDEMPOTENCY_HOURS = 24             # how long a finished request can be replayed by its key
+IDEMPOTENCY_SWEEP_S = 3600         # while running, finished requests older than that are forgotten about this often
+STORED_RESPONSE_PLAIN_BYTES = 16 * 1024   # larger stored answers (a full game spec) are kept compressed
+BUSY_TIMEOUT_MS = 5000             # how long a write waits for another connection's lock before giving up
 MIGRATION_BACKUPS_KEPT = 3
 MAX_EVENTS_PER_OWNER = 20000
 USAGE_PREFIX = "newgame."          # New game usage counts; everything else in the log is builder progress
@@ -84,6 +89,21 @@ USAGE_PREFIX = "newgame."          # New game usage counts; everything else in t
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _pack(response: object) -> str:
+    """A stored answer: plain JSON when small, "z:" and compressed JSON when large (review API-11). A replay gives
+    back exactly the same answer either way."""
+    text = json.dumps(response)
+    if len(text) <= STORED_RESPONSE_PLAIN_BYTES:
+        return text
+    return "z:" + base64.b64encode(zlib.compress(text.encode("utf-8"), 6)).decode("ascii")
+
+
+def _unpack(stored: str) -> object:
+    if stored.startswith("z:"):
+        return json.loads(zlib.decompress(base64.b64decode(stored[2:])).decode("utf-8"))
+    return json.loads(stored)
 
 
 class NotFound(Exception):
@@ -111,7 +131,9 @@ class Store:
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
-        self._db.execute("PRAGMA synchronous=NORMAL")
+        # FULL: a finished revision or release survives a power cut, not only a crash (review API-16).
+        self._db.execute("PRAGMA synchronous=FULL")
+        self._db.execute("PRAGMA busy_timeout=%d" % BUSY_TIMEOUT_MS)
         self._path = db_path
         self._spec_keys: dict[tuple[str, int, bool], str] = {}      # revisions never change, so their hashes do not either
         self._migrate()
@@ -124,6 +146,12 @@ class Store:
         with self._lock:
             self._db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)")
             done = {r[0] for r in self._db.execute("SELECT version FROM schema_migrations")}
+            known = max(v for v, _sql in MIGRATIONS)
+            if done and max(done) > known:
+                # Written by a newer Kiln: running against it could lose what that version stored.
+                raise RuntimeError("The Kiln database at %s was written by a newer version of Kiln (schema %d; this "
+                                   "version knows up to %d). Use the newer Kiln, or restore a backup from the backups "
+                                   "folder next to it." % (self._path, max(done), known))
             pending = [v for v, _sql in MIGRATIONS if v not in done]
             if done and pending:
                 self._backup("before-v%d" % pending[0])
@@ -373,7 +401,7 @@ class Store:
                 answer = respond(self.get_revision(owner, project_id, new_rev))
                 db.execute("INSERT INTO idempotency VALUES (?,?,?,?,?,?,?) ON CONFLICT(owner, scope, key) DO UPDATE SET "
                            "status_code = excluded.status_code, response = excluded.response WHERE idempotency.status_code = 0",
-                           (owner, scope, key, request_hash, 200, json.dumps(answer), now()))
+                           (owner, scope, key, request_hash, 200, _pack(answer), now()))
         return self.get_revision(owner, project_id, new_rev)
 
     # ---- idempotency ------------------------------------------------------------------------------
@@ -385,7 +413,7 @@ class Store:
             raise Conflict("idempotency.mismatch", "This idempotency key was already used with a different request")
         if row["status_code"] == 0:               # claimed by a request that has not finished
             return None
-        return row["status_code"], json.loads(row["response"])
+        return row["status_code"], _unpack(row["response"])
 
     def idempotent_claim(self, owner: str, scope: str, key: str, request_hash: str) -> tuple[str, tuple[int, dict] | None]:
         """Claim a key before doing the work it guards, in one transaction, so two requests with the same key can
@@ -400,13 +428,13 @@ class Store:
             raise Conflict("idempotency.mismatch", "This idempotency key was already used with a different request")
         if row["status_code"] == 0:
             return "pending", None
-        return "replay", (row["status_code"], json.loads(row["response"]))
+        return "replay", (row["status_code"], _unpack(row["response"]))
 
     def idempotent_put(self, owner: str, scope: str, key: str, request_hash: str, status_code: int, response: dict) -> None:
         with self.tx() as db:
             db.execute("INSERT INTO idempotency VALUES (?,?,?,?,?,?,?) ON CONFLICT(owner, scope, key) DO UPDATE SET "
                        "status_code = excluded.status_code, response = excluded.response WHERE idempotency.status_code = 0",
-                       (owner, scope, key, request_hash, status_code, json.dumps(response), now()))
+                       (owner, scope, key, request_hash, status_code, _pack(response), now()))
 
     def idempotent_release(self, owner: str, scope: str, key: str) -> None:
         """Give a claimed key back when the work failed, so the same request can be tried again."""

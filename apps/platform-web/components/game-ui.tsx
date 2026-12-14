@@ -21,12 +21,15 @@ export type GameOverScene = "offline" | "service-down" | "not-found" | "generic-
  * A full-panel state for a page that could not load: a picture, a plain title, one sentence and one action. Pass
  * `picture={false}` for a state that should carry no placeholder art at all (the "Page not found" page).
  */
-export function GameOver({ scene, title, children, action, alert = true, picture = true, details }:
-  { scene: GameOverScene; title: string; children: ReactNode; action?: ReactNode; alert?: boolean; picture?: boolean; details?: ReactNode }) {
+export function GameOver({ scene, title, children, action, alert = true, picture = true, details, heading = "h2" }:
+  { scene: GameOverScene; title: string; children: ReactNode; action?: ReactNode; alert?: boolean; picture?: boolean; details?: ReactNode;
+    /** h1 when the state is the whole page (a 404), so the page has its one main heading. */
+    heading?: "h1" | "h2" }) {
+  const Heading = heading;
   return (
     <section className="game-over" role={alert ? "alert" : undefined} aria-label={title} data-scene={scene}>
       {picture ? <Art id={`scene.${scene}`} decorative className="game-over-art" eager /> : null}
-      <h2 className="title-s">{title}</h2>
+      <Heading className="title-s">{title}</Heading>
       <p>{children}</p>
       {action ? <div className="row-tight" style={{ justifyContent: "center" }}>{action}</div> : null}
       {details}
