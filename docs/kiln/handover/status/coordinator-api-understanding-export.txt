@@ -1,0 +1,112 @@
+# Coordinator's draft outcomes for RESPONSE.md (API and data, understanding, Director, export, launcher, repository, security, hosting, docs, owner rows).
+# Format: R-id | status | what was done. Written 2026-12-14 from the code and the tests named. Rows marked (verify) or NOT DONE YET must be checked before they go into RESPONSE.md.
+# Web-visible halves of some rows are in the web agents' files in this folder; merge both when filling RESPONSE.md.
+
+R-001 | Done | One title. Rename, Game Studio and the Director all write the same value (`projects.name` equals the spec title, and a rename adds a "rename" revision). Projects made before the fix are retitled once at start. A duplicate takes its own name. Tests in `tests/test_review_fixes.py`.
+R-002 | Done | The key is claimed in the database before any work starts (`once`); a second request with the same key waits up to 30 s and gets the first one's response. A test fires concurrent creates with one key and counts one project.
+R-003 | Done | A build is matched to a revision by the hash of its content, so undo, redo, restore or editing back finds the build that already exists.
+R-004 | Done | Deleting a project cancels its queued and running builds; nothing is built or counted for it.
+R-005 | Done | A cancel that arrives during the last stage is refused with 409 `job.finishing`, so a cancelled job is never later shown as finished.
+R-006 | Done | A cancel or shutdown is looked for four times a second while the runtime works; what the runtime printed before it was stopped is kept; the runtime runs in a Windows job object, so stopping it stops everything it started.
+R-007 | Done | Revision numbers are bounded before they reach the database; an out-of-range number is 404, not 500.
+R-008 | Done | Validation failures use Kiln's `{code, message, path}` shape, including a non-numeric revision. 400 is used for a malformed request and 422 for a well-formed one the builder cannot satisfy.
+R-009 | Done | Still a 500, because it is a fault in Kiln. It is now also written to `api.log` as a `preset.unmet` error event with the problems, and the message tells the person it is not their mistake and what to do.
+R-010 | Done | Names, renames, preset titles and release titles go through one cleaner: control, invisible and direction-override characters are refused or removed, and a name must contain a visible character.
+R-011 | Done | Text is normalised (NFC) before its length is counted.
+R-012 | Not done | Left as it is by decision: the web app always sends the whole shortcut map, and a merge would make "reset one shortcut" ambiguous for API clients. Noted in DECISIONS.md.
+R-013 | Done | An unknown key or value in `choices` returns 400 `request.unknown_field` with its path.
+R-014 | Done | The sentence is built from the statuses that actually block: "Coming", "Not in this engine", or both.
+R-015 | Done | `seconds` must be a finite number from 0 to 86,400; anything else is refused.
+R-016 | Done | A deleted project's published versions leave Discover with it and return if the project is restored. Test added.
+R-017 | Done | Handlers run in the thread pool, and the body is read once with a 1 MiB limit.
+R-018 | Done | The API takes a lock on the data folder at start and refuses to start on a folder another copy is using.
+R-019 | Done | At start Kiln removes finished requests' replay records older than their window, compiled drafts older than 14 days and crashed staging folders. The hosted-reader usage log is capped at about 1 MB plus one older file. Events keep a per-owner cap.
+R-020 | Partly | Deleted projects can be listed and restored (`GET /projects/deleted`, `POST /projects/{id}/restore`). There is still no "delete for good": that is a destructive action that needs its own confirmation design, and nothing is lost by waiting.
+R-021 | Done | Publish, remix, duplicate, export, play, playtest and editor launches all go through the same stored-key path as create.
+R-022 | Done | Publishing is one transaction: the earlier version is unlisted, the event recorded and the new one listed together or not at all.
+R-023 | Done | The relay forwards `X-Request-Id`; the API accepts a well-formed one and returns it; the job runner and the runtime bridge write events to `api.log` with the job id.
+R-024 | Done | Log times are UTC with a `Z`. Request timing covers the whole handler, including the wait for a worker thread.
+R-025 | Partly | `GET /projects` takes `limit` and `offset` and gets every project's progress facts in one pass; `/jobs` honours `limit`. No cursor-based paging: not needed at local sizes.
+R-026 | Partly | Before a migration changes the database Kiln copies it to `backups` in the data folder and keeps the newest three. Migrations are still forward-only; restoring is a manual file copy, described in `docs/kiln/DATA_AND_UNINSTALL.md`.
+R-027 | Done | The world cache is guarded by a lock; generation happens outside it.
+R-028 | Done | Each history entry says what changed: "World: lighting day to dusk, size 256 to 512", "Movement: walk speed 4.5 to 6", "Objectives: removed reach_beacon; changed gather_wood". No side-by-side diff view.
+R-035 | Done | Words the reader did not use are listed back as "not used" instead of being dropped, and the unsupported list covers animals, farming, other kinds of game, characters, music and settings. Every unsupported word is reported, in the order written.
+R-036 | Done | "no", "not", "without", "never", "nothing" in front of a word mean it is ruled out: "no enemies" never adds a hostile and never lands on a combat preset; "not a forest" does not pick forest. Next to a preset the ruled-out words are returned as `negated`, and the conflict reads "The description rules out enemies, but the choices on this page include combat."
+R-037 | Done | Plurals and one-letter slips are read ("factories", "forrest survivel"), marked as a close match. Synonyms are covered only where they were added by hand; "isle" and "radio" are read, an unknown synonym is listed as not used.
+R-038 | Done | A description that is mostly not English gets a notice saying Kiln reads English only and which words it used.
+R-039 | Done | A value Kiln filled in by default never steers the preset match and never raises a conflict notice. The setting and the kind of game steer together when the words fix one of them.
+R-040 | Done | Notices say "the choices on this page" and name which value was mentioned, which was matched and which is kept.
+R-041 | Partly | The reading no longer picks a combat or forest preset for those words, and the content agent's objective sets now follow the setting. See the Game content rows.
+R-042 | Partly | Words still choose among ready-made parts; they do not write new items or rules. What changed is that the parts now differ by setting and kind of game (Game content rows), and Review says which words were used and which were not.
+R-043 | Done | A world size beyond what exists is said out loud with the value used ("2 km" asked: "The largest world is 512 m across. This one will be 512 m."), and "50 enemies" or "10 recipes" get "Counts in a description aren't read yet." Verified by running the reader on 2026-12-14.
+R-044 | Done | "open", "open world", "level" and "little" no longer map to a setting.
+R-045 | Done | A vehicle that is only how the story begins ("my boat sank", "a plane crash") is no longer called unsupported; it is said back as a story detail (note code `story_detail`). A real request ("sail a boat") is still flagged. Test added.
+R-046 | Partly | Review shows the words that were understood, close matches, words not used and ruled-out words. A Bulgarian description still gives the default game, with the notice that only English is read.
+R-047 | Done | An idea Kiln cannot build gets an immediate notice naming the word, and the nearest things it can build.
+R-048 | Partly | Unchanged on purpose: two creations with the same choices get different worlds, and a retry of the same creation gets the same one. Review now says every new game gets its own map layout and that World Studio shows the seed (web agent A; not verified in a browser).
+R-049 | Done | A second set, 17 development and 40 fresh descriptions, is graded through the reading and the preset match the web uses, with defaults not counted as read. Fresh: 38 of 40. The set was written by the builder of the reader, not by outside people; the first run on the fresh set was 39 of 40 under a looser grader. Evidence in `artifacts/evidence/newcomer-eval.md`.
+R-050 | Done | A description is sent to the model only when Review opens or the game is created, never while typing; the preset match reuses that reading.
+R-051 | Done | 12 s time limit (settable from 2 to 60), no retry; on failure the keyword reader's result is shown with the reason.
+R-052 | Done | The choices already made are sent to the model as context.
+R-053 | Not done | Needs paid model calls to design and test, which this build is not allowed to make. Edits stay with the local, typed command parser.
+R-054 | Done | The model's free text is never shown. An unsupported word is shown only if it appears in the description, with Kiln's own fixed sentence.
+R-055 | Not done | Same reason as R-053. The provider interface, the evaluation sets, the daily limit and the fallback are in place for whoever does it.
+R-056 | Done | A request is split into its parts; each part is applied or reported as skipped with its own reason.
+R-057 | Done | A refusal names the nearest things the Director can do.
+R-058 | Done | "faster", "slower", "bigger", "smaller", "darker", "brighter", "higher" and "lower" work as one step from the current value.
+R-059 | Done | "the drone", "the enemy" and "the sentry" find the hostile in the game.
+R-060 | Done | Units are read: "2.5m", "6 m/s", "512 metres".
+R-061 | Partly | Props and buildings from the catalogue can be added at coordinates. Enemy speed, adding enemies, objectives and difficulty are refused with an honest reason and a pointer to the studio that edits them.
+R-189 | Done | "Export to a folder" on a published version writes a folder that runs without Kiln: the Windows player, the game data, a start file, a read-me and the notices. The copied player is started on the copied game before the folder is reported as written. Not tested on a second computer; the player is not signed.
+R-190 | Partly | The exported folder holds the game's data package (JSON and world height data), which is the developer hand-over. No Godot project export: the game is data for Kiln's runtime, not a Godot project.
+R-191 | Not done | A link needs hosting and accounts. See `docs/kiln/HOSTING_FOUNDATIONS.md`; sharing is gated behind its steps 1 to 4.
+R-193 | Not done | Kiln does not track plays; a number here would have to be invented or need tracking nobody has agreed to. Left out by the no-telemetry rule.
+R-195 | Partly | Start Kiln with `QUANTA_PLAYER=export` and released games are played with the exported player. The default is still the Godot executable, because the studios need it and the exported player must be rebuilt after every runtime change.
+R-196 | Partly | `scripts\package.ps1` writes a zip of one commit with a SHA-256 beside it. It is still a source tree started by a script that downloads tools once; not an installer.
+R-197 | Not done | An installer needs a signing certificate and a decision on distribution, both the owner's. The pieces it needs (data outside the program folder, a version, a zip) are in place.
+R-198 | Done | New installs keep data in `%LOCALAPPDATA%\Kiln`; existing data stays where it is and can be moved with `scripts\move-data.ps1`, which copies, verifies and renames the old folder without deleting it. The move script was tried on test folders only.
+R-199 | Done | Start re-runs the setup step whose lock file or tool pin changed since the last completed setup (skip with `-SkipUpdate`).
+R-200 | Done | Start notices that the Python environment points at another folder and rebuilds it. The check was tried on test folders; a rebuild after a real move was not tried.
+R-201 | Not done | Needs custom-built export templates, which is a build-farm job. Recorded in LAUNCH_READINESS.md.
+R-203 | Done | Setup writes `.tools\setup-complete.json` as its last step and the launcher runs setup whenever it is missing.
+R-204 | Done | Logs keep the last five starts, and `Kiln Diagnostics.cmd` writes a zip of logs and versions with descriptions and project names left out.
+R-205 | Done | A process record is checked against the process's start time, so a stale one never blocks a start; a second start opens the running copy.
+R-206 | Done | `Stop Kiln.cmd` and `stop.ps1` take the data folder; a relative path is resolved once, the same way for both.
+R-207 | Done | `setup.ps1 -HostedAI` installs the optional package and later setups keep it.
+R-211 | Done | `.gitattributes` keeps files byte for byte (content hashes are pinned to bytes) and forces CRLF for `.cmd` and `.bat`. The files were not renormalised, for the same reason.
+R-212 | Partly (verify) | One `VERSION` file; a test fails when the Python, web or runtime version differs from it. `/health` and the export record name the version and the commit; zips from `scripts\package.ps1` carry their commit in `COMMIT`. The "About this build" line in the web app was assigned to web agent B: check its hand-back before calling this Done.
+R-213 | Done | The evidence files were scrubbed and a script scrubs them after every test and export run; a test fails if a home path comes back. The earlier commits still hold the old text: rewriting history is the owner's call before the repository is shared.
+R-214 | Partly | `.github/workflows/ci.yml` is written (Python tests, inventory check, web type check and build). It has never run: the repository has no remote. Runtime, browser and export steps need a GPU runner and stay local.
+R-215 | Done | `docs/kiln/RELEASE_CHECKLIST.md`: one page from clean tree to zip and checksum, and how to withdraw a build. Nothing in it is automated.
+R-218 | Done | A normal run accepts only its own loopback host; `testserver` exists only in test settings.
+R-219 | Done | The API grants no cross-origin access at all.
+R-220 | Done | Child processes get an allowlisted environment; API keys and tokens are not passed.
+R-221 | Done | The native screen checks that a package reference is 64 lowercase hex digits before using it (unit check added).
+R-223 | Not upheld | The reviewer's own note: no action needed.
+R-224 | Not done | Nothing a person writes leaves their computer except a folder they export themselves. A word list is not moderation; the gate (rules, screening, reporting, a reviewer, take-down) is written into `docs/kiln/HOSTING_FOUNDATIONS.md` as a condition for any sharing feature.
+R-225 | Partly | Design only: `docs/kiln/HOSTING_FOUNDATIONS.md`, step 1. Nothing is built.
+R-226 | Partly | Design only (users table, opaque ids, foreign keys). The local build still has one owner.
+R-227 | Partly | Design only.
+R-228 | Partly | Design only (reference table, per-owner uniqueness).
+R-229 | Partly | Design only (durable queue with leases, shared limits).
+R-230 | Partly | Design only.
+R-231 | Partly | Design only. Locally: a backup before each migration.
+R-232 | Partly | Design only (routers, models, `/v1`, OpenAPI).
+R-233 | Not done | Needs a lawyer and a registered company. Listed in the owner checklist.
+R-235 | NOT DONE YET | The playthrough records must be taken again on the shipped showcase games after the content changes (scripts\test.ps1 and the playthrough script). Do not mark Done until that run exists.
+R-236 | Done | `docs/kiln/TROUBLESHOOTING.md`. The proxy, certificate and Group Policy items are marked "not tried": no such computer was available.
+R-237 | Done | `docs/kiln/DATA_AND_UNINSTALL.md`.
+R-238 | Done | Same guide, "Offline use": what needs the internet (first setup; the optional hosted reader) and what never does.
+R-239 | Not done | Owner decision. Listed in LAUNCH_READINESS.md with the evidence from both sides.
+R-240 | Not done | Owner decision. Until it is made, New game keeps both paths and Review states what the words did.
+R-241 | Done | Built (R-189), so the decision is now whether to keep it in the alpha. Listed for the owner.
+R-242 | Not done | Owner decision. Both were worked on in this pass.
+R-243 | Not done | Needs real people. No playtest was run and no game-feel claim is made.
+R-244 | Not done | Needs a screen reader and a person. Listed in the owner checklist.
+R-245 | Not done | Depends on the licence and legal decisions (R-233).
+R-246 | Partly | Coming items stay locked and labelled without dates, by the rule against invented numbers. The order of work for sharing is in `docs/kiln/HOSTING_FOUNDATIONS.md`.
+R-247 | Not done | Owner decision; nothing is promised in the product.
+R-222 | Done | Setup installs with `--ignore-scripts`. No locked package has an install script; a test fails if one gains one. Not re-run on a clean checkout with a cold cache.
+R-209 | Done | `DEPENDENCIES.md` is generated by `scripts/inventory.py` and checked in the test run; the notices were corrected (Node.js and CPython run the product; the LGPL image library is listed; the removed font packages are gone). The web Licences page was corrected to match.
+R-210 | Partly | `LICENSES/` holds every licence text found on this machine for what runs or ships (53 files) and lists what is missing. Exported games carry the font licences and the engine's own licence text, written by the player; the player has a Credits screen. Still missing, and blocking any redistribution of the web packages: the LGPL, GPL and MPL texts and the notices of the libraries inside the image optimiser.
+R-071 | Partly | API side done: `GET /projects/{id}` returns `description_from` ("prompt", "kiln" or "written"), with a test. The Publish notice that uses it was assigned to web agent B: check its hand-back.
