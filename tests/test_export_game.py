@@ -49,6 +49,7 @@ def test_the_folder_holds_everything_needed_and_nothing_executable_in_the_packag
     assert {p.suffix for p in (folder / "game").rglob("*") if p.is_file()} <= {".json", ".bin"}      # data only, no programs
     start = (folder / "Play Salt Sand 100.cmd").read_bytes()
     assert b"\r\n" in start and b"--mode=play" in start and b"%~dp0game" in start and b"&" not in start.replace(b"\r\n", b"")
+    assert b"--save-dir=%KILN_SAVES%" in start and release["manifest_hash"].encode() in start      # saves outside the folder
     readme = (folder / "README.txt").read_text(encoding="utf-8")
     assert "not been tested on other computers" in readme and "not signed" in readme
     marker = json.loads((folder / "kiln-export.json").read_text(encoding="utf-8"))
@@ -95,7 +96,10 @@ def test_a_missing_player_or_a_damaged_package_is_refused(tmp_path):
                                              ("   ", "game"), ("\u0418\u0433\u0440\u0430", "game"), ("a" * 90, "a" * 40)])
 def test_names_are_safe_for_a_folder_and_a_command_file(title, expected):
     assert exporter.safe_name(title) == expected
-    assert "%" not in exporter.start_file(exporter.safe_name(title)).replace("%~dp0", "")
+    text = exporter.start_file(exporter.safe_name(title), "a" * 64)
+    assert "%" not in text.replace("%~dp0", "").replace("%APPDATA%", "").replace("%KILN_SAVES%", "")
+    with pytest.raises(exporter.ExportError):
+        exporter.start_file("game", "not-a-hash & calc")
 
 
 def published(api):

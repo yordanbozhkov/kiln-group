@@ -227,6 +227,16 @@ class RuntimeBridge:
                     return launch_id
         return None
 
+    def launch_argv(self, kind: str, package: Path | None, user_args: list[str]) -> list[str]:
+        """The command line for one runtime window. Playing a release uses the exported Windows player when the
+        launcher asked for it (QUANTA_PLAYER=export) and it exists: the same program an exported game folder holds.
+        Everything else (editing, New game, playtests) runs the project with the Godot executable."""
+        args = [*(["--package=" + package.as_posix()] if package is not None else []), *user_args]
+        player = self.settings.play_exe
+        if kind == "play" and player is not None and player.is_file():
+            return [str(player), "--", *args]
+        return self._argv(self.settings.godot_exe, [], args)
+
     def launch(self, owner: str, kind: str, package: Path | None, user_args: list[str], release_id: str | None = None,
                project_id: str | None = None, with_token: bool = False) -> dict:
         """Starts one runtime window. `package` is None only for New game in Kiln Studio, which has no game yet."""
@@ -235,7 +245,7 @@ class RuntimeBridge:
         if self.active_launch() is not None:
             raise BridgeError("launch.already_running", "A Kiln runtime window is already open. Close it before starting another.")
         launch = self.store.create_launch(owner, kind, release_id, project_id)
-        argv = self._argv(self.settings.godot_exe, [], [*(["--package=" + package.as_posix()] if package is not None else []), *user_args])
+        argv = self.launch_argv(kind, package, user_args)
         try:
             proc = subprocess.Popen(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     env=self._env(with_token), cwd=str(self.settings.data_dir), text=True, encoding="utf-8",

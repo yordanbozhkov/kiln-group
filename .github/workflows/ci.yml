@@ -1,0 +1,39 @@
+# Runs the Python tests, the web type check and build, and the dependency inventory check.
+#
+# Status: written on 2026-12-14 and NEVER RUN. This repository has no remote yet, so nothing here has been
+# exercised on a hosted runner. Treat the first run as a test of this file. The Godot runtime tests, the browser
+# tests and the Windows export need a GPU-capable runner and the pinned tools from scripts/setup.ps1; they are not
+# run here and stay a local step (scripts\test.ps1, scripts\export.ps1) until a suitable runner exists.
+name: ci
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up pinned tools, Python packages and web packages
+        shell: pwsh
+        run: scripts\setup.ps1 -Only tools,python,web
+      - name: Python tests that need no runtime
+        shell: pwsh
+        run: .venv\Scripts\python.exe -m pytest tests -k "not runtime and not integration and not studio" -q -p no:cacheprovider
+      - name: Dependency inventory is up to date
+        shell: pwsh
+        run: .venv\Scripts\python.exe scripts\inventory.py --check
+      - name: Web type check
+        shell: pwsh
+        working-directory: apps/platform-web
+        run: npm run typecheck
+      - name: Web build
+        shell: pwsh
+        working-directory: apps/platform-web
+        run: npm run build

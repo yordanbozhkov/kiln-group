@@ -39,18 +39,22 @@ def safe_name(title: str, fallback: str = "game") -> str:
     return name
 
 
-def start_file(name: str) -> str:
+def start_file(name: str, manifest_hash: str) -> str:
     """The .cmd a person double-clicks. It holds no title text beyond the already-safe name, and uses no shell
-    features beyond starting the player next to it."""
+    features beyond starting the player next to it. Saves go to the player's own user folder, one folder per
+    game version, so the export folder can sit on read-only media."""
+    if not re.fullmatch(r"[0-9a-f]{64}", manifest_hash):
+        raise ExportError("package.reference", "Invalid package reference")
     return "\r\n".join([
         "@echo off",
         "rem Starts %s with the Kiln player in this folder. Saves go to your own user folder, not into this one." % name,
+        "set \"KILN_SAVES=%APPDATA%\\QuantaPreAlpha\\exported-saves\\" + manifest_hash + "\"",
         "if not exist \"%~dp0Kiln.exe\" (",
         "  echo Kiln.exe is missing from this folder. Copy the whole folder, not only this file.",
         "  pause",
         "  exit /b 1",
         ")",
-        "start \"\" \"%~dp0Kiln.exe\" -- --mode=play \"--package=%~dp0game\"",
+        "start \"\" \"%~dp0Kiln.exe\" -- --mode=play \"--package=%~dp0game\" \"--save-dir=%KILN_SAVES%\"",
         "",
     ])
 
@@ -73,7 +77,8 @@ def readme(title: str, release: dict, checked: bool) -> str:
         % ("" if checked else " (check not run)"),
         "  It has not been tested on other computers.",
         "- Windows may warn about an unknown publisher: the player is not signed.",
-        "- Progress is saved in your own Windows user folder. Deleting this folder does not delete saves.",
+        "- Progress is saved in your own Windows user folder (%APPDATA%\\QuantaPreAlpha\\exported-saves).",
+        "  Deleting this folder does not delete saves.",
         "- The folder \"game\" holds the game as data files only (JSON and world height data). It contains no programs.",
         "- Nothing in this folder connects to the internet.",
         "",
@@ -127,7 +132,7 @@ def export_game(*, exports_dir: Path, player_dir: Path, package_dir: Path, relea
                                   "The exported player did not start this game, so no folder was written. %s Run scripts\\export.ps1 again, then export again."
                                   % (result.get("error_message") or ""))
             checked = True
-        (staging / ("Play %s.cmd" % name)).write_bytes(start_file(name).encode("ascii"))
+        (staging / ("Play %s.cmd" % name)).write_bytes(start_file(name, release["manifest_hash"]).encode("ascii"))
         (staging / "README.txt").write_bytes(readme(title, release, checked).encode("utf-8"))
         if notices is not None and notices.is_file():
             shutil.copy2(notices, staging / "NOTICES.txt")

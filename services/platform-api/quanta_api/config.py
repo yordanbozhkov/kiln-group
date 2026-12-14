@@ -33,6 +33,7 @@ class Settings:
     godot_console_exe: Path | None = None       # console executable (headless validation/tests)
     runtime_project: Path = REPO_ROOT / "apps" / "game-runtime"
     player_dir: Path = REPO_ROOT / "build" / "windows"     # the exported Windows player (scripts/export.ps1)
+    play_exe: Path | None = None                # when set, released games are played with this exported player
     notices_file: Path | None = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
     export_check: bool = True                   # start the copied player on the copied package before reporting success
     capture_enabled: bool = True
@@ -102,4 +103,5 @@ class Settings:
             godot_exe=exe if exe.is_file() else None,
             godot_console_exe=console if console.is_file() else None,
             capture_enabled=os.environ.get("QUANTA_CAPTURE", "1") != "0",
+            play_exe=(REPO_ROOT / "build" / "windows" / "Kiln.exe") if os.environ.get("QUANTA_PLAYER") == "export" else None,
         )

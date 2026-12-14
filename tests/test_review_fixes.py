@@ -383,3 +383,30 @@ def test_evidence_never_keeps_this_computers_folder_names(tmp_path):
         if path.is_file() and path.suffix in mod.TEXT:
             body = path.read_text(encoding="utf-8", errors="replace")
             assert str(Path.home()) not in body and str(Path.home()).replace("\\", "/") not in body, path.name
+
+
+# ---- where data lives and which program plays a release (R-198, R-195) ---------------------------------------------
+def test_data_stays_put_when_it_exists_and_new_installs_keep_it_outside_the_program_folder(tmp_path):
+    from quanta_api.config import default_data_dir
+    root = tmp_path / "program"
+    (root / ".quanta").mkdir(parents=True)
+    local = tmp_path / "local"
+    assert default_data_dir({"LOCALAPPDATA": str(local)}, root) == local / "Kiln"            # a new install
+    (root / ".quanta" / "quanta.db").write_bytes(b"x")
+    assert default_data_dir({"LOCALAPPDATA": str(local)}, root) == root / ".quanta"          # existing data is never moved
+    assert default_data_dir({"LOCALAPPDATA": str(local), "QUANTA_DATA_DIR": str(tmp_path / "chosen")}, root) == tmp_path / "chosen"
+    assert default_data_dir({}, tmp_path / "elsewhere") == tmp_path / "elsewhere" / ".quanta"
+
+
+def test_a_release_is_played_with_the_exported_player_only_when_asked(tmp_path):
+    from quanta_api.bridge import RuntimeBridge
+    player = tmp_path / "Kiln.exe"
+    player.write_bytes(b"x")
+    package = tmp_path / "pkg"
+    plain = RuntimeBridge(make_settings(tmp_path, godot_exe=tmp_path / "godot.exe"), None)
+    assert plain.launch_argv("play", package, ["--mode=play"])[0].endswith("godot.exe")
+    asked = RuntimeBridge(make_settings(tmp_path, godot_exe=tmp_path / "godot.exe", play_exe=player), None)
+    assert asked.launch_argv("play", package, ["--mode=play"]) == [str(player), "--", "--package=" + package.as_posix(), "--mode=play"]
+    assert asked.launch_argv("edit", package, ["--mode=edit"])[0].endswith("godot.exe")       # the studio is not in the player's job
+    missing = RuntimeBridge(make_settings(tmp_path, godot_exe=tmp_path / "godot.exe", play_exe=tmp_path / "gone.exe"), None)
+    assert missing.launch_argv("play", package, [])[0].endswith("godot.exe")
