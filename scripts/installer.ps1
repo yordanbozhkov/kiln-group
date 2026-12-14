@@ -49,7 +49,8 @@ try {
     # The player: exported from this commit with a clean tree, or exported now.
     $exportJson = Join-Path $RepoRoot 'artifacts\evidence\export.json'
     $export = if (Test-Path $exportJson) { Get-Content $exportJson -Raw | ConvertFrom-Json } else { $null }
-    $fresh = $export -and $export.git_commit -eq $commit -and -not $export.git_dirty -and $export.windows.exported
+    $launchesOk = $export -and @($export.windows_launch_tests).Count -gt 0 -and @($export.windows_launch_tests | Where-Object { -not $_.ok }).Count -eq 0
+    $fresh = $export -and $export.git_commit -eq $commit -and -not $export.git_dirty -and $export.windows.exported -and $launchesOk
     if (-not $fresh -and -not $AllowDirty) {
         Write-Step 'The player was not exported from this commit: running scripts\export.ps1'
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'export.ps1')

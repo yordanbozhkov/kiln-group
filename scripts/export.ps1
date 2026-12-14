@@ -53,6 +53,8 @@ if ($windows.exported -and $package) {
         Remove-Item $result -Force -ErrorAction SilentlyContinue
         $pkgPath = $package.FullName -replace '\\', '/'
         $scratch = Join-Path $DataDir "tmp\export-scratch-$mode"
+        # Empty for every run: saves left by an earlier run would fail the "no save yet" checks.
+        if (Test-Path $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
         New-Item -ItemType Directory -Force $scratch | Out-Null
         Move-QuantaLog (Join-Path $DataDir "tmp\export-$mode.log") 5
         $started = Get-Date

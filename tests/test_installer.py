@@ -48,6 +48,9 @@ def test_uninstall_stops_only_kilns_own_processes():
 def test_the_installer_holds_committed_files_and_a_player_from_the_same_commit():
     assert "git archive" in INSTALLER and "':(exclude)artifacts'" in INSTALLER
     assert "export.json" in INSTALLER and "git_commit -eq $commit" in INSTALLER and "-not $export.git_dirty" in INSTALLER
+    assert "-and $launchesOk" in INSTALLER, "a player whose launch tests failed must be exported again"
+    export = (ROOT / "scripts" / "export.ps1").read_text(encoding="utf-8")
+    assert "Remove-Item -LiteralPath $scratch -Recurse -Force" in export, "each launch test starts from an empty folder"
     assert "There are uncommitted changes" in INSTALLER
 
 
