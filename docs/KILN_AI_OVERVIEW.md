@@ -199,7 +199,7 @@ Known limits (the honest list):
 - Licence texts for some redistributed web packages are still missing (`LICENSES/README.md`).
 - Legal pages are honest drafts; the trademark is not cleared; no company exists yet.
 
-The current review, test results and the improvement plan live in `docs/` alongside this file once written.
+The current review and test results are in [REVIEW_2026-12-14.md](REVIEW_2026-12-14.md); the plan is [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md).
 
 ---
 

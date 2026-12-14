@@ -205,6 +205,7 @@ Local data (database, packages, saves, logs) lives in the data folder (see above
 | Document | Purpose |
 |---|---|
 | [docs/KILN_AI_OVERVIEW.md](docs/KILN_AI_OVERVIEW.md) | What Kiln is, the final product it aims for, how it is built, current limits, rules for changes |
+| [docs/REVIEW_2026-12-14.md](docs/REVIEW_2026-12-14.md), [docs/IMPROVEMENT_PLAN.md](docs/IMPROVEMENT_PLAN.md) | The December 2026 review and test report, and the plan built from it, with its tracker |
 | [docs/kiln/BRAND_GUIDELINES.md](docs/kiln/BRAND_GUIDELINES.md), [docs/kiln/DESIGN_SYSTEM.md](docs/kiln/DESIGN_SYSTEM.md) | Kiln brand, voice and the Dusk design system |
 | [docs/kiln/specs/](docs/kiln/specs/) | Specs behind presets and capabilities, New game, game-style UI components and platform art |
 | [docs/kiln/DATA_AND_UNINSTALL.md](docs/kiln/DATA_AND_UNINSTALL.md), [docs/kiln/TROUBLESHOOTING.md](docs/kiln/TROUBLESHOOTING.md) | Where data lives, offline use, removing Kiln, fixing start-up problems |
