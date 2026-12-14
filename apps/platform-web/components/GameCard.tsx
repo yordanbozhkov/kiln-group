@@ -56,7 +56,8 @@ function CardPlay({ release }: { release: Release }) {
   }, [launch.launch, toast]);
   const label = launch.launch?.state === "starting" ? "Starting" : launch.active ? "Playing" : "Play";
   return (
-    <Button variant="primary" icon="play" disabled={!playable || launch.active} loading={launch.starting}
+    // Cards come in grids, so their Play is a plain button: one primary action per view (WEB-7).
+    <Button icon="play" disabled={!playable || launch.active} loading={launch.starting}
       aria-label={`${label} ${release.summary.title}`} onClick={() => launch.start(`/releases/${release.id}/launch`)}>{label}</Button>
   );
 }

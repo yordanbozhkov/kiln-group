@@ -10,7 +10,7 @@ import re
 
 from . import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
 from . import catalogue
-from .canonical import canonical_hash
+from .canonical import canonical_hash, clean_text
 from .reading import Reading
 from .worldgen import Rng, World, generate_cached
 
@@ -35,7 +35,8 @@ GENRES = {
 LIGHTING = {
     "dusk": ["dusk", "sunset", "evening", "twilight", "golden hour", "sundown"],
     "overcast": ["overcast", "cloudy", "fog", "foggy", "mist", "misty", "gloomy", "grey", "gray", "hazy"],
-    "day": ["day", "daytime", "daylight", "sunny", "noon", "midday", "morning", "bright"],
+    # Bare "day" / "days" is not here: "survive 3 days" and "a fun day out" say nothing about the light.
+    "day": ["daytime", "daylight", "sunny", "noon", "midday", "morning", "bright", "sunshine", "by day", "during the day"],
 }
 MODIFIERS = {
     "size_512": ["large", "huge", "big", "vast", "enormous", "massive", "512"],
@@ -48,6 +49,11 @@ MODIFIERS = {
                 "combat", "fight", "fighting", "battle"],
     # Words that ask for a game with nothing to fight. They are read the same way as "no enemies".
     "peaceful": ["peaceful", "non-violent", "nonviolent", "pacifist", "cozy", "cosy", "calm"],
+    # Words for the gentle walk: exploring and picking things up, nothing to fight or craft. They choose that game
+    # when the description names no kind of game itself. The keepsakes it collects are named here too.
+    "gentle": ["walk", "walking", "stroll", "strolling", "wander", "wandering", "hike", "hiking", "ramble", "relaxing",
+               "relaxed", "leisurely", "picking", "flower", "flowers", "wildflower", "wildflowers", "shell", "shells",
+               "seashell", "seashells", "offcut", "offcuts", "keepsake", "keepsakes"],
 }
 # Tables whose long words may be matched one slip away ("forrest", "survivel"). Shown to the builder as read that way.
 CLOSE_TABLES = ("biome", "genre", "lighting")
@@ -59,15 +65,15 @@ UNSUPPORTED = [
       "truck"], "Vehicles can't be driven or sailed yet, and there is no racing."),
     (["gun", "guns", "shooter", "rifle", "firearm", "firearms", "shooting", "bow", "bows", "rifles", "pistol", "pistols", "ranged"], "Ranged weapons aren't supported yet. Combat is basic melee only."),
     (["base building", "construction", "build a base", "shelter placement", "build a cabin", "build a house", "build a fort",
-      "cabin", "hut", "treehouse", "fortress"], "Construction (placing your own buildings) isn't supported yet (planned module)."),
+      "hut", "treehouse", "fortress"], "Construction (placing your own buildings) isn't supported yet (planned module)."),
     (["hunger", "thirst", "temperature", "stamina", "starve"], "Survival needs (hunger, thirst) aren't supported yet (planned module)."),
-    (["quest", "quests", "dialogue", "story", "conversation", "companions"], "Quests with dialogue aren't supported yet. Objectives are collect, craft, reach and defeat."),
+    (["dialogue", "story", "conversation", "conversations", "companions"], "Quests with dialogue aren't supported yet. Objectives are collect, craft, reach and defeat."),
     (["magic", "spell", "spells", "wizard"], "Magic systems aren't supported yet."),
     (["zombie", "monster", "dragon", "alien", "robot", "ghost", "skeleton", "bandit", "pirate", "soldier", "boss"],
      "Only one hostile type (sentry drone, experimental) is available."),
     (["animal", "wildlife", "deer", "wolf", "wolves", "bear", "boar", "bird", "fish", "fishing", "hunt", "hunting", "pet", "cat",
       "dog", "horse", "dinosaur", "creature", "insect", "bug"], "Animals and creatures aren't supported yet."),
-    (["farming", "farm", "gardening", "garden", "flower", "crop", "cooking", "cook", "recipe book"],
+    (["farming", "farm", "gardening", "garden", "crop", "crops", "cooking", "cook", "recipe book"],
      "Farming, gardening and cooking aren't supported yet."),
     (["obby", "obstacle course", "parkour", "platformer", "puzzle", "tycoon", "simulator", "dating sim", "horror", "tower defense",
       "tower defence", "fps", "roguelike", "sandbox", "minigame", "minigames", "sports", "football", "rhythm", "card game",
@@ -181,11 +187,18 @@ def read_description(prompt: str) -> dict:
             asked[field] = {"value": values[1], "matched": mods[small]["written"], "close": False}
         elif mods[big] and mods[small]:
             several[field] = [(values[0], mods[big]["written"]), (values[1], mods[small]["written"])]
+        elif no_mods[big] and not no_mods[small]:          # "no hills", "not too big": the other side was asked for
+            asked[field] = {"value": values[1], "matched": "no " + no_mods[big]["written"], "close": False}
+        elif no_mods[small] and not no_mods[big]:
+            asked[field] = {"value": values[0], "matched": "no " + no_mods[small]["written"], "close": False}
     # Enemies: asked for, or ruled out ("no enemies", "peaceful"). Ruled out wins when both are written.
     if no_mods["hostile"] or mods["peaceful"]:
         refused.append({"field": "hostile", "value": True, "matched": (no_mods["hostile"] or mods["peaceful"])["written"]})
     elif mods["hostile"]:
         asked["hostile"] = {"value": True, "matched": mods["hostile"]["written"], "close": False}
+    if (mods["gentle"] or mods["peaceful"]) and "hostile" not in asked:
+        asked["gentle"] = {"value": True, "matched": (mods["peaceful"] or mods["gentle"])["written"], "close": False,
+                           "words": [m["written"] for m in reading.matches(MODIFIERS["gentle"]) if not m["negated"]]}
     # Every unsupported word that was written is named (not only the first of its kind), in the order written.
     spans: list[tuple[int, int, str, str]] = []
     # A vehicle that is only how the story begins ("my boat sank", "after the plane crash") is not a request to
@@ -288,6 +301,14 @@ def interpret(prompt: str, choices: dict | None = None) -> dict:
             needed.append({"field": field, "options": [value for value, _ in options],
                            "reason": "The description mentions more than one %s (%s). Choose one."
                                      % (field, ", ".join(written for _, written in options))})
+    # A calm walk, picking flowers, collecting shells: the gentle exploration game, when the words name a setting and
+    # no other game type. Without a setting they choose nothing, and the walk words are said back as unused.
+    if "gentle" in asked and params.get("genre", "exploration") == "exploration" and "genre" not in read["several"] \
+            and "hostile" not in asked and "biome" in params:
+        if "genre" not in params:
+            params["genre"] = "exploration"
+            keyword("genre", "exploration", asked["gentle"])
+        params["gentle"] = True
     if "biome" not in params and "genre" not in params and not any(c["field"] in ("biome", "genre") for c in needed):
         needed.append({"field": "template", "options": [t["id"] for t in TEMPLATES],
                        "reason": "Nothing in the description matched a supported biome or game type. Choose a template to start from."})
@@ -296,6 +317,8 @@ def interpret(prompt: str, choices: dict | None = None) -> dict:
             needed.pop()
             params.update(template["params"])
             interpreted.append({"field": "template", "value": template["id"], "source": "choice", "matched": None})
+    if "gentle" in asked and not params.get("gentle"):
+        read["unrecognised"] = read["unrecognised"] + [w for w in asked["gentle"]["words"] if w not in read["unrecognised"]]
     extras = {"unrecognised": read["unrecognised"], "notes": read["notes"],
               "negated": [dict(r, value="enemies" if r["field"] == "hostile" else r["value"]) for r in refused]}
     ruled_out = {(r["field"], r["value"]) for r in refused}
@@ -311,11 +334,12 @@ def interpret(prompt: str, choices: dict | None = None) -> dict:
                 unsupported.append({"term": " and ".join(written for _, written in read["several"][field]),
                                     "message": "The description asks for two different values for the %s, so neither was used."
                                                % _FIELD_WORDS[field]})
-        if ("hostile", True) in ruled_out:
+        if ("hostile", True) in ruled_out or params.get("gentle"):
             params.pop("hostile", None)
             params["peaceful"] = True
             interpreted.append({"field": "hostile", "value": "none", "source": "keyword",
-                                "matched": next(r["matched"] for r in refused if r["field"] == "hostile")})
+                                "matched": next((r["matched"] for r in refused if r["field"] == "hostile"),
+                                                asked.get("gentle", {}).get("matched"))})
         elif "hostile" in asked or params.get("hostile"):
             params["hostile"] = True
             interpreted.append({"field": "hostile", "value": "sentry drone (experimental)",
@@ -568,7 +592,9 @@ def _notify(rid: str, event: str, condition: dict, message: str) -> dict:
 
 
 # The one goal a game keeps when the builder leaves the quests loop out.
-_GOAL = {"survival": "craft_camp", "exploration": "reach_rescue", "scavenging": "reach_exit"}
+# A game without a quest list keeps one goal: the final step that needs what the player gathers (GD-2). Reaching a
+# marker alone would make every item in the world optional.
+_GOAL = {"survival": "craft_camp", "exploration": "send_signal", "scavenging": "open_gate"}
 
 
 def _direct_run_seconds(spec: dict) -> float:
@@ -642,7 +668,8 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
                _module("objectives"), _module("rules")]
     items, recipes, entities, objectives, rules = [], [], [], [], []
     hostile = bool(params.get("hostile")) if loops is None else "combat" in loops
-    extra_gathering = loops is not None and "gathering" in loops and genre != "survival"   # survival always gathers
+    extra_gathering = (loops is not None and "gathering" in loops and genre != "survival"   # survival always gathers
+                       or loops is None and bool(params.get("gentle")) and genre == "exploration")
     extra_crafting = loops is not None and "crafting" in loops and genre != "survival"
     # The gentle walk: exploration with gathering, nothing to craft and nothing to fight.
     gentle = genre == "exploration" and extra_gathering and not extra_crafting and not hostile
@@ -843,6 +870,11 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
                 before(first_step_at(guarded), _objective(
                     "defeat_sentry" if n == 0 else "defeat_sentry_%02d" % (n + 1), "defeat", sentry_id, 1,
                     "Disable the sentry drone" if n == 0 else "Disable the second sentry drone"))
+        # Named in the order they are met on the route, whichever guard point each one came from.
+        for n, o in enumerate([o for o in objectives if o["type"] == "defeat"]):
+            o["id"] = "defeat_sentry" if n == 0 else "defeat_sentry_%02d" % (n + 1)
+            o["label"] = "Disable the sentry drone" if n == 0 else "Disable the second sentry drone"
+    full_route = list(objectives)           # the time limit is sized from the whole route, before steps are dropped
     if loops is not None and "quests" not in loops:
         # No quest list: the game keeps its one goal. Rules that announce other steps go with them.
         goal = _GOAL[genre] if any(o["id"] == _GOAL[genre] for o in objectives) else objectives[-1]["id"]
@@ -857,7 +889,7 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
     }
     # Dusk is a deadline: the game runs against a visible clock. A gentle walk never has one.
     if lighting == "dusk" and not gentle:
-        spec["session"]["time_limit"] = _time_limit(spec, *limit_text)
+        spec["session"]["time_limit"] = _time_limit(dict(spec, objectives=full_route), *limit_text)
     return spec
 
 
@@ -933,10 +965,21 @@ def _module_cfg(spec: dict, mid: str) -> dict | None:
 def _split_request(raw: str) -> list[str]:
     """One request may hold several changes ("set walk speed to 6 and make it dusk"). A rename is never split (its
     title may hold "and" or a comma), and neither is the "X, Z" of a position."""
-    if re.match(r"\s*(?:please\s+)?(?:rename|retitle|call)\b", raw, re.IGNORECASE):
-        return [raw.strip()]
-    pieces = re.split(r"\s*;\s*|\s*,(?!\s*-?\d)\s*(?:and\s+|then\s+|also\s+)?|\s+(?:and then|and also|and|then|also|plus)\s+", raw)
-    return [p.strip() for p in pieces if p and p.strip()][:6]
+    rename = _RENAME_START.search(raw)
+    head, tail = (raw[:rename.start()], [raw[rename.start():].strip()]) if rename else (raw, [])
+    pieces = re.split(r"\s*;\s*|\s*,(?!\s*-?\d)\s*(?:and\s+|then\s+|also\s+)?|\s+(?:and then|and also|and|then|also|plus)\s+", head)
+    pieces = [p.strip() for p in pieces if p and p.strip() and p.strip().lower() not in ("and", "then", "also", "please", "ok", "okay")]
+    return (pieces[:5] + tail)[:6]
+
+
+_RENAME_START = re.compile(r"\b(?:rename|retitle)\b|(?:^|[,;.]\s*|\band\s+|\bplease\s+)call (?:the game|this game|it|this)\b"
+                           r"|^\s*call\b", re.IGNORECASE)
+_RENAME = re.compile(r"\b(?:rename|retitle|call)(?: the game| this game| it| this)? (?:to |as )?(.+)$", re.IGNORECASE | re.DOTALL)
+# A request about a hostile's speed, strength or numbers. Checked before the player's own settings, so "make the drones
+# faster" is refused instead of changing how fast the player walks.
+_HOSTILE_STAT = re.compile(r"\b(?:drone|enemy|enemies|sentry|sentries|hostile|guard)s?\b.*\b(?:speed|faster|slower|quicker|health|"
+                           r"tougher|weaker|stronger|harder|softer|damage|hit|hits|move|moves|walk|walks|run|runs)\b")
+_HOSTILE_COUNT = re.compile(r"\b(?:add|more|another|extra|spawn|fewer|less)\b.*\b(?:enem\w*|drones?|sentr\w*|hostiles?|guards?)\b")
 
 
 def _is_hostile(entity: dict) -> bool:
@@ -1002,6 +1045,25 @@ def _edit_one(spec: dict, raw: str) -> dict:
     def done(problem: str | None) -> dict:
         return {"refused": problem} if problem else {"commands": commands, "changes": changes}
 
+    # A rename comes first: its title may hold any words ("rename the game to Darker Days" is not a lighting change).
+    if (m := _RENAME.search(raw)) and _RENAME_START.search(raw):
+        title = clean_text(m.group(1).strip().strip("\"'“”"), 100)
+        if title is None:
+            return done("Say the new title, 1 to 100 visible characters: rename the game to <title>")
+        if title == spec["title"]:
+            return done("The game is already called %s." % title)
+        changes.append({"label": "Title", "before": spec["title"], "after": title})
+        commands.append({"command": "game.describe", "parameters": {"title": title}})
+        return done(None)
+    if (m := re.search(r"(?:\bto|\bof|=)\s*(-?\d+),(\d+)(?![\d,])", low)) and not re.search(r"\b(?:move|add|place|put|spawn)\b", low):
+        return done("Write decimals with a point: %s.%s, not %s,%s." % (m.group(1), m.group(2), m.group(1), m.group(2)))
+    if _HOSTILE_COUNT.search(t):
+        return {"refused": "Kiln Director can't add enemies or change how many there are yet. A game has the one sentry drone "
+                           "its kind of game places, and only where combat is part of it."}
+    if _HOSTILE_STAT.search(t) and not re.search(r"\b(?:move|delete|remove)\b.*\bto\s+-?\d", t):
+        return {"refused": "Kiln Director can't change the sentry drone's speed, health or damage yet. It can move or delete "
+                           "the drone, and change how much damage your own attacks do."}
+
     numeric = [
         (r"walk(?:ing)? speed (?:to |= ?|of )?" + _NUM, "movement", "walk_speed", "Walk speed (m/s)", 0.5, 12),
         (r"(?:sprint|run(?:ning)?) speed (?:to |= ?|of )?" + _NUM, "movement", "sprint_speed", "Sprint speed (m/s)", 0.5, 20),
@@ -1046,8 +1108,8 @@ def _edit_one(spec: dict, raw: str) -> dict:
         return done(world_change("elevation_m", float(min(100, world["elevation_m"] + 8)), "Elevation (m)"))
     if re.search(r"\b(flatter|fewer hills|less hilly|less steep|smoother)\b", t):
         return done(world_change("elevation_m", float(max(0, world["elevation_m"] - 8)), "Elevation (m)"))
-    if (m := re.search(r"seed (?:to |= ?)?(\d{1,10})", t)):
-        if int(m.group(1)) > 2147483647:
+    if (m := re.search(r"seed (?:to |= ?)?(\d+)(?!\d)", t)):
+        if len(m.group(1)) > 10 or int(m.group(1)) > 2147483647:
             return done("The seed must be at most 2147483647.")
         return done(world_change("seed", int(m.group(1)), "World seed"))
     if re.search(r"\b(new|different|another|reroll|randomi[sz]e) (seed|world|map|terrain|layout)\b", t):
@@ -1075,7 +1137,8 @@ def _edit_one(spec: dict, raw: str) -> dict:
             return done("Day is the brightest lighting there is.")
         return done(world_change("lighting", _DARKER[at - 1], "Lighting"))
     for value, terms in LIGHTING.items():
-        if re.search(r"\b(make|lighting|light|time of day|set|change|switch|turn)\b", t) and _find(t, terms):
+        # An edit names the light on purpose, so plain "day" counts here ("make it day").
+        if re.search(r"\b(make|lighting|light|time of day|set|change|switch|turn)\b", t) and _find(t, terms + [value]):
             return done(world_change("lighting", value, "Lighting"))
     ids = {e["id"]: e for e in spec["entities"]}
     if (m := re.search(r"\bmove (.+?) to " + _NUM + r"[ ,]+" + _NUM, low)):
@@ -1115,15 +1178,6 @@ def _edit_one(spec: dict, raw: str) -> dict:
             "id": new_id, "asset_id": match, "kind": kind, "position": [float(m.group(2)), 0, float(m.group(3))],
             "rotation_deg": [0, 0, 0], "scale": [1, 1, 1]}})
         return done(None)
-    if (m := re.search(r"\b(?:rename|retitle|call)(?: the game| this game| it| this)? (?:to |as )?(.+)$", raw, re.IGNORECASE)):
-        title = " ".join(m.group(1).strip().strip("\"'").split())[:100]
-        if not title:
-            return done("Say the new title: rename the game to <title>")
-        if title == spec["title"]:
-            return done("The game is already called %s." % title)
-        changes.append({"label": "Title", "before": spec["title"], "after": title})
-        commands.append({"command": "game.describe", "parameters": {"title": title}})
-        return done(None)
     if (m := re.search(r"\b(enable|disable) (?:the )?([a-z]+)(?: module)?\b", t)):
         action, mid = m.group(1), m.group(2)
         reg = catalogue.module_registry()
@@ -1142,12 +1196,6 @@ def _edit_one(spec: dict, raw: str) -> dict:
             changes.append({"label": "Module %s" % mid, "before": "enabled", "after": "disabled"})
             commands.append({"command": "module.disable", "parameters": {"id": mid}})
         return done(None)
-    if re.search(r"\b(?:add|more|another|extra|spawn|fewer|less)\b.*\b(?:enem\w*|drones?|sentr\w*|hostiles?|guards?)\b", t):
-        return {"refused": "Kiln Director can't add enemies or change how many there are yet. A game has the one sentry drone "
-                           "its kind of game places, and only where combat is part of it."}
-    if re.search(r"\b(?:drone|enemy|sentry|hostile)s?\b.*\b(?:speed|faster|slower|health|tougher|weaker|stronger)\b", t):
-        return {"refused": "Kiln Director can't change the sentry drone's speed or health yet. It can move or delete the drone, "
-                           "and change how much damage your own attacks do."}
     if re.search(r"\b(?:objective|objectives|goal|goals|quest|quests|mission)\b", t):
         return {"refused": "Kiln Director can't change objectives yet. They come from the kind of game. In Kiln Studio you can "
                            "move the things an objective points at."}

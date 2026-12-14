@@ -8,7 +8,7 @@ import { formatBytes, titleCase } from "@/lib/format";
 import { SOUND_SET_READY, soundMutedBy } from "@/lib/sound";
 import type { DiagnosticsReport, Health, KilnSettings } from "@/lib/types";
 import { LoadFailed } from "@/components/game-ui";
-import { SHORTCUT_ACTIONS, SHORTCUT_DEFAULTS, SHORTCUT_RESERVED, keyLabel, usePrefs } from "@/components/Prefs";
+import { FixedShortcutRows, SHORTCUT_ACTIONS, SHORTCUT_DEFAULTS, SHORTCUT_RESERVED, keyLabel, usePrefs } from "@/components/Prefs";
 import type { ShortcutAction } from "@/components/Prefs";
 import { Badge, Button, ConfirmDialog, ErrorState, Icon, Key, Loading, Notice, useLoad, usePageTitle, useToast } from "@/components/ui";
 
@@ -237,12 +237,7 @@ export default function OptionsPage() {
                       <span key={`${a.id}-what`}>{a.label}. {a.where}{key ? "" : `. Its key, ${keyLabel(SHORTCUT_DEFAULTS[a.id])}, is in use for a shortcut above`}</span>,
                     ];
                   })}
-                  <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Open a studio, in a project. In New game, number keys pick a card</span>
-                  <span className="keys"><Key>E</Key></span><span>Place the selected asset, in Asset Studio</span>
-                  <span className="keys"><Key>Enter</Key></span><span>Fire it, in the prompt console and on Review</span>
-                  <span className="keys"><Key>Esc</Key></span><span>Close a dialog, a menu or Kiln Director</span>
-                  <span className="keys"><Key>Ctrl</Key>+<Key>Z</Key></span><span>Undo the last change to a project. <Key>Ctrl</Key>+<Key>Shift</Key>+<Key>Z</Key> redoes it</span>
-                  <span className="keys"><Key>F6</Key></span><span>Go to the newest notification on screen</span>
+                  <FixedShortcutRows />
                 </div>
                 <p className="small muted">The keys for Continue, Fire it and Publish cannot be changed yet. Each gives way if you bind its key to a shortcut above.</p>
                 <p className="small muted">Movement and action keys inside a game are set by the runtime and can&apos;t be changed in this pre-alpha.</p>

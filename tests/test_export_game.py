@@ -94,6 +94,26 @@ def test_exporting_again_replaces_only_our_own_folder(tmp_path):
     assert third["path"] != second["path"] and Path(second["path"]).is_dir()
 
 
+def test_an_export_in_use_is_left_whole_and_reported_as_such(tmp_path, monkeypatch):
+    """Plan 1.17 (API-10): the earlier folder is renamed aside, never deleted first. When Windows refuses the rename
+    because the game is running, nothing is changed and the builder is told the folder is in use."""
+    package, release = a_package(tmp_path)
+    first = export(tmp_path, package, release, lambda exe, pkg: {"ok": True})
+    (Path(first["path"]) / "note.txt").write_text("old", encoding="utf-8")
+    real_rename = Path.rename
+
+    def locked(self, target):
+        if self == Path(first["path"]):
+            raise PermissionError(32, "The process cannot access the file because it is being used by another process")
+        return real_rename(self, target)
+    monkeypatch.setattr(Path, "rename", locked)
+    with pytest.raises(exporter.ExportError) as caught:
+        export(tmp_path, package, release, lambda exe, pkg: {"ok": True})
+    assert caught.value.code == "export.in_use" and "in use" in caught.value.message
+    assert (Path(first["path"]) / "note.txt").read_text(encoding="utf-8") == "old"        # the earlier folder is whole
+    assert [p.name for p in (tmp_path / "exports").iterdir() if p.name.startswith(".")] == []  # no staging left behind
+
+
 @pytest.mark.parametrize("result, code", [
     ({"ok": False, "error_code": "package.runtime_version", "error_message": "needs a newer runtime"}, "export.player_outdated"),
     ({"ok": False, "error_code": "export.check_no_result", "error_message": "No result."}, "export.check_failed"),

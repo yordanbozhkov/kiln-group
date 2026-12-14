@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { API_PORT, watchConsole } from "./helpers";
+import { API_PORT, WEB, connect, watchConsole } from "./helpers";
 
 let scratch = "";
 
 test.describe("empty, error and recovery states", () => {
   test.beforeAll(async ({ request, baseURL }) => {
     // A throwaway project for tests that change gameplay, so the showcase projects stay as seeded.
+    await connect(request);
     const created = await request.post("/api/q/projects", {
-      headers: { "X-Quanta-Client": "web", Origin: baseURL as string, "Idempotency-Key": `e2e-scratch-${Date.now()}` },
+      headers: { ...WEB, Origin: baseURL as string, "Idempotency-Key": `e2e-scratch-${Date.now()}` },
       data: { template_id: "forest-survival", name: "States scratch" },
     });
     expect(created.status()).toBe(201);
@@ -46,13 +47,13 @@ test.describe("empty, error and recovery states", () => {
   });
 
   test("losing the local API shows a retry that recovers", async ({ page }) => {
-    await page.route("**/api/q/projects", (route) => route.abort("connectionrefused"));
+    await page.route("**/api/q/projects?*", (route) => route.abort("connectionrefused"));
     await page.goto("/projects");
     const over = page.getByRole("alert", { name: "Can't reach the Kiln service" });
     await expect(over).toBeVisible();
     await expect(over).toHaveAttribute("data-scene", "offline");                  // a picture, a plain title, one action
     await expect(over.getByRole("button")).toHaveCount(1);
-    await page.unroute("**/api/q/projects");
+    await page.unroute("**/api/q/projects?*");
     await over.getByRole("button", { name: "Try again" }).click();
     await expect(page.locator("article.card").first()).toBeVisible();
   });
@@ -153,16 +154,25 @@ test.describe("local security boundary", () => {
     expect(stored).not.toContain(token);
   });
 
-  test("the relay refuses cross-site and unmarked state-changing requests", async ({ request, baseURL }) => {
+  test("the relay refuses callers without the session, cross-site and unmarked requests", async ({ request, baseURL }) => {
+    // No session cookie (no page was loaded in this context): refused first, whatever else the request carries.
+    const noSession = await request.get("/api/q/projects", { headers: WEB });
+    expect(noSession.status()).toBe(403);
+    expect((await noSession.json()).code).toBe("forbidden.session");
+    await connect(request);
+    expect((await request.get("/api/q/projects", { headers: WEB })).status()).toBe(200);    // with both: answered
+    const unmarkedRead = await request.get("/api/q/projects");
+    expect(unmarkedRead.status()).toBe(403);
+    expect((await unmarkedRead.json()).code).toBe("forbidden.origin");
     const body = { data: { template_id: "forest-survival" } };
     const unmarked = await request.post("/api/q/projects", { ...body, headers: { Origin: baseURL as string } });
     expect(unmarked.status()).toBe(403);
     const foreign = await request.post("/api/q/projects", { ...body, headers: { "X-Quanta-Client": "web", Origin: "http://evil.example" } });
     expect(foreign.status()).toBe(403);
     expect((await foreign.json()).code).toBe("forbidden.origin");
-    const crossSiteRead = await request.get("/api/q/projects", { headers: { "Sec-Fetch-Site": "cross-site" } });
+    const crossSiteRead = await request.get("/api/q/projects", { headers: { ...WEB, "Sec-Fetch-Site": "cross-site" } });
     expect(crossSiteRead.status()).toBe(403);
-    const traversal = await request.get("/api/q/projects/..%2F..%2Fhealth");
+    const traversal = await request.get("/api/q/projects/..%2F..%2Fhealth", { headers: WEB });
     expect([400, 404]).toContain(traversal.status());
   });
 

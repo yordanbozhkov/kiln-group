@@ -175,14 +175,19 @@ function Review() {
   const matching = state.source.kind === "prompt" && state.source.match === "pending";
   const readKey = debounced !== "" && !blocked && !matching ? JSON.stringify([debounced, requestPreset, typedHere, attempt]) : null;
   const [read, setRead] = useState<ReadResult | null>(null);
+  // One explicit read per text and per press of the button. Changing a choice afterwards re-reads the same text the
+  // quiet way, so a hosted model is not asked again for every click on Review (WEB-12).
+  const explicitDone = useRef<string | null>(null);
   useEffect(() => {
     if (readKey === null) return;
+    const explicitKey = JSON.stringify([debounced, attempt]);
+    const quiet = typedHere || explicitDone.current === explicitKey;
     const controller = new AbortController();
-    api<Reading>("/director/interpret", { method: "POST", body: { prompt: debounced, preset: requestPreset, ...(typedHere ? { typing: true } : {}) }, signal: controller.signal })
-      .then((reading) => { if (!controller.signal.aborted) setRead({ key: readKey, reading }); },
+    api<Reading>("/director/interpret", { method: "POST", body: { prompt: debounced, preset: requestPreset, ...(quiet ? { typing: true } : {}) }, signal: controller.signal })
+      .then((reading) => { if (!controller.signal.aborted) { if (!quiet) explicitDone.current = explicitKey; setRead({ key: readKey, reading }); } },
         (err: unknown) => { if (!controller.signal.aborted) setRead({ key: readKey, error: errorMessage(err) }); });
     return () => controller.abort();
-  }, [debounced, readKey, requestPreset, typedHere]);
+  }, [attempt, debounced, readKey, requestPreset, typedHere]);
   const current = prompt !== "" && prompt === debounced && read !== null && read.key === readKey ? read : null;
   const reading = current && "reading" in current ? current.reading : null;
   const readError = current && "error" in current ? current.error : null;

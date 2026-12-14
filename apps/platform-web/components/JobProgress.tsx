@@ -57,7 +57,7 @@ export function JobProgress({ job, stageNames, size = "medium", tip }: { job: Jo
       </ol>
       {job.state === "failed" && job.error ? (
         <Notice kind="error" title={job.error.message}>
-          {job.error.details?.diagnostics ? <Diagnostics items={job.error.details.diagnostics.filter((d) => d.severity === "error")} /> : <>No release was created. Fix what the message names, then fire it again.</>}
+          {job.error.details?.diagnostics ? <Diagnostics items={job.error.details.diagnostics.filter((d) => d.severity === "error")} /> : <>No release was created. Fix what the message names, then build again.</>}
         </Notice>
       ) : null}
       {job.state === "cancelled" ? <Notice kind="warning" title="Build cancelled">Stages that finished are listed above. No release was created.</Notice> : null}

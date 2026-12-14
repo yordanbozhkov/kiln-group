@@ -10,8 +10,13 @@ import re
 
 BOUNDARY = "|"          # stands for punctuation that ends a clause; a phrase or a "no ..." never reaches across it
 NEGATORS = frozenset("no not without never none nothing zero dont don doesnt doesn isnt isn arent aren cannot cant nor neither minus".split())
-_SKIPPED_AFTER_NEGATOR = frozenset("a an the any of more other t be is are have has got real kind sort".split())
+_SKIPPED_AFTER_NEGATOR = frozenset("a an the any of more other t be is are have has got real kind sort too very overly "
+                                   "really".split())
 NEGATION_REACH = 3      # how many words after "no" / "not" / "without" are taken as negated
+# Words that end what "no" covers: "no enemies in the forest" rules out enemies, not the forest; "no enemies and a
+# beach" asks for a beach. "or" / "nor" carry the negation on ("no enemies or traps").
+NEGATION_STOPS = frozenset("and in on at with near by through under over inside across around from to into onto during "
+                           "for while where when which that then so but plus beside along among behind past".split())
 MAX_UNRECOGNISED = 12
 
 # Everyday words that carry no setting. They are never reported as "not used". The list is deliberately broad: a
@@ -42,7 +47,7 @@ pick picking grab grabbing take get reach reaches reaching go walk walks walking
 moves moving look looking stand standing wander wandering travel travelling around across between somewhere everywhere
 item items thing stuff object objects resource resources material materials tool tools kit kits part parts piece pieces
 component components wood stone stones rock rocks fibre fiber metal scrap card cards key keys tower exit point clearing
-tree trees bush bushes grass water hill ground path paths building buildings wall walls fence crate crates barrel barrels
+quest quests day days tree trees bush bushes grass water hill ground path paths building buildings wall walls fence crate crates barrel barrels
 want wanted would like love need make made build built create created creating design designed add added adding put
 have has with without lots many few some several plenty full empty big bigger biggest little tiny huge
 first-person first person single-player singleplayer offline solo alone pc windows keyboard mouse
@@ -68,6 +73,8 @@ def tokens(text: str) -> list[str]:
         if re.fullmatch(r"[,.;:!?()\n]+", piece) or piece == "but":
             if out and out[-1] != BOUNDARY:
                 out.append(BOUNDARY)
+        elif glued := re.fullmatch(r"(\d+(?:\.\d+)?)([a-z]+)", piece):
+            out += [glued.group(1), glued.group(2)]       # "2km" is "2 km", "512m" is "512 m"
         else:
             out.append(piece)
     return out
@@ -121,11 +128,25 @@ class Reading:
             while j < len(self.tokens) and reach > 0 and self.tokens[j] != BOUNDARY:
                 if self.tokens[j] in NEGATORS:
                     break
+                if self.tokens[j] in NEGATION_STOPS:
+                    if reach < NEGATION_REACH:      # something was ruled out already: "no enemies in the forest"
+                        break
+                    j += 1                          # nothing yet: "not in a forest", "nothing to fight"
+                    continue
                 negated[j] = True
-                if self.tokens[j] not in _SKIPPED_AFTER_NEGATOR and self.tokens[j] not in ("and", "or"):
+                if self.tokens[j] not in _SKIPPED_AFTER_NEGATOR and self.tokens[j] not in ("or", "nor"):
                     reach -= 1
+                # The first word a table knows is what was ruled out: "not too big forest" keeps the forest. "or"
+                # carries on to the next one ("no enemies or drones").
+                if self._known(self.tokens[j]) and (j + 1 >= len(self.tokens) or self.tokens[j + 1] not in ("or", "nor")):
+                    break
                 j += 1
         return negated
+
+    def _known(self, token: str) -> bool:
+        if token in FUNCTION_WORDS or token in _SKIPPED_AFTER_NEGATOR:     # "a" is in "build a base", but says nothing
+            return False
+        return any(w in self.vocabulary for w in (token, token[:-1], token[:-2], token[:-3] + "y") if w)
 
     def _word_matches(self, token: str, word: str, close: bool) -> str | None:
         if token == word:

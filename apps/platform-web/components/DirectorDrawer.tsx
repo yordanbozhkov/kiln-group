@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, errorMessage, newKey } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import type { DirectorProposal, Job, MutationResult } from "@/lib/types";
 import { Art, ConceptTag } from "./Art";
 import { useProject } from "./project";
@@ -126,15 +126,12 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
   const apply = async (turn: Turn) => {
     const proposal = turn.proposal;
     if (!proposal?.commands) return;
-    let result: MutationResult | null = null;
-    for (const [index, cmd] of proposal.commands.entries()) {
-      result = await mutate(`/projects/${project.id}/commands`, {
-        command: cmd.command, command_version: 1, project_id: project.id, parameters: cmd.parameters,
-        idempotency_key: newKey("director"),
-      }, index === proposal.commands.length - 1 ? `Applied: ${changeList(proposal)}.` : undefined);
-      if (!result) { toBox(); return; }
-    }
-    if (result) patch(turn.id, { status: "applied", revision: result.revision });
+    // All of it or none of it: the server applies the commands as one revision, so one Undo takes the change back.
+    const result: MutationResult | null = await mutate(`/projects/${project.id}/director/apply`, {
+      commands: proposal.commands.map((cmd) => ({ command: cmd.command, parameters: cmd.parameters })),
+    }, `Applied: ${changeList(proposal)}.`);
+    if (!result) { toBox(); return; }
+    patch(turn.id, { status: "applied", revision: result.revision });
     // The Apply button is gone now. Focus goes back to the text box, so the next key is typed there and not sent to
     // the page as a shortcut.
     toBox();
@@ -157,7 +154,7 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
         <IconButton label="Close Kiln Director" icon="x" onClick={onClose} />
       </div>
       <div className="companion-log" ref={log} role="log" aria-label="Conversation with Kiln Director" tabIndex={0}>
-        <div className="row-tight"><Badge kind="info">Deterministic development provider</Badge><Badge>Not AI</Badge><ConceptTag inline /></div>
+        <div className="row-tight"><Badge kind="info">Keyword matching</Badge><Badge>Not AI</Badge><ConceptTag inline /></div>
         <p className="small muted">Understands a fixed list of edit instructions by keyword matching. No model is called and nothing is applied without your approval.</p>
         {turns.map((turn) => {
           const proposal = turn.proposal;
@@ -185,7 +182,7 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
                   {(proposal.suggestions ?? []).length > 0 ? <p className="small muted" style={{ marginTop: 6 }}>Choosing one puts it in the box. It is sent only when you send it.</p> : null}
                   {proposal.supported ? (
                     <details style={{ marginTop: 8 }}>
-                      <summary>What Kiln Director understands</summary>
+                      <summary>What Kiln Director can read</summary>
                       <ul className="small mono" style={{ marginTop: 8, display: "grid", gap: 4 }}>{proposal.supported.map((s) => <li key={s}>{s}</li>)}</ul>
                     </details>
                   ) : null}
@@ -196,7 +193,7 @@ export function CompanionPanel({ open, onClose }: { open: boolean; onClose: () =
                 <div className="offer" data-state={turn.status === "offer" ? (stale ? "stale" : "open") : turn.status} data-testid="quest-offer">
                   <div className="spread" style={{ gap: 8 }}>
                     <h3 className="label-display">{proposal.summary ?? "Proposed change"}</h3>
-                    {proposal.destructive ? <Badge kind="warning">Regenerates content</Badge> : <Badge>Scoped edit</Badge>}
+                    {proposal.destructive ? <Badge kind="warning">Regenerates content</Badge> : <Badge>Changes only what is listed</Badge>}
                   </div>
                   <ul className="offer-changes" aria-label="What will change">
                     {(proposal.changes ?? []).map((c) => {

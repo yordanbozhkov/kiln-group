@@ -4,7 +4,7 @@
   "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Salvage island",
-  "pitch": "Scavenge supplies along an island shore, craft a pry bar for the locker and open the exit gate before dark.",
+  "pitch": "Scavenge supplies along an island shore, craft a pry bar for the locker and open the exit gate before time runs out.",
   "cover": "covers/salvage-island.png",
   "showcase_id": null,
   "camera": "first_person",

@@ -357,6 +357,15 @@ def test_one_version_everywhere_and_health_names_the_build(api, tmp_path):
     assert tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == version
     assert json.loads((root / "apps" / "platform-web" / "package.json").read_text(encoding="utf-8"))["version"] == version
     assert 'config/version="%s"' % version in (root / "apps" / "game-runtime" / "project.godot").read_text(encoding="utf-8")
+    presets = (root / "apps" / "game-runtime" / "export_presets.cfg").read_text(encoding="utf-8")
+    assert re.findall(r'application/(?:file|product)_version="([^"]*)"', presets) == [version + ".0"] * 2
+    # The runtime contract version is a separate number, but every copy of it must agree.
+    from quanta_engine import RUNTIME_VERSION
+    loader = (root / "apps" / "game-runtime" / "core" / "package_loader.gd").read_text(encoding="utf-8")
+    assert re.search(r'const RUNTIME_VERSION := "([^"]+)"', loader).group(1) == RUNTIME_VERSION
+    for path in (root / "content" / "capabilities.json", root / "content" / "modules.json",
+                 root / "apps" / "game-runtime" / "content" / "capabilities.json"):
+        assert '"runtime_version": "%s"' % RUNTIME_VERSION in path.read_text(encoding="utf-8"), path
     health = api.client.get("/health").json()
     assert health["version"] == version and (health["commit"] is None or re.fullmatch(r"[0-9a-f]{12}", health["commit"]))
     # Outside a Git checkout (an unpacked zip) there is a version and no commit; a packed ref is read too.
@@ -386,9 +395,11 @@ def test_evidence_never_keeps_this_computers_folder_names(tmp_path):
     cleaned = mod.scrub_text(text, repo, home)
     assert "someone" not in cleaned and cleaned.endswith("\r\n")
     assert cleaned.count("<repo>") == 3 and cleaned.count("<home>") == 2
+    # Real outputs of this machine, whatever step of a run wrote them: the scrubber leaves no home folder in any of them.
+    # (Evidence is generated, not committed; scripts\test.ps1 scrubs it at the end of the run, after this test.)
     for path in (root / "artifacts" / "evidence").rglob("*"):
         if path.is_file() and path.suffix in mod.TEXT:
-            body = path.read_text(encoding="utf-8", errors="replace")
+            body = mod.scrub_text(path.read_text(encoding="utf-8", errors="replace"))
             assert str(Path.home()) not in body and str(Path.home()).replace("\\", "/") not in body, path.name
 
 

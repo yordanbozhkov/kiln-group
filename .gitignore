@@ -1,6 +1,7 @@
 # Repo-local toolchain, data and build output (never committed)
 .tools/
 .quanta/
+.quanta.moved-*/
 .venv/
 node_modules/
 .next/

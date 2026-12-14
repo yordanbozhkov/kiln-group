@@ -31,7 +31,7 @@ try {
         Write-Host 'There are uncommitted changes. Commit them first, or pass -AllowDirty to package the last commit as it is.'
         exit 1
     }
-    $version = (& git show "${commit}:VERSION" 2>$null)
+    $version = Invoke-QuantaNative { & git show "${commit}:VERSION" 2>$null }
     if (-not $version) { $version = '0.0.0' }
     $version = "$version".Trim()
     $name = "Kiln-$version-$($commit.Substring(0, 12))"

@@ -229,8 +229,12 @@ def validate_spec(spec: dict) -> list[dict]:
     # objectives ----------------------------------------------------------------------------------
     if "objectives" not in mods:
         out.append(_d("module.missing", "The objectives module is required", "/modules"))
-    collect_need: dict[str, int] = {}
-    craft_need: dict[str, int] = {}
+    # Objectives run in order, so needs are counted in order (ENG-9): crafting uses its inputs up, and a later
+    # "hold N" needs N more on top of what was used before it. `need` is the most of each item the game asks for in
+    # total; `load` is the most the player must carry at one moment (a collect step's items, or one craft batch).
+    need_total: dict[str, int] = {}
+    consumed: dict[str, int] = {}
+    load: list[tuple[float, str]] = []
     capacity = mods.get("inventory", {}).get("config", {}).get("capacity_kg")
     for i, o in enumerate(spec["objectives"]):
         path = "/objectives/%d" % i
@@ -239,7 +243,8 @@ def validate_spec(spec: dict) -> list[dict]:
             if target not in items:
                 out.append(_d("ref.item", "Objective %s collects unknown item %s" % (o["id"], target), path + "/target_id"))
             else:
-                collect_need[target] = max(collect_need.get(target, 0), o["quantity"])
+                need_total[target] = max(need_total.get(target, 0), consumed.get(target, 0) + o["quantity"])
+                load.append((items[target]["weight_kg"] * o["quantity"], "%d %s for objective %s" % (o["quantity"], target, o["id"])))
             if "inventory" not in mods:
                 out.append(_d("module.missing", "Collect objective %s needs the inventory module" % o["id"], path))
         elif t == "craft":
@@ -253,7 +258,10 @@ def validate_spec(spec: dict) -> list[dict]:
             else:
                 batches = -(-o["quantity"] // recipe["output"]["quantity"])
                 for inp in recipe["inputs"]:
-                    craft_need[inp["item_id"]] = craft_need.get(inp["item_id"], 0) + inp["quantity"] * batches
+                    consumed[inp["item_id"]] = consumed.get(inp["item_id"], 0) + inp["quantity"] * batches
+                    need_total[inp["item_id"]] = max(need_total.get(inp["item_id"], 0), consumed[inp["item_id"]])
+                load.append((sum(items[inp["item_id"]]["weight_kg"] * inp["quantity"] for inp in recipe["inputs"] if inp["item_id"] in items),
+                             "the inputs for one %s" % target))
         elif t == "reach":
             ent = entities.get(target)
             if ent is None or ent["kind"] != "marker":
@@ -272,19 +280,32 @@ def validate_spec(spec: dict) -> list[dict]:
                 out.append(_d("ref.npc", "Objective %s must target an npc entity" % o["id"], path + "/target_id"))
             if "combat" not in mods:
                 out.append(_d("module.missing", "Defeat objective %s needs the combat module" % o["id"], path))
+            elif mods["combat"].get("config", {}).get("damage", 1) <= 0:
+                out.append(_d("combat.no_damage", "Defeat objective %s cannot be met: attacks do no damage" % o["id"], "/modules"))
             if o["quantity"] != 1:
                 out.append(_d("objective.quantity", "Defeat objectives use quantity 1", path + "/quantity"))
-    for item_id in sorted(set(collect_need) | set(craft_need)):
-        # Crafted intermediates are produced, not found; raw needs must exist in the world.
-        need = max(collect_need.get(item_id, 0), craft_need.get(item_id, 0))
-        if item_id in produced_by and supply.get(item_id, 0) == 0:
+    granted = {r["action"]["target_id"] for r in spec.get("rules", []) if r["action"]["type"] == "grant_item" and "target_id" in r["action"]}
+    for item_id in sorted(need_total):
+        # Crafted intermediates are produced, not found, and rules can grant items; raw needs must exist in the world.
+        need = need_total[item_id]
+        if (item_id in produced_by or item_id in granted) and supply.get(item_id, 0) == 0:
             continue
         if supply.get(item_id, 0) < need:
             out.append(_d("supply.insufficient", "The world provides %d %s but objectives need %d"
                           % (supply.get(item_id, 0), item_id, need), "/entities"))
-        if capacity is not None and item_id in items and items[item_id]["weight_kg"] * need > capacity:
-            out.append(_d("supply.capacity", "Carrying %d %s exceeds the %skg inventory capacity"
-                          % (need, item_id, capacity), "/modules"))
+    if capacity is not None:
+        for kg, what in load:
+            if kg > capacity:
+                out.append(_d("supply.capacity", "Carrying %s (%gkg) exceeds the %skg inventory capacity" % (what, kg, capacity), "/modules"))
+
+    # Every item the world hands out should matter: held for an objective, used in a recipe, needed to gather or open
+    # something, or checked by a rule. Otherwise it is clutter the player is invited to pick up for nothing (GD-2).
+    used = set(need_total) | {o["target_id"] for o in spec["objectives"] if o["type"] in ("collect", "craft")}
+    used |= {inp["item_id"] for r in spec.get("recipes", []) for inp in r["inputs"]}
+    used |= {e[k] for e in spec["entities"] for k in ("requires_item", "bonus_item") if k in e}
+    used |= {r["condition"].get("target_id") for r in spec.get("rules", []) if r["condition"]["type"] == "item_quantity_at_least"}
+    for item_id in sorted(set(supply) - used):
+        out.append(_d("item.unused", "Players can pick up %s, but nothing in the game needs it" % item_id, "/items", "warning"))
 
     # rules ---------------------------------------------------------------------------------------
     if rules and "rules" not in mods:

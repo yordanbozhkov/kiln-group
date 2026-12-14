@@ -181,8 +181,10 @@ def test_missing_texts_are_said_to_be_missing_and_never_written(inv):
         for path in LICENSES.glob("*.txt"):
             head = path.read_bytes().decode("utf-8").split("=" * 100 + "\n\n", 1)[-1]
             assert not inventory.is_standard_text(head, "LGPL-3.0"), "%s: the LGPL text is not on this machine" % path.name
+    godot_added = (LICENSES / "added" / ("%s.txt" % next(t.key for t in inv.tools if t.name == "Godot Engine"))).is_file()
     if not any(t.sources for t in inv.tools if t.name == "Godot Engine"):
-        assert "Godot Engine" in missing_section and "credits" in missing_section
+        # No text on this machine: it is on the missing list, unless a person added it under added/.
+        assert godot_added or ("Godot Engine" in missing_section and "credits" in missing_section)
         assert not list(LICENSES.glob("tool-godot-*.txt"))
 
 

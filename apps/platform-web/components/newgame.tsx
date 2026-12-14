@@ -258,11 +258,14 @@ export function PickedChipLink({ chip, registry, tag = false }: { chip: PickedCh
   const blocked = SEVERITY[chip.status] >= SEVERITY.coming;
   const from = tag && chip.provenance && chip.provenance !== "preset" ? PROVENANCE_LABEL[chip.provenance] : null;
   return (
-    <Link href={stepHref(chip.step)} className="chip picked-chip" data-status={chip.status} data-dimension={chip.dimension} data-from={chip.provenance}
-      aria-label={`${dimensionOf(registry, chip.dimension).label}: ${chip.label}${chip.status === "ready" ? "" : `, ${registry.status_labels[chip.status].toLowerCase()}`}${from ? `, ${from.toLowerCase()}` : ""}. Change in ${chip.stepLabel}`}>
+    // The name is built from the visible text plus hidden words around it (no aria-label), so what is read out
+    // always contains what is seen.
+    <Link href={stepHref(chip.step)} className="chip picked-chip" data-status={chip.status} data-dimension={chip.dimension} data-from={chip.provenance}>
+      <span className="sr-only">{dimensionOf(registry, chip.dimension).label}: </span>
       {blocked ? <Icon name="alert" size={12} /> : null}{chip.label}
-      {chip.status !== "ready" ? <span className="picked-status">{registry.status_labels[chip.status]}</span> : null}
-      {from ? <span className="picked-status">{from}</span> : null}
+      {chip.status !== "ready" ? <><span className="sr-only">, </span><span className="picked-status">{registry.status_labels[chip.status]}</span></> : null}
+      {from ? <><span className="sr-only">, </span><span className="picked-status">{from}</span></> : null}
+      <span className="sr-only">. Change in {chip.stepLabel}</span>
     </Link>
   );
 }
@@ -354,7 +357,9 @@ export function DescriptionReading({ reading, registry, preset, onSwitch, next, 
   const game = where === "home" ? "the game" : "this game";
   return (
     <div data-testid="reading" data-understanding={state}>
-      <Notice kind={state === "full" ? "success" : "warning"} title={title}>
+      {/* Only the one-line verdict is announced, and only when it changes; the details are read on demand (WEB-10). */}
+      <p className="sr-only" role="status">{title}</p>
+      <Notice kind={state === "full" ? "success" : "warning"} title={title} live={false}>
         <div className="prose" style={{ maxWidth: "none", gap: 8 }}>
           {notes.map((note) => <p key={note.code} data-note={note.code}>{note.message}</p>)}
           {state === "none" && notes.length === 0 ? <p>None of these words matched something Kiln can build, so they will not change {game}.</p> : null}
@@ -448,8 +453,8 @@ export function NewGameOrigin({ info, prompt, unsupported, conflicts }: {
           <blockquote className="log" style={{ whiteSpace: "pre-wrap", maxHeight: 160 }}>{prompt}</blockquote>
           <p className="small muted">The goals, items and rules came from the choices above, not from this text.</p>
           <div>
-            {/* The text travels in session storage, never in the address. */}
-            <Link className="btn" href="/new/review" onClick={() => { try { window.sessionStorage.setItem(PROMPT_HANDOFF_KEY, prompt.slice(0, 2000)); } catch { /* New game then opens without the text */ } }}>
+            {/* The text travels in session storage, never in the address. The label wraps in a narrow side panel. */}
+            <Link className="btn btn-wrap" href="/new/review" onClick={() => { try { window.sessionStorage.setItem(PROMPT_HANDOFF_KEY, prompt.slice(0, 2000)); } catch { /* New game then opens without the text */ } }}>
               <Icon name="refresh" size={18} />Start another game from this description
             </Link>
           </div>
@@ -466,7 +471,7 @@ export function NewGameOrigin({ info, prompt, unsupported, conflicts }: {
               <li key={i}>
                 {d.change === "removed" ? `${d.chosen?.label} was turned off.`
                   : d.change === "added" ? `${d.now?.label} was turned on.`
-                  : `${d.label}: ${d.chosen?.label} became ${d.now?.label ?? "a custom setting"}.`}
+                  : `${d.dimension_label}: ${d.chosen?.label} became ${d.now?.label ?? "a custom setting"}.`}
               </li>
             ))}
           </ul>

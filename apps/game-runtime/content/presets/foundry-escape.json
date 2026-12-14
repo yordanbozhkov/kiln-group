@@ -4,7 +4,7 @@
   "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Foundry escape",
-  "pitch": "Recover supplies, get past the sentry for the access card and open the exit gate before the site locks down.",
+  "pitch": "Recover supplies, disable the sentry drone guarding the access card and open the exit gate before time runs out.",
   "cover": "covers/foundry-escape.png",
   "showcase_id": null,
   "camera": "first_person",

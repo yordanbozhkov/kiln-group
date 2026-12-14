@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { ButtonHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { errorMessage, failureDetails, isFinal } from "@/lib/api";
 import type { Diagnostic } from "@/lib/types";
@@ -462,12 +463,14 @@ export function Dialog({ open, onClose, title, children, actions, drawer = false
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
   const titleId = useId();
+  const setToastHost = useContext(ToastHostContext);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) {
       opener.current = document.activeElement;
       el.showModal();
+      setToastHost(el);          // toasts raised now (a failed delete, rename, publish) show inside the dialog (WEB-2)
       const target = el.querySelector<HTMLElement>("[data-autofocus]:not([disabled])")
         ?? el.querySelector<HTMLElement>(".dialog-body input:not([disabled]):not([type='hidden']), .dialog-body textarea:not([disabled]), .dialog-body select:not([disabled])");
       if (target) {
@@ -475,7 +478,7 @@ export function Dialog({ open, onClose, title, children, actions, drawer = false
         if (target instanceof HTMLInputElement && /^(text|search|url|tel|email|)$/.test(target.type)) target.select();
       }
     }
-    if (!open && el.open) el.close();
+    if (!open && el.open) { el.close(); setToastHost(null); }
     if (!open && opener.current) {
       const back = opener.current;
       opener.current = null;
@@ -485,7 +488,8 @@ export function Dialog({ open, onClose, title, children, actions, drawer = false
         if (back instanceof HTMLElement && back.isConnected) back.focus(); else focusPageHeading();
       });
     }
-  }, [open]);
+  }, [open, setToastHost]);
+  useEffect(() => { const el = ref.current; return () => { if (el?.open) setToastHost(null); }; }, [setToastHost]);
   const trap = (e: ReactKeyboardEvent<HTMLDialogElement>) => {
     if (e.key !== "Tab") return;
     const items = focusables(e.currentTarget);
@@ -548,6 +552,9 @@ type Push = (kind: ToastKind, message: string, options?: ToastOptions) => void;
 interface NotificationsValue { items: Notification[]; unread: number; markRead: () => void; clear: () => void }
 
 const ToastContext = createContext<Push>(() => undefined);
+/** An open modal dialog makes the rest of the page inert and covers it, so toasts are moved into the dialog while
+ * it is open (a dialog registers itself here), where they can be seen, read out and acted on. */
+const ToastHostContext = createContext<(host: HTMLElement | null) => void>(() => undefined);
 const NotificationsContext = createContext<NotificationsValue>({ items: [], unread: 0, markRead: () => undefined, clear: () => undefined });
 export const MAX_TOASTS = 3;
 const MAX_NOTIFICATIONS = 30;
@@ -580,7 +587,7 @@ function ToastItem({ toast, onDismiss }: { toast: Notification; onDismiss: (id: 
     return () => window.clearTimeout(timer);
   }, [stays, held, toast.id, onDismiss]);
   return (
-    <div className="toast" data-kind={toast.kind} role={toast.kind === "error" ? "alert" : "status"}
+    <div className="toast" data-kind={toast.kind} role="group" aria-label={toast.title ?? (toast.kind === "error" ? "Error" : "Notification")}
       onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false); }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onDismiss(toast.id); } }}>
@@ -601,6 +608,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [log, setLog] = useState<Notification[]>([]);
   const counter = useRef(0);
   const region = useRef<HTMLDivElement>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  // Toasts are announced through two live regions that are always on the page: a region inserted together with its
+  // text is often not read out (WEB-10). The text is cleared first so the same message twice is read twice.
+  const [said, setSaid] = useState<{ polite: string; assertive: string }>({ polite: "", assertive: "" });
   const dismiss = useCallback((id: number) => {
     // Dismissing the toast that holds focus must not drop focus on the page body.
     const hadFocus = region.current?.contains(document.activeElement) ?? false;
@@ -613,6 +624,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     // At most three on screen: the oldest leaves the stack and stays in the notifications list.
     setToasts((list) => [...list.slice(-(MAX_TOASTS - 1)), entry]);
     setLog((list) => [entry, ...list].slice(0, MAX_NOTIFICATIONS));
+    const words = options?.title ? `${options.title}. ${message}` : message;
+    setSaid({ polite: "", assertive: "" });
+    window.setTimeout(() => setSaid(kind === "error" ? { polite: "", assertive: words } : { polite: words, assertive: "" }), 50);
     if (kind === "success") playSound("confirm"); else if (kind === "error") playSound("error");
   }, []);
   const markRead = useCallback(() => setLog((list) => list.some((n) => !n.read) ? list.map((n) => ({ ...n, read: true })) : list), []);
@@ -620,7 +634,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const notifications = useMemo(() => ({ items: log, unread: log.filter((n) => !n.read).length, markRead, clear }), [log, markRead, clear]);
   // F6 jumps to the newest toast, so its action can be reached without tabbing through the page.
   useShortcut("f6", () => {
-    const newest = region.current?.querySelector<HTMLElement>(".toast:last-child");
+    const newest = Array.from(region.current?.querySelectorAll<HTMLElement>(".toast") ?? []).pop();
     (newest?.querySelector<HTMLElement>("a, button") ?? region.current)?.focus();
   }, toasts.length > 0);
   useEffect(() => {
@@ -628,15 +642,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     document.body.classList.toggle("has-toasts", toasts.length > 0);
     return () => document.body.classList.remove("has-toasts");
   }, [toasts.length]);
+  // Not a live region itself: each toast is its own status or alert, so each is announced once.
+  const stack = (
+    <div className="toasts" role="region" aria-label="Notifications" aria-keyshortcuts="F6" tabIndex={-1} ref={region}>
+      {toasts.map((t) => <ToastItem key={t.id} toast={t} onDismiss={dismiss} />)}
+      <span className="sr-only" role="status" aria-live="polite">{said.polite}</span>
+      <span className="sr-only" role="alert" aria-live="assertive">{said.assertive}</span>
+    </div>
+  );
   return (
     <ToastContext.Provider value={push}>
-      <NotificationsContext.Provider value={notifications}>
-        {children}
-        {/* Not a live region itself: each toast is its own status or alert, so each is announced once. */}
-        <div className="toasts" role="region" aria-label="Notifications" aria-keyshortcuts="F6" tabIndex={-1} ref={region}>
-          {toasts.map((t) => <ToastItem key={t.id} toast={t} onDismiss={dismiss} />)}
-        </div>
-      </NotificationsContext.Provider>
+      <ToastHostContext.Provider value={setHost}>
+        <NotificationsContext.Provider value={notifications}>
+          {children}
+          {host && host.isConnected ? createPortal(stack, host) : stack}
+        </NotificationsContext.Provider>
+      </ToastHostContext.Provider>
     </ToastContext.Provider>
   );
 }

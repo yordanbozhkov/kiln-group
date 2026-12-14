@@ -1,10 +1,20 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import path from "node:path";
 import { mkdirSync } from "node:fs";
 
 export const REPO = path.resolve(__dirname, "../../../..");
 export const SHOTS = path.join(REPO, "artifacts", "evidence", "screenshots", "web");
 export const API_PORT = Number(process.env.QUANTA_E2E_API_PORT ?? 8791);
+
+/** The relay answers only the web app: every call carries this header (and a state change also an Origin). */
+export const WEB = { "X-Quanta-Client": "web" } as const;
+
+/** Gives a request context the per-start session cookie the relay requires, the way a browser gets it: by loading a
+ *  page. Call it before relay calls from `request`, or from `page.request` before the page has been opened. */
+export async function connect(request: APIRequestContext): Promise<void> {
+  const res = await request.get("/");
+  expect(res.status(), "loading a page hands out the session cookie").toBeLessThan(400);
+}
 
 /** Fails the test on uncaught page errors or console errors (network noise from deliberate offline tests excluded by the caller). */
 export function watchConsole(page: Page): string[] {

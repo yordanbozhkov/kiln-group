@@ -274,8 +274,17 @@ export async function loadRegistry(signal?: AbortSignal): Promise<LoadedRegistry
   const headers: Record<string, string> = { "X-Quanta-Client": "web" };
   if (cached) headers["If-None-Match"] = `"${cached.etag}"`;
   let response: Response;
+  const ask = () => fetch("/api/q/capabilities/registry?engine=godot", { headers, cache: "no-store", signal });
   try {
-    response = await fetch("/api/q/capabilities/registry?engine=godot", { headers, cache: "no-store", signal });
+    response = await ask();
+    if (response.status === 403) {
+      // The same renewal as api(): after a web restart this tab's session cookie is stale, which is not "offline" (WEB-8).
+      const code = await response.clone().json().then((p: { code?: string }) => p?.code, () => undefined);
+      if (code === "forbidden.session") {
+        try { await fetch("/session", { cache: "no-store", credentials: "same-origin", signal }); } catch { /* the retry reports it */ }
+        response = await ask();
+      }
+    }
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
     if (cached) return { registry: cached, offline: true };

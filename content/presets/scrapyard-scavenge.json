@@ -4,7 +4,7 @@
   "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Scrapyard run",
-  "pitch": "Search an abandoned works for supplies, craft a pry bar for the locker and get past the sentry to the exit.",
+  "pitch": "Search an abandoned works for supplies, craft a pry bar for the locker, disable the sentry drone and reach the exit.",
   "cover": "covers/scrapyard-scavenge.png",
   "showcase_id": null,
   "camera": "first_person",

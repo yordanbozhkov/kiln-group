@@ -65,6 +65,15 @@ MIGRATIONS: list[tuple[int, str]] = [
         data TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
     CREATE INDEX events_owner ON events(owner, kind, created_at);
     """),
+    # One open build per revision, kept by the database itself. Older duplicates (from before this rule) are closed.
+    (3, """
+    UPDATE jobs SET state = 'cancelled' WHERE state IN ('queued','running','cancel_requested') AND EXISTS (
+        SELECT 1 FROM jobs j2 WHERE j2.owner = jobs.owner AND j2.project_id = jobs.project_id
+        AND j2.base_revision = jobs.base_revision AND j2.state IN ('queued','running','cancel_requested')
+        AND (j2.created_at < jobs.created_at OR (j2.created_at = jobs.created_at AND j2.id < jobs.id)));
+    CREATE UNIQUE INDEX jobs_one_open ON jobs(owner, project_id, base_revision)
+        WHERE state IN ('queued','running','cancel_requested');
+    """),
 ]
 MAX_SAVED_PRESETS = 50
 IDEMPOTENCY_HOURS = 24             # how long a finished request can be replayed by its key
@@ -85,6 +94,13 @@ class Conflict(Exception):
     def __init__(self, code: str, message: str, details: dict | None = None):
         super().__init__(message)
         self.code, self.message, self.details = code, message, details or {}
+
+
+class Busy(Exception):
+    """A limit on work in progress was reached (answered as 429)."""
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code, self.message = code, message
 
 
 class Store:
@@ -304,8 +320,12 @@ class Store:
                 "redo_to": cur["redo_stack"][0] if cur["redo_stack"] else None}
 
     def append_revision(self, owner: str, project_id: str, expected_revision: int, spec: dict, summary: str,
-                        kind: str = "edit", content_from: int | None = None) -> dict:
-        """Optimistic-concurrency append. kind: edit | restore | undo | redo."""
+                        kind: str = "edit", content_from: int | None = None, remember: tuple | None = None) -> dict:
+        """Optimistic-concurrency append. kind: edit | restore | undo | redo.
+
+        `remember` is (scope, key, request_hash, respond): the answer `respond(revision)` gives is stored under the
+        idempotency key in the same transaction as the revision, so a retry after the commit replays it instead of
+        meeting a revision conflict."""
         with self.tx() as db:
             project = self._project_row(owner, project_id)
             current = project["current_revision"]
@@ -348,6 +368,12 @@ class Store:
             title = spec.get("title")
             name = title if isinstance(title, str) and title else project["name"]
             db.execute("UPDATE projects SET current_revision = ?, updated_at = ?, name = ? WHERE id = ?", (new_rev, ts, name, project_id))
+            if remember is not None:
+                scope, key, request_hash, respond = remember
+                answer = respond(self.get_revision(owner, project_id, new_rev))
+                db.execute("INSERT INTO idempotency VALUES (?,?,?,?,?,?,?) ON CONFLICT(owner, scope, key) DO UPDATE SET "
+                           "status_code = excluded.status_code, response = excluded.response WHERE idempotency.status_code = 0",
+                           (owner, scope, key, request_hash, 200, json.dumps(answer), now()))
         return self.get_revision(owner, project_id, new_rev)
 
     # ---- idempotency ------------------------------------------------------------------------------
@@ -406,7 +432,11 @@ class Store:
         d.pop("owner")
         return d
 
-    def create_job(self, owner: str, project_id: str, base_revision: int, idempotency_key: str) -> tuple[dict, bool]:
+    def create_job(self, owner: str, project_id: str, base_revision: int, idempotency_key: str,
+                   max_unfinished: int | None = None) -> tuple[dict, bool]:
+        """Queue a build, or return the one this key or this revision already has, all in one transaction: two clicks
+        never queue two builds of one revision, and the limit on unfinished builds cannot be passed by racing.
+        A returned build that is still going carries reused="running"."""
         with self.tx() as db:
             self._project_row(owner, project_id)
             existing = db.execute("SELECT * FROM jobs WHERE owner = ? AND idempotency_key = ?", (owner, idempotency_key)).fetchone()
@@ -414,6 +444,16 @@ class Store:
                 if existing["project_id"] != project_id or existing["base_revision"] != base_revision:
                     raise Conflict("idempotency.mismatch", "This idempotency key was already used with a different request")
                 return self._job_dict(existing), False
+            running = db.execute("SELECT * FROM jobs WHERE owner = ? AND project_id = ? AND base_revision = ? AND state IN "
+                                 "('queued','running','cancel_requested') ORDER BY created_at LIMIT 1",
+                                 (owner, project_id, base_revision)).fetchone()
+            if running is not None:
+                return dict(self._job_dict(running), reused="running"), False
+            if max_unfinished is not None:
+                open_count = db.execute("SELECT COUNT(*) FROM jobs WHERE owner = ? AND state IN ('queued','running','cancel_requested')",
+                                        (owner,)).fetchone()[0]
+                if open_count >= max_unfinished:
+                    raise Busy("quota.jobs", "At most %d generation jobs can be queued or running at once" % max_unfinished)
             job_id = "j-" + uuid.uuid4().hex[:16]
             ts = now()
             db.execute("INSERT INTO jobs (id, project_id, owner, base_revision, state, idempotency_key, created_at, updated_at) "
@@ -437,17 +477,21 @@ class Store:
                              "WHERE j.owner = ? ORDER BY j.created_at DESC LIMIT ?", (owner, limit))
         return [self._job_dict(r) for r in rows]
 
-    def update_job(self, job_id: str, **fields) -> None:
-        """Worker-side update (the worker only handles job ids it dequeued for the owning user)."""
+    def update_job(self, job_id: str, when: tuple[str, ...] | None = None, **fields) -> bool:
+        """Worker-side update (the worker only handles job ids it dequeued for the owning user). With `when`, the
+        update is a compare-and-set: it only happens while the job is in one of those states, so a cancel that
+        arrived in between is never overwritten. Returns whether the job was updated."""
         for key in ("stages", "error"):
             if key in fields and fields[key] is not None:
                 fields[key] = json.dumps(fields[key])
         fields["updated_at"] = now()
         cols = ", ".join("%s = ?" % k for k in fields)
+        guard = (" AND state IN (%s)" % ",".join("?" * len(when))) if when else ""
         with self.tx() as db:
-            db.execute("UPDATE jobs SET %s WHERE id = ?" % cols, (*fields.values(), job_id))
-            if "state" in fields:
+            changed = db.execute("UPDATE jobs SET %s WHERE id = ?%s" % (cols, guard), (*fields.values(), job_id, *(when or ()))).rowcount
+            if changed and "state" in fields:
                 db.execute("UPDATE usage SET status = ? WHERE job_id = ?", (fields["state"], job_id))
+        return bool(changed)
 
     def request_cancel(self, owner: str, job_id: str) -> dict:
         with self.tx() as db:

@@ -9,11 +9,11 @@ import { Badge, Button, ConfirmDialog, Diagnostics, ErrorDetails, ErrorState, Fi
 
 const EVENT_TEXT: Record<string, string> = {
   "player.joined": "the player starts the game", "area.entered": "the player reaches a marker", "item.collected": "an item is collected",
-  "crafting.completed": "something is crafted", "entity.destroyed": "a hostile is defeated", "timer.completed": "a timer finishes",
+  "crafting.completed": "something is crafted", "entity.destroyed": "an object is destroyed (a hostile, crate, rock or tree)", "timer.completed": "a timer finishes",
   "objective.completed": "an objective is completed",
 };
 const FREQUENCY_TEXT: Record<string, string> = { once_per_player: "once per player", once_per_session: "once per session", every_occurrence: "every time" };
-const OBJECTIVE_TEXT: Record<string, string> = { collect: "Hold items", craft: "Craft an item", reach: "Reach a marker", defeat: "Defeat a hostile" };
+const OBJECTIVE_TEXT: Record<string, string> = { collect: "Hold items", craft: "Craft an item", reach: "Reach a marker", defeat: "Defeat a hostile", use: "Use something at a marker" };
 
 function nextId(prefix: string, taken: string[]): string {
   for (let n = taken.length + 1; ; n++) {
@@ -40,6 +40,11 @@ function objectiveTargets(spec: GameSpec, type: string): { id: string; label: st
   if (type === "craft") return spec.recipes.map((r) => ({ id: r.output.item_id, label: spec.items.find((i) => i.id === r.output.item_id)?.name ?? r.output.item_id }))
     .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i);
   if (type === "reach") return spec.entities.filter((e) => e.kind === "marker").map((e) => ({ id: e.id, label: `Marker ${e.id}` }));
+  // A "use" objective needs a marker that has a use step (light the campfire, open the gate).
+  if (type === "use") return spec.entities.flatMap((e) => {
+    const step = (e as { use?: { label?: string } }).use;
+    return e.kind === "marker" && step ? [{ id: e.id, label: step.label ? `${step.label} (${e.id})` : `Marker ${e.id}` }] : [];
+  });
   return spec.entities.filter((e) => e.kind === "npc").map((e) => ({ id: e.id, label: `Hostile ${e.id}` }));
 }
 
@@ -105,7 +110,7 @@ function ObjectivesEditor({ types }: { types: string[] }) {
   const [quantity, setQuantity] = useState(1);
   const [label, setLabel] = useState("");
   const targetId = targets.some((t) => t.id === target) ? target : targets[0]?.id ?? "";
-  const fixedQuantity = type === "reach" || type === "defeat";
+  const fixedQuantity = type === "reach" || type === "defeat" || type === "use";
 
   const move = (index: number, delta: number) => setDraft((list) => {
     const next = [...list];
@@ -115,7 +120,7 @@ function ObjectivesEditor({ types }: { types: string[] }) {
   });
   const add = () => {
     const name = targets.find((t) => t.id === targetId)?.label ?? targetId;
-    const text = label.trim() || (type === "collect" ? `Collect ${quantity} ${name}` : type === "craft" ? `Craft ${name}` : type === "reach" ? `Reach ${name}` : `Defeat ${name}`);
+    const text = label.trim() || (type === "collect" ? `Collect ${quantity} ${name}` : type === "craft" ? `Craft ${name}` : type === "reach" ? `Reach ${name}` : type === "use" ? name.replace(/ \([^)]*\)$/, "") : `Defeat ${name}`);
     setDraft((list) => [...list, { id: nextId("objective", list.map((o) => o.id)), type: type as Objective["type"], target_id: targetId, quantity: fixedQuantity ? 1 : quantity, label: text.slice(0, 100) }]);
     setLabel("");
   };

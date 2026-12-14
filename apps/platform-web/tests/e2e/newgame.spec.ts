@@ -64,7 +64,7 @@ test.describe("New game", () => {
     await page.waitForURL(/\/new\/review$/);
     await expect(page.getByText("1 choice isn't built yet.")).toBeVisible();
     const strip = page.getByRole("navigation", { name: "New game steps" });
-    await expect(strip.getByRole("link", { name: /Genre, opened/ })).toBeVisible();         // a step is ticked once it was opened
+    await expect(strip.getByRole("link", { name: /Genre\s*, opened/ })).toBeVisible();         // a step is ticked once it was opened
     await expect(strip.getByRole("link", { name: /World/ })).toHaveAttribute("data-state", "todo");   // never for a step nobody opened
     const fire = page.getByTestId("fire-it");
     await expect(fire).toHaveAttribute("aria-disabled", "true");

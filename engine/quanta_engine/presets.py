@@ -367,6 +367,9 @@ def match(params: dict, engine: str = DEFAULT_ENGINE, asked: set[str] | None = N
         wanted["loops"] = list(_STARTING_LOOPS.get(wanted["genre"], wanted["loops"]))
     if params.get("hostile") and "combat" not in wanted["loops"]:
         wanted["loops"].insert(len(wanted["loops"]) - 1, "combat")
+    gentle = bool(params.get("gentle")) and wanted["genre"] == "exploration"
+    if gentle:                              # the gentle walk: gathering and quests, nothing to craft or fight
+        wanted["loops"] = ["gathering", "quests"]
     if not {"genre", "biome"} & set(known):
         return {"matched": "blank", "preset": blank_preset(), "known": []}
 
@@ -376,7 +379,9 @@ def match(params: dict, engine: str = DEFAULT_ENGINE, asked: set[str] | None = N
                 + (("combat" in preset["loops"]) == bool(params.get("hostile"))))
     same = [p for p in gallery() if p["genre"] == wanted["genre"] and p["world"]["biome"] == wanted["world"]["biome"]
             and check(p, engine)["can_generate"]
-            and not (params.get("peaceful") and "combat" in p["loops"])]       # "no enemies" never lands on a combat preset
+            and not (params.get("peaceful") and "combat" in p["loops"])        # "no enemies" never lands on a combat preset
+            and not (params.get("hostile") and "combat" not in p["loops"])     # "with enemies" never lands on a game without
+            and not (gentle and set(p["loops"]) != set(wanted["loops"]))]
     if same and {"genre", "biome"} <= set(known):
         best = max(same, key=score)
         # A gallery preset is only "the match" when it does not contradict anything the description fixed.

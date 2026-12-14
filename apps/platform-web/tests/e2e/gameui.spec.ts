@@ -1,13 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { watchConsole } from "./helpers";
+import { WEB, connect, watchConsole } from "./helpers";
 
 // Keyboard and reduced-motion tests for the game-style components (docs/kiln/specs/03-game-ui-components.md).
 // Most run on the component preview page, which shows every component on sample data; the rest use the real pages.
 const PREVIEW = "/docs/components";
-const WEB = { "X-Quanta-Client": "web" };
 
 async function resetSettings(page: Page, baseURL: string | undefined) {
+  await connect(page.request);
   const res = await page.request.delete("/api/q/settings", { headers: { ...WEB, Origin: baseURL as string } });
   expect(res.status()).toBe(200);
 }
@@ -94,13 +94,13 @@ test.describe("game-style components", () => {
     await inv.locator(".inv-slot").first().focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await expect(inv.getByRole("button", { name: "Cabin, Buildings" })).toBeFocused();
+    await expect(inv.getByRole("option", { name: "Cabin, Buildings" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(inv.getByRole("button", { name: "Cabin, Buildings" })).toHaveAttribute("aria-pressed", "true");
+    await expect(inv.getByRole("option", { name: "Cabin, Buildings" })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("e");
     await expect(page.getByTestId("inventory-used")).toHaveText("Placed: Cabin");
     // The frame colour is never the only signal: each slot names its type, and a locked one gives the reason.
-    const locked = inv.getByRole("button", { name: /Sound packs, Audio, locked: Coming/ });
+    const locked = inv.getByRole("option", { name: /Sound packs, Audio, locked: Coming/ });
     await page.keyboard.press("End");
     await expect(locked).toBeFocused();
     await page.keyboard.press("Enter");
@@ -164,8 +164,9 @@ test.describe("game-style components", () => {
     await expect(page.getByTestId("last-action")).toHaveText("Last action: Toast action: Play");
     await expect(ready).toHaveCount(0);
     await page.getByRole("button", { name: "Error", exact: true }).click();
-    const failed = page.getByRole("alert").filter({ hasText: "Build failed" });
+    const failed = page.locator(".toast", { hasText: "Build failed" });
     await expect(failed).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Build failed" })).toHaveCount(1);   // read out at once
     await failed.getByRole("button", { name: "Dismiss notification" }).click();
     await expect(failed).toHaveCount(0);
     // The bound key opens the list too.
@@ -310,7 +311,7 @@ test.describe("game-style components", () => {
     await panel.getByLabel("What should change?").fill("add a submarine");
     await page.keyboard.press("Enter");
     await expect(panel.getByTestId("director-state")).toHaveText("Can't do that yet");
-    await expect(panel.getByText("What Kiln Director understands")).toBeVisible();            // the note says what does work
+    await expect(panel.getByText("What Kiln Director can read")).toBeVisible();            // the note says what does work
     await panel.getByLabel("What should change?").fill("set walk speed to 5");
     await page.keyboard.press("Enter");
     const offer = panel.getByTestId("quest-offer").last();
@@ -355,7 +356,7 @@ test.describe("game-style components", () => {
     const profile = await (await page.request.get("/api/q/profile", { headers: WEB })).json() as { level: number; xp: number; counts: { worlds_fired: number; plays_received: number | null } };
     await page.goto("/projects");
     const card = page.getByTestId("player-card");
-    await expect(card.getByTestId("player-level")).toContainText(`Level ${profile.level}`);
+    await expect(card.getByTestId("player-level")).toContainText(`Builder level ${profile.level}`);
     await expect(card).toContainText(`${profile.xp} XP`);
     await expect(card.getByText("Plays", { exact: false })).toHaveCount(0);                   // not tracked, so not shown
     expect(profile.counts.plays_received).toBeNull();

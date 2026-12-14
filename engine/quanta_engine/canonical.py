@@ -9,9 +9,26 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import unicodedata
 from typing import Any
 
 MAX_DEPTH = 32
+# Characters that are invisible or change the direction of the text around them. They are removed from names, so a
+# title cannot be made to look like another title or like nothing at all.
+INVISIBLE = {0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD, 0x061C, 0x200E, 0x200F} | set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
+
+
+def clean_text(value: str, limit: int) -> str | None:
+    """A name as it will be stored: composed (NFC), without invisible or direction-changing characters, with runs of
+    white space as one space. None when it has a control character, nothing visible, or is longer than the limit."""
+    text = unicodedata.normalize("NFC", value)
+    text = "".join(ch for ch in text if ord(ch) not in INVISIBLE)
+    text = " ".join(text.split())
+    if not text or len(text) > limit or not all(ch.isprintable() for ch in text):
+        return None
+    if not any(unicodedata.category(ch)[0] in "LNPS" for ch in text):       # letters, digits, punctuation, symbols
+        return None
+    return text
 
 
 class CanonicalError(ValueError):

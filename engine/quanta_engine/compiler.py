@@ -137,14 +137,21 @@ def build_manifest(spec: dict, release_id: str, files: dict[str, bytes]) -> dict
 
 
 def write_package(root: Path, manifest: dict, files: dict[str, bytes]) -> tuple[Path, str]:
-    """Atomically materialise the package at root/<manifest sha256>. Existing identical packages are reused."""
+    """Atomically materialise the package at root/<manifest sha256>. Existing identical packages are reused.
+
+    A folder that is there but fails verification (a damaged disk, a half-copied backup) is moved aside to
+    root/.quarantine and built again, instead of blocking every later build of the same content. When two compiles
+    of the same content race, the second finds the first one's verified folder and uses it."""
     root = root.resolve()
     manifest_bytes = canonical_bytes(manifest)
     manifest_hash = sha256_hex(manifest_bytes)
     final = root / manifest_hash
     if final.exists():
-        verify_package(final)       # immutable: never rewrite, only confirm integrity
-        return final, manifest_hash
+        try:
+            verify_package(final)       # immutable: never rewrite, only confirm integrity
+            return final, manifest_hash
+        except PackageError:
+            quarantine(root, final)
     staging = root / ".staging" / secrets.token_hex(8)
     staging.mkdir(parents=True)
     try:
@@ -162,11 +169,29 @@ def write_package(root: Path, manifest: dict, files: dict[str, bytes]) -> tuple[
             fh.flush()
             os.fsync(fh.fileno())
         verify_package(staging)
-        os.replace(staging, final)
+        try:
+            os.replace(staging, final)
+        except OSError:
+            if not final.is_dir():
+                raise
+            verify_package(final)       # another compile of the same content got there first
+            shutil.rmtree(staging, ignore_errors=True)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
         raise
     return final, manifest_hash
+
+
+def quarantine(root: Path, folder: Path) -> Path:
+    """Move a package folder that failed verification out of the way, keeping it for a look later."""
+    aside = root / ".quarantine" / ("%s-%s" % (folder.name, secrets.token_hex(4)))
+    aside.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.replace(folder, aside)
+    except OSError as exc:
+        raise PackageError("package.in_use", "A damaged package folder could not be moved aside (%s). Close any Kiln game "
+                           "window that uses it and try again." % exc.__class__.__name__)
+    return aside
 
 
 def compile_spec(spec: dict, root: Path) -> dict:

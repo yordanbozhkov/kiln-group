@@ -52,15 +52,31 @@ func write(snapshot: Dictionary, rotate_backup: bool = true) -> bool:
 		DirAccess.remove_absolute(tmp)
 		last_error = "Save verification failed"
 		return false
+	# Every rename is checked, and the last good backup is only let go once a newer one has taken its place.
+	var bak := _path() + ".bak"
+	var old_bak := bak + ".old"
 	if FileAccess.file_exists(_path()):
 		if rotate_backup:
-			DirAccess.remove_absolute(_path() + ".bak")
-			DirAccess.rename_absolute(_path(), _path() + ".bak")
-		else:
-			DirAccess.remove_absolute(_path())
+			if FileAccess.file_exists(bak):
+				DirAccess.remove_absolute(old_bak)
+				if DirAccess.rename_absolute(bak, old_bak) != OK:
+					DirAccess.remove_absolute(tmp)
+					last_error = "Cannot keep the backup save"
+					return false
+			if DirAccess.rename_absolute(_path(), bak) != OK:
+				if FileAccess.file_exists(old_bak):
+					DirAccess.rename_absolute(old_bak, bak)
+				DirAccess.remove_absolute(tmp)
+				last_error = "Cannot move the save to the backup"
+				return false
+		elif DirAccess.remove_absolute(_path()) != OK:
+			DirAccess.remove_absolute(tmp)
+			last_error = "Cannot replace the refused save"
+			return false
 	if DirAccess.rename_absolute(tmp, _path()) != OK:
 		last_error = "Cannot commit save file"
 		return false
+	DirAccess.remove_absolute(old_bak)
 	return true
 
 

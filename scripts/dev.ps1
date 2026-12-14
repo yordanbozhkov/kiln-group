@@ -70,10 +70,17 @@ if (-not $marker) {
     }
 }
 
-if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-Path -LiteralPath $NodeExe)) {
-    throw 'The toolchain is not installed. Run scripts\setup.ps1 first (Start Kiln.cmd runs it for you).'
+# A missing piece after setup finished (a deleted .venv or node_modules, a quarantined node.exe) means the install needs
+# repairing: forget that setup finished, so the next Start Kiln.cmd runs it again instead of failing here every time.
+$missing = @()
+if (-not (Test-Path -LiteralPath $VenvPython)) { $missing += 'the Python environment' }
+if (-not (Test-Path -LiteralPath $NodeExe)) { $missing += 'Node.js' }
+if (-not (Test-Path -LiteralPath (Join-Path $WebDir 'node_modules\next'))) { $missing += 'the web packages' }
+if ($missing.Count -gt 0) {
+    Remove-Item -LiteralPath $SetupMarker -Force -ErrorAction SilentlyContinue
+    throw ("Kiln is not fully installed (missing: $($missing -join ', ')). Run Start Kiln.cmd again to repair it, " +
+           'or run scripts\setup.ps1.')
 }
-if (-not (Test-Path -LiteralPath (Join-Path $WebDir 'node_modules\next'))) { throw 'Web dependencies are missing. Run scripts\setup.ps1 first.' }
 foreach ($port in @($ApiPort, $WebPort)) {
     if (-not (Test-PortFree $port)) { throw "Port $port is already in use on 127.0.0.1. Stop the other program or pass -ApiPort / -WebPort." }
 }
@@ -85,8 +92,11 @@ $buildId = Join-Path $WebDir '.next\BUILD_ID'
 $staleBuild = $false
 if (Test-Path -LiteralPath $buildId) {
     $builtAt = (Get-Item -LiteralPath $buildId).LastWriteTime
-    $staleBuild = $null -ne (Get-ChildItem -LiteralPath (Join-Path $WebDir 'app'), (Join-Path $WebDir 'components'), (Join-Path $WebDir 'lib'), (Join-Path $WebDir 'public') -Recurse -File |
-        Where-Object { $_.LastWriteTime -gt $builtAt } | Select-Object -First 1)
+    $sources = @(Get-ChildItem -LiteralPath (Join-Path $WebDir 'app'), (Join-Path $WebDir 'components'), (Join-Path $WebDir 'lib'), (Join-Path $WebDir 'public') -Recurse -File)
+    # The relay and its security headers, the build settings and the package list change the build too.
+    $sources += @('proxy.ts', 'next.config.ts', 'tsconfig.json', 'package.json', 'package-lock.json') |
+        ForEach-Object { Join-Path $WebDir $_ } | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-Item -LiteralPath $_ }
+    $staleBuild = $null -ne ($sources | Where-Object { $_.LastWriteTime -gt $builtAt } | Select-Object -First 1)
 }
 if (-not $Dev -and (-not (Test-Path -LiteralPath $buildId) -or $staleBuild)) {
     Write-Step $(if ($staleBuild) { 'Rebuilding web app (source changed since the last build)' } else { 'Building web app (first start)' })
@@ -130,7 +140,7 @@ try {
     }
     if (-not ($apiReady -and $webReady)) { throw "Kiln did not become ready within 90 seconds (api=$apiReady web=$webReady). See $logDir." }
 } catch {
-    foreach ($p in $started) { & taskkill.exe /PID $p.pid /T /F 2>$null | Out-Null }
+    foreach ($p in $started) { Invoke-QuantaNative { & taskkill.exe /PID $p.pid /T /F 2>$null | Out-Null } }
     if (Test-Path -LiteralPath $pidFile) { Remove-Item -LiteralPath $pidFile -Force }
     throw
 } finally {

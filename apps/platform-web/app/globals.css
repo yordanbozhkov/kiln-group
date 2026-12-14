@@ -131,6 +131,7 @@ kbd, .key {
   color: var(--snow); font: 600 15px/1.2 var(--font-ui); cursor: pointer; white-space: nowrap; box-shadow: var(--press-panel);
   transition: background-color 150ms, border-color 150ms, color 150ms, transform 100ms, box-shadow 100ms;
 }
+.btn-wrap { white-space: normal; height: auto; min-height: 40px; padding-top: 8px; padding-bottom: 8px; max-width: 100%; text-align: left; }
 .btn:hover { background: #2a4370; border-color: #7a97c6; }
 .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
 .btn[disabled], .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; transform: none; }
@@ -815,7 +816,7 @@ html[data-keys="off"] .btn kbd, html[data-keys="off"] .slot-num, html[data-keys=
   .hotbar-strip .slot { width: auto; height: 52px; padding: 0 2px 5px; font-size: 11px; overflow: hidden; }
   .hotbar-strip .slot .slot-icon svg { width: 18px; height: 18px; }
   .hotbar-strip .slot-locked { display: none; }      /* the two planned studios are still listed on the overview and on Studios */
-  .builder-chip .chip-text { display: none; }
+  .builder-chip .chip-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* still read out */
   .builder-chip { padding: 0 6px; }
   .header-options { display: none; }                  /* Options is in the menu */
   .toolbar .field.wide { max-width: none; }

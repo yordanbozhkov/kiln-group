@@ -1,14 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalOverflow, shot, watchConsole } from "./helpers";
+import { WEB, connect, expectNoHorizontalOverflow, shot, watchConsole } from "./helpers";
 
 // Visits every route at this project's viewport, asserts it rendered real content without errors,
 // runs an automated accessibility scan, and saves an actual screenshot as review evidence.
 interface Target { name: string; path: string; ready: RegExp | string; fullPage?: boolean; tab?: string }
 
 async function targets(page: import("@playwright/test").Page): Promise<Target[]> {
-  const projects = (await (await page.request.get("/api/q/projects")).json()).projects as { id: string; name: string }[];
-  const releases = (await (await page.request.get("/api/q/releases")).json()).releases as { id: string; summary: { title: string } }[];
+  await connect(page.request);
+  const projects = (await (await page.request.get("/api/q/projects", { headers: WEB })).json()).projects as { id: string; name: string }[];
+  const releases = (await (await page.request.get("/api/q/releases", { headers: WEB })).json()).releases as { id: string; summary: { title: string } }[];
   const project = projects.find((p) => p.name === "Forest survival" || p.name === "E2E Forest") ?? projects[0];
   const showcase = releases.find((r) => r.summary.title === "Afterlight") ?? releases[0];
   const base = `/projects/${project.id}`;
@@ -71,7 +72,8 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
     const list = await targets(page);
     await page.goto((list.find((t) => t.name === "08-project-overview") as Target).path);
     await page.getByRole("button", { name: "Kiln Director" }).click();
-    const drawer = page.getByRole("complementary", { name: "Kiln Director" });
+    // A side panel on a wide screen, a dialog on a phone.
+    const drawer = page.getByRole("complementary", { name: "Kiln Director" }).or(page.getByRole("dialog", { name: "Kiln Director" }));
     await drawer.getByLabel("What should change?").fill("set walk speed to 6");
     await drawer.getByRole("button", { name: "Propose change" }).click();
     await expect(drawer.getByTestId("quest-offer")).toBeVisible();
@@ -86,7 +88,7 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
     await expect(drawer).toBeHidden();
     if (testInfo.project.name === "screens-mobile") {
       await page.getByRole("button", { name: "Open navigation" }).click();
-      await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "All pages" })).toBeVisible();
       await shot(page, group, "23-mobile-navigation");
     }
   });

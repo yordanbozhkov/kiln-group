@@ -21,6 +21,7 @@ from .store import Store, now
 STAGES = ("blueprint_validation", "asset_resolution", "world_generation", "compile", "runtime_validation", "delivery")
 MAX_ATTEMPTS = 3            # first try + two bounded retries for transient failures
 MAX_UNFINISHED_PER_OWNER = 3
+OPEN_STATES = ("queued", "running", "cancel_requested")
 
 
 class StageFailed(Exception):
@@ -83,19 +84,23 @@ class JobRunner:
             try:
                 self._run(job_id, owner)
             except Interrupted:
-                self.store.update_job(job_id, state="queued", stage=None)
+                # Shutting down: the build is picked up again at the next start, unless it was cancelled meanwhile.
+                if not self.store.update_job(job_id, when=("running",), state="queued", stage=None):
+                    self.store.update_job(job_id, when=("cancel_requested",), state="cancelled", stage=None)
                 return
             except Exception:  # never let one job kill the worker
                 trace = traceback.format_exc()
+                # The trace stays in the local log. The browser gets a short reason without paths (API-15).
                 self.log(event="job.crashed", job_id=job_id, trace=trace[-4000:])
-                self.store.update_job(job_id, state="failed", error={"code": "job.internal", "message": "Unexpected worker error",
-                                                                     "details": {"trace": trace[-1500:]}})
+                self.store.update_job(job_id, when=OPEN_STATES, state="failed",
+                                      error={"code": "job.internal", "message": "Kiln hit an unexpected problem while building. "
+                                             "The details are in the local log (Diagnostics).", "details": {}})
 
     # ---- one job -----------------------------------------------------------------------------------------
     def _run(self, job_id: str, owner: str) -> None:
         job = self.store.get_job(owner, job_id)
         if job["state"] == "cancel_requested":
-            self.store.update_job(job_id, state="cancelled")
+            self.store.update_job(job_id, when=("cancel_requested",), state="cancelled")
             return
         if job["state"] not in ("queued", "running"):
             return
@@ -103,17 +108,23 @@ class JobRunner:
         while True:
             attempt += 1
             stages: list[dict] = []
-            self.store.update_job(job_id, state="running", attempt=attempt, stages=stages, error=None, stage=None)
+            # Compare-and-set: a cancel that arrived since the job was read is honoured, never overwritten.
+            if not self.store.update_job(job_id, when=("queued", "running"), state="running", attempt=attempt, stages=stages,
+                                         error=None, stage=None):
+                self.store.update_job(job_id, when=("cancel_requested",), state="cancelled")
+                return
             self.log(event="job.started", job_id=job_id, project_id=job["project_id"], revision=job["base_revision"], attempt=attempt)
             try:
                 release = self._execute(job_id, owner, job, stages)
-                self.store.update_job(job_id, state="succeeded", stage=None, stages=stages, release_id=release["id"])
+                # Delivery refuses a cancel, so a finished build is the truth even if one was asked for just before.
+                self.store.update_job(job_id, when=("running", "cancel_requested"), state="succeeded", stage=None, stages=stages,
+                                      release_id=release["id"])
                 self._record_outcome(owner, job, release)
                 self.log(event="job.succeeded", job_id=job_id, release_id=release["id"])
                 return
             except Cancelled:
                 # Completed stages stay recorded as succeeded; the interrupted stage is never marked complete.
-                self.store.update_job(job_id, state="cancelled", stages=stages)
+                self.store.update_job(job_id, when=OPEN_STATES, state="cancelled", stages=stages)
                 self.log(event="job.cancelled", job_id=job_id, stage=stages[-1]["name"] if stages else None)
                 return
             except StageFailed as exc:
@@ -121,7 +132,7 @@ class JobRunner:
                          retrying=exc.transient and attempt < MAX_ATTEMPTS)
                 if exc.transient and attempt < MAX_ATTEMPTS:
                     continue
-                self.store.update_job(job_id, state="failed", stages=stages,
+                self.store.update_job(job_id, when=OPEN_STATES, state="failed", stages=stages,
                                       error={"code": exc.code, "message": exc.message, "details": exc.details})
                 if exc.code == "game_check.failed":
                     self.store.record_event(owner, "check.failed", job["project_id"], data={"revision": job["base_revision"]})

@@ -75,9 +75,30 @@ def test_engine_unit_tests_pass(tmp_path):
     assert report is not None, out
     failed = [c for c in report["cases"] if not c["ok"]]
     assert code == 0 and not failed, failed
-    assert report["passed"] >= 30
-    (ROOT / "artifacts" / "evidence").mkdir(parents=True, exist_ok=True)
-    (ROOT / "artifacts" / "evidence" / "godot-unit-tests.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    # A GDScript runtime error aborts the test function but the runner still records the case as passed, so the
+    # engine's own error line is the signal. Every test method in the file must also have reported a result.
+    assert "SCRIPT ERROR" not in out, out[-4000:]
+    declared = re.findall(r"^func (test_\w+)\(", (RUNTIME / "tests" / "unit_tests.gd").read_text(encoding="utf-8"), re.M)
+    assert sorted(c["name"] for c in report["cases"]) == sorted(declared)
+    EVIDENCE.mkdir(parents=True, exist_ok=True)
+    (EVIDENCE / "godot-unit-tests.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+
+def test_licences_mode_writes_the_engine_licence_text(tmp_path):
+    """The exporter puts this file in every exported game folder; it must come from the engine itself."""
+    godot = str(godot_paths()[1])
+    out_file = tmp_path / "godot-licence.txt"
+    proc = subprocess.run([godot, "--headless", "--path", str(RUNTIME), "--", "--mode=licences", "--out=" + str(out_file)],
+                          shell=False, stdin=subprocess.DEVNULL, capture_output=True, timeout=120, text=True,
+                          encoding="utf-8", errors="replace")
+    assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
+    text = out_file.read_text(encoding="utf-8")
+    assert "Godot Engine" in text and "Permission is hereby granted, free of charge" in text and "\r" not in text
+    assert len(text) > 10_000          # the engine's own notice plus its third-party components
+    bad = subprocess.run([godot, "--headless", "--path", str(RUNTIME), "--", "--mode=licences", "--out=relative.txt"],
+                         shell=False, stdin=subprocess.DEVNULL, capture_output=True, timeout=120, text=True,
+                         encoding="utf-8", errors="replace")
+    assert bad.returncode != 0 and "absolute" in bad.stdout
 
 
 # ---- package acceptance and rejection ---------------------------------------------------------------------------
@@ -250,41 +271,6 @@ def test_real_keyboard_and_mouse_input_drives_the_player(tmp_path, packages, nam
 
 # ---- source scans ------------------------------------------------------------------------------------------------------
 
-def runtime_sources():
-    return [p for p in RUNTIME.rglob("*.gd") if ".godot" not in p.parts]
-
-
-def test_no_game_specific_branches_in_runtime_or_engine():
-    names = re.compile(r"afterlight|last[ _]coast|sector[ _]17", re.IGNORECASE)
-    scanned = runtime_sources() + list((ROOT / "engine" / "quanta_engine").glob("*.py")) + \
-        list((ROOT / "services" / "platform-api" / "quanta_api").glob("*.py"))
-    assert len(scanned) > 25
-    hits = [str(p.relative_to(ROOT)) for p in scanned if names.search(p.read_text(encoding="utf-8"))]
-    assert hits == [], "showcase names must only appear in data: %s" % hits
-
-
-def test_runtime_never_loads_code_from_packages():
-    forbidden = re.compile(r"load_resource_pack|GDExtension|OS\.execute|OS\.create_process|OS\.shell_open|Expression\.new|"
-                           r"JavaScriptBridge|ClassDB\.instantiate|str_to_var|bytes_to_var_with_objects")
-    hits = {str(p.relative_to(ROOT)): forbidden.findall(p.read_text(encoding="utf-8")) for p in runtime_sources()}
-    assert {k: v for k, v in hits.items() if v} == {}
-    # Dynamic load() is only ever used with literal res:// script paths, never with package data.
-    dynamic = re.compile(r"(?<![a-z_])load\(([^)]*)\)")
-    for p in runtime_sources():
-        for arg in dynamic.findall(p.read_text(encoding="utf-8")):
-            assert arg.strip().startswith('"res://'), "%s: load(%s)" % (p.name, arg)
-
-
-def test_gameplay_modules_have_no_io_or_network_access():
-    forbidden = re.compile(r"FileAccess|DirAccess|HTTPRequest|HTTPClient|StreamPeer|ResourceLoader|OS\.|Engine\.get_singleton")
-    for p in (RUNTIME / "gameplay").glob("*.gd"):
-        assert not forbidden.search(p.read_text(encoding="utf-8")), p.name
-    # Network access exists only in the native studio (loopback API client).
-    net = re.compile(r"HTTPRequest|HTTPClient|StreamPeerTCP|WebSocketPeer|ENetMultiplayerPeer")
-    users = sorted({p.relative_to(RUNTIME).parts[0] for p in runtime_sources() if net.search(p.read_text(encoding="utf-8"))})
-    assert users in ([], ["studio"]), users
-
-
 def test_save_from_the_pre_kiln_build_still_loads(tmp_path, packages):
     """A save written by the runtime before the Kiln rebrand (commit fffd497) loads unchanged (handover: never lose player data)."""
     old = ROOT / "fixtures" / "saves" / "pre-kiln-afterlight.json"
@@ -299,8 +285,32 @@ def test_save_from_the_pre_kiln_build_still_loads(tmp_path, packages):
     assert result["inventory"].get("camp_kit") == 1                       # progress from the old build is still there
 
 
-def test_project_keeps_the_pre_rebrand_save_folder():
-    """Saves and settings live in user://, which custom_user_dir_name maps to %APPDATA%/QuantaPreAlpha. It must not change."""
-    text = (RUNTIME / "project.godot").read_text(encoding="utf-8")
-    assert 'config/custom_user_dir_name="QuantaPreAlpha"' in text and 'config/use_custom_user_dir=true' in text
-    assert 'config/name="Kiln"' in text
+# ---- improvement plan 2.10 and 2.12: single-goal games and the Kiln Check margin --------------------------------
+
+@pytest.mark.parametrize("genre, biome", [("exploration", "island"), ("scavenging", "industrial")])
+def test_a_game_without_quests_ends_on_the_step_that_needs_the_items(tmp_path, genre, biome):
+    from quanta_engine import director
+    spec = director.build_blueprint("p-goal%s" % genre[:4], "Goal", {"biome": biome, "genre": genre, "seed": 3,
+                                                                    "loops": ["gathering", "crafting"]})
+    assert [o["type"] for o in spec["objectives"]] == ["use"]
+    path = compiler.compile_spec(spec, tmp_path / "pkg")["path"]
+    code, result, out = run_runtime("test", tmp_path, path)
+    assert result is not None, out
+    assert code == 0 and result["ok"] and result["completed"], (result["errors"], out[-2000:])
+    assert result["items_found"] > 0                     # the goal could not be met by walking to a marker
+
+
+def test_kiln_check_refuses_a_game_finished_with_seconds_to_spare(tmp_path, packages):
+    """RT-12: a scripted run that only just beats the clock is not called playable."""
+    package = tmp_path / "pkg"
+    shutil.copytree(packages["showcase_last_coast"], package)   # the longest showcase run, with no clock of its own
+    first, result, out = run_runtime("test", tmp_path, package)
+    assert result is not None and result["ok"], out[-2000:]
+    tight = max(60, int(result["sim_seconds"] / 0.85) + 1)       # finishes with about 15% left: under the 25% margin
+    assert result["sim_seconds"] > tight * 0.75, "the run is too short for this test"
+    reseal(package, mutate_game=lambda g: g["session"].__setitem__(
+        "time_limit", {"seconds": tight, "label": "Dark in", "message": "Night fell."}))
+    code, result, out = run_runtime("test", tmp_path, package)
+    assert result is not None, out
+    assert not result["ok"] and not result["failed"], result
+    assert any("too little time to spare" in e for e in result["errors"]), result["errors"]

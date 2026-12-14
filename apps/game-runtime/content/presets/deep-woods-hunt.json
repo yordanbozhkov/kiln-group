@@ -4,7 +4,7 @@
   "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Deep woods",
-  "pitch": "Gather and craft across a larger forest, get past two sentries and light the campfire in the clearing.",
+  "pitch": "Gather and craft across a larger forest, disable two sentry drones and light the campfire in the clearing.",
   "cover": "covers/deep-woods-hunt.png",
   "showcase_id": null,
   "camera": "first_person",

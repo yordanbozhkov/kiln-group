@@ -214,10 +214,10 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1           # everything
 powershell -ExecutionPolicy Bypass -File scripts\export.ps1         # Windows player (needs setup -ExportTemplates)
 ```
 
-Quick Python suite without Godot:
+Quick Python suite without Godot (tests that start the runtime carry the `godot` marker):
 
 ```powershell
-.venv\Scripts\python.exe -m pytest tests -k "not runtime and not integration and not studio" -q -p no:cacheprovider
+.venv\Scripts\python.exe -m pytest tests -m "not godot" -q -p no:cacheprovider
 ```
 
 Web checks (in `apps\platform-web`, with the repository's Node in `.tools\`): `tsc --noEmit` and `next build`.

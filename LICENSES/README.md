@@ -64,7 +64,7 @@ Files in `LICENSES/added/` were supplied by a person, not collected by the scrip
 
 | Component | Version | Licence (as declared) | Role | Text |
 |---|---|---|---|---|
-| Godot Engine | 4.7.2-stable | MIT | runs the product | **missing** (see Missing texts) |
+| Godot Engine | 4.7.2-stable | MIT | runs the product | [`added/tool-godot-4.7.2-stable.txt`](added/tool-godot-4.7.2-stable.txt) |
 | Godot export templates (optional) | 4.7.2.stable | MIT | ships with exported games | **missing** (see Missing texts) |
 | Node.js | 26.15.0 | MIT | runs the product | [`tool-nodejs-26.15.0.txt`](tool-nodejs-26.15.0.txt) |
 | npm (bundled with Node.js) | 11.21.3 | Artistic-2.0 | setup only | [`tool-npm-11.21.3.txt`](tool-npm-11.21.3.txt) |

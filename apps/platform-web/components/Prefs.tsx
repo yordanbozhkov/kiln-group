@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { configureSound, playSound } from "@/lib/sound";
 import type { KilnSettings, SettingsResponse } from "@/lib/types";
-import { LinkButton, applySingleKeyShortcuts, bindKey, setSingleKeyShortcuts, useSingleKeys } from "./ui";
+import { Key, LinkButton, applySingleKeyShortcuts, bindKey, setSingleKeyShortcuts, useSingleKeys } from "./ui";
 
 /**
  * Every shortcut that has an action name. The first six can be rebound: the server holds the same defaults and refuses
@@ -24,6 +24,23 @@ export const SHORTCUT_ACTIONS = [
   { id: "publish", label: "Publish", where: "In a project" },
 ] as const;
 export type ShortcutAction = typeof SHORTCUT_ACTIONS[number]["id"];
+
+/** Keys that are not named actions. Listed once, here, for both the shortcuts dialog and Options (WEB-4): the true keys,
+ * so building on Review is Ctrl+Enter and plain Enter only builds from the prompt on the home page. */
+export function FixedShortcutRows() {
+  return (
+    <>
+      <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Open a studio, in a project (5 and 6 are planned). In New game, number keys pick a card</span>
+      <span className="keys"><Key>E</Key></span><span>Place the selected asset, in Asset Studio</span>
+      <span className="keys"><Key>Enter</Key></span><span>Fire it, in the prompt on the home page</span>
+      <span className="keys"><Key>Ctrl</Key>+<Key>Enter</Key></span><span>Fire it, on Review in New game</span>
+      <span className="keys"><Key>Esc</Key></span><span>Close a dialog, a menu or Kiln Director</span>
+      <span className="keys"><Key>Ctrl</Key>+<Key>Z</Key></span><span>Undo the last change to a project. <Key>Ctrl</Key>+<Key>Shift</Key>+<Key>Z</Key> redoes it</span>
+      <span className="keys"><Key>F6</Key></span><span>Go to the newest notification on screen</span>
+      <span className="keys">Arrows</span><span>Move between cards, slots, tabs and menu items once one of them has focus</span>
+    </>
+  );
+}
 export const SHORTCUT_DEFAULTS: Record<ShortcutAction, string> = {
   new_game: "n", search: "/", play: "p", director: "d", notifications: "b", shortcuts: "?", continue: "c", fire: "f", publish: "u",
 };
@@ -66,7 +83,7 @@ export function keyLabel(key: string): string {
 function apply(settings: KilnSettings) {
   const root = document.documentElement;
   if (settings.density === "compact") root.dataset.density = "compact"; else delete root.dataset.density;
-  window.localStorage.setItem("quanta.reduced_motion", settings.reduced_motion);
+  try { window.localStorage.setItem("quanta.reduced_motion", settings.reduced_motion); } catch { /* storage blocked: applies to this page only */ }
   window.dispatchEvent(new CustomEvent("quanta:motion", { detail: settings.reduced_motion }));
   configureSound({ enabled: settings.ui_sounds === "on", volume: settings.ui_volume });
 }

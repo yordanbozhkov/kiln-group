@@ -138,8 +138,41 @@ Status is updated as each item lands. Every "Done" names the check that ran.
 
 | Phase | Status |
 |---|---|
-| 0 — Gates | In progress |
-| 1 — Correctness | Not started |
-| 2 — Honest and smooth | Not started |
+| 0 — Gates | Done, except 0.5's green run on GitHub (needs a push and a CI run) |
+| 1 — Correctness | Done |
+| 2 — Honest and smooth | Done, with the gaps listed below |
 | 3 — Content | Not started |
 | 4 — Platform | Needs owner |
+
+Checks behind "Done" (all run on 14 December 2026 on this branch):
+
+- Quick suite `pytest -m "not godot"` on the final code: 439 passed, 1 skipped, 0 failed.
+- Browser suite (Playwright, production build) on the final code: 42 of 42 passed, with `tsc` for the app and the
+  tests and `next build` clean.
+- Godot: the unit gate (including new cases for Keep exploring, the "ended" panel, Retry and save rotation), the six
+  scripted playthroughs, two single-goal games and the Kiln Check margin test: 10 passed. `test_studio.py`: 5 passed,
+  twice in a row (0.9).
+- `scripts/inventory.py --check` and `--licences --check`: up to date.
+
+| # | Status | Check, and notes |
+|---|---|---|
+| 0.1–0.4, 0.6–0.8 | Done | quick suite; runtime gate fails on `SCRIPT ERROR` and on a case-count mismatch |
+| 0.5 | Written | `ci.yml` rewritten; a green run needs the branch pushed and CI to run on GitHub |
+| 0.9 | Done | the self-test waits while Studio is busy and picks a clear spot; `test_studio.py` green twice |
+| 1.1–1.7 | Done | `tests/test_reading_fixes.py` (16), Director eval, newcomer eval 0.95 (2 misses, both from before). Differences from the plan: "collect" is not a gentle word (it chose a gentle game for scavenging requests); the clock is sized from the whole route; sentries are relabelled in route order, entity ids unchanged |
+| 1.8 | Done | `POST /projects/{id}/director/apply`: all commands or none, one revision, one undo; `tests/test_honesty.py` |
+| 1.9–1.17 | Done | `tests/test_api_concurrency.py`, `test_hosted_ai.py`, `test_export_game.py` |
+| 1.18–1.22 | Done | Godot unit gate (new cases); slope limit not covered by its own case |
+| 2.1 | Done | toasts move into an open dialog; browser suite |
+| 2.2 | Done | the build toast and panel say "not checked" when Kiln Check did not run |
+| 2.3 | Done | one `FixedShortcutRows` list for the dialog and Options; Ctrl+Enter on Review |
+| 2.4 | Done | status badges say Built / Not built yet; errors say "build again". The primary button keeps its name, "Fire it" |
+| 2.5 | Done | card Play buttons are plain; on Publish only the current build's Play is primary |
+| 2.6 | Done | registry load renews the session; storage guarded; `app/global-error.tsx` |
+| 2.7 | Done | the description reading announces only its one-line verdict; toasts read out through two live regions that are always on the page |
+| 2.8 | Done | no "Under a minute"; plain Director badges; "Planned:" pitches; no "cold" or "get past"; capability notes no longer recommend other engines |
+| 2.9 | Done | "an object is destroyed"; timer events not offered (`test_honesty.py`); "use" objectives with marker targets |
+| 2.10 | Partly | single-goal games end on their use step (Godot test); a new `item.unused` warning. Still open: three loop sets you can only pick yourself (exploration with gathering only, scavenging with gathering only or combat only) leave one item unused. This moves to 3.1. Distinct industrial wood, wood from caches without a tool, and use steps that consume their item also move to Phase 3 |
+| 2.11 | Done | order-aware supply, carry judged per moment, `combat.no_damage`; `test_honesty.py` |
+| 2.12 | Done | Kiln Check needs 25% of the clock and 20% of health left; Godot margin test, six showcases still pass |
+| WEB-12 | Done | after the first read, Review re-reads quietly; only the button asks again |

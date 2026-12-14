@@ -4,7 +4,7 @@
   "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Forest camp",
-  "pitch": "Gather stone, fibre and branches, craft an axe to fell trees, and light the campfire in the clearing before dark.",
+  "pitch": "Gather stone, fibre and branches, craft an axe to fell trees and light the clearing campfire before time runs out.",
   "cover": "covers/forest-camp-survival.png",
   "showcase_id": "afterlight",
   "camera": "first_person",

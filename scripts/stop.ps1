@@ -22,7 +22,7 @@ foreach ($record in $run.Records) {
         "  $($record.name): process id $($record.pid) now belongs to another program; left alone"; continue
     }
     # /T also ends children of that process (the Python launcher's interpreter, any game window it opened).
-    & taskkill.exe /PID $record.pid /T /F 2>$null | Out-Null
+    Invoke-QuantaNative { & taskkill.exe /PID $record.pid /T /F 2>$null | Out-Null }
     "  $($record.name): stopped (pid $($record.pid))"
 }
 Remove-Item -LiteralPath $pidFile -Force

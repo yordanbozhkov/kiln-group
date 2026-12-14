@@ -88,7 +88,7 @@ export default function DocsPage() {
         {c ? <ul>{c.unsupported.map((u) => <li key={u.message}>{u.message} <span className="small muted">(words: {u.terms.join(", ")})</span></li>)}</ul> : null}
 
         <h2>Kiln Director instructions</h2>
-        <p>Inside a project, Kiln Director understands these instructions. It shows the change it would make, and you approve or decline it:</p>
+        <p>Inside a project, Kiln Director reads these instructions by matching their words. It shows the change it would make, and you approve or decline it:</p>
         {c ? <ul className="mono small">{c.edit_commands.map((e) => <li key={e}>{e}</li>)}</ul> : null}
 
         <h2>Controls in a game</h2>

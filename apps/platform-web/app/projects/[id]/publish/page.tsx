@@ -149,7 +149,7 @@ export default function PublishPage() {
                   ] : undefined}
                   actions={r ? (
                     <>
-                      <Button variant="primary" icon="play" disabled={launch.active || launch.starting} onClick={() => void launch.start(`/releases/${r.id}/launch`)}>Play</Button>
+                      <Button variant={r.id === currentBuild?.id ? "primary" : undefined} icon="play" disabled={launch.active || launch.starting} onClick={() => void launch.start(`/releases/${r.id}/launch`)}>Play</Button>
                       {r.listed
                         ? <Button onClick={() => setUnlisting(r)}>Remove from Discover</Button>
                         : <Button icon="publish" shortcut={publishable?.id === r.id ? publishKey : undefined} onClick={() => setPublishing(r)}>Publish locally</Button>}

@@ -243,6 +243,15 @@ function Write-QuantaSetupMarker([string]$Path, $Fingerprint, $Installed, [strin
     Move-Item -LiteralPath $tmp -Destination $Path -Force
 }
 
+# Runs a block that calls a native program whose error output is redirected or discarded. Windows PowerShell 5.1 turns
+# each redirected stderr line into an error record, and with $ErrorActionPreference = 'Stop' (set above) the first one
+# aborts the whole script, even when the program succeeded. Inside the block the preference is 'Continue'; check
+# $LASTEXITCODE afterwards when the result matters.
+function Invoke-QuantaNative([scriptblock]$Block) {
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $Block } finally { $ErrorActionPreference = $old }
+}
+
 function Invoke-QuantaVersionProbe([string]$Exe, [string[]]$Arguments = @('--version')) {
     if (-not (Test-Path -LiteralPath $Exe)) { return 'not installed' }
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'

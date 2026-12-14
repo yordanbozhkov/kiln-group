@@ -206,7 +206,14 @@ func _start_game(mode: String, fresh: bool = false) -> String:
 			sound.apply_settings(game.settings)
 			game.sound = sound
 	var err: String = game.setup(pkg, hud, save_dir, interactive, args.get("quality", "balanced"))
-	if err.is_empty() and not settings_note.is_empty():
+	if not err.is_empty():
+		# A game that could not be set up is taken away, so a half-built node does not run (and fail) every frame.
+		game.set_process(false)
+		game.set_physics_process(false)
+		game.queue_free()
+		game = null
+		return err
+	if not settings_note.is_empty():
 		hud.toast(settings_note, hud.T.WARNING)
 	if err.is_empty():
 		game.quit_requested.connect(_on_game_quit)

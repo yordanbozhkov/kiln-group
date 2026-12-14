@@ -1490,3 +1490,59 @@ func test_scene_time_out_shows_the_fail_state_and_never_overwrites_the_save() ->
 	check(fresh.load_message.is_empty() and fresh.session.clock < 1.0, "from the beginning, without loading the save")
 	check(FileAccess.file_exists(dir.path_join("save.json")), "and the save file is still there until the next save replaces it")
 	_drop(fresh)
+
+
+# ---- 2026-12-14 review: end panel, retry, saves (improvement plan 1.18 and 1.22) ----------------------------------
+
+func test_keep_exploring_keeps_the_world_running() -> void:
+	var game := _scene(_scene_package(POSITIONS), "")
+	await _frames(2)
+	game.interactive = true
+	game._show_end("completed")
+	var clock: float = game.session.clock
+	await _frames(4)
+	eq(game.session.clock, clock, "the world waits while the end panel is up")
+	game._resume()                                   # "Keep exploring"
+	await _frames(4)
+	check(game.session.clock > clock, "after Keep exploring the session runs on (hostiles, prompts, markers)")
+	game.interactive = false
+	_drop(game)
+
+
+func test_a_rule_ended_game_is_not_called_complete() -> void:
+	var game := _scene(_scene_package(POSITIONS), "")
+	await _frames(2)
+	game.session.ended = true
+	var texts: Dictionary = game.hud.end_texts("ended")
+	check(String(texts["title"]) != "Quest complete", "a rule ending the game is not a completed quest")
+	check(String(texts["stats"]).contains("Objectives done  0 of %d" % game.session.spec["objectives"].size()),
+		"the end panel says how many objectives were done: " + String(texts["stats"]))
+	eq(String(game.hud.end_texts("completed")["title"]), "Quest complete", "a real completion still says so")
+	_drop(game)
+
+
+func test_retry_is_offered_by_what_is_saved_when_the_panel_opens() -> void:
+	if tmp_dir.is_empty():
+		return
+	var dir := tmp_dir.path_join("retry-now")
+	var game := _scene(_scene_package(POSITIONS), dir)
+	await _frames(2)
+	check(not game.hud.can_retry, "no save yet when the game starts")
+	check(game.save_game(false), "an autosave")
+	game.interactive = true
+	game._show_end("failed")
+	check(game.hud.can_retry, "the fail panel offers Retry because a save exists now")
+	game.interactive = false
+	_drop(game)
+
+
+func test_save_rotation_keeps_the_last_good_backup_and_leaves_nothing_behind() -> void:
+	if tmp_dir.is_empty():
+		return
+	var store: RefCounted = SaveStore.new(tmp_dir.path_join("rotate"))
+	for n in [1, 2, 3]:
+		check(store.write({"n": n}), "write %d: %s" % [n, store.last_error])
+	eq(int(store.read_candidates()[0]["n"]), 3, "newest first")
+	eq(int(store.read_candidates()[1]["n"]), 2, "the one before is the backup")
+	check(not FileAccess.file_exists(tmp_dir.path_join("rotate/save.json.bak.old")), "no old backup left behind")
+	check(not FileAccess.file_exists(tmp_dir.path_join("rotate/save.json.tmp")), "no temporary file left behind")

@@ -44,8 +44,11 @@ def test_missing_references(survival):
     spec["entities"][0]["asset_id"] = "builtin.does_not_exist"
     assert "ref.asset" in codes(spec)
     spec = copy.deepcopy(survival)
-    spec["objectives"][-1]["target_id"] = "nowhere"
+    next(o for o in spec["objectives"] if o["type"] == "reach")["target_id"] = "nowhere"
     assert "ref.marker" in codes(spec)
+    spec = copy.deepcopy(survival)
+    next(o for o in spec["objectives"] if o["type"] == "use")["target_id"] = "nowhere"
+    assert "ref.usable" in codes(spec)
     spec = copy.deepcopy(survival)
     spec["recipes"][0]["inputs"][0]["item_id"] = "ghost"
     assert "ref.item" in codes(spec)

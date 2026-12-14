@@ -148,18 +148,21 @@ def test_loops_change_the_game_for_real():
     full = build("exploration", ["gathering", "crafting", "combat", "quests"])
     assert {m["id"] for m in bare["modules"]} == {"movement", "interaction", "inventory", "objectives", "rules"}
     assert {"gathering", "crafting", "combat", "npc", "attributes"} <= {m["id"] for m in full["modules"]}
-    assert [o["id"] for o in full["objectives"]] == ["collect_parts", "gather_wood", "craft_array", "reach_tower", "defeat_sentry", "reach_rescue"]
+    assert [o["id"] for o in full["objectives"]] == ["collect_parts", "gather_wood", "craft_array", "defeat_sentry", "reach_tower",
+                                                 "send_signal", "reach_rescue"]
     assert any(e["kind"] == "resource" for e in full["entities"]) and not any(e["kind"] == "resource" for e in bare["entities"])
     assert full["recipes"][0]["inputs"] == [{"item_id": "signal_part", "quantity": 4}, {"item_id": "wood", "quantity": 2}]
-    # The base layout does not move when loops add content: the new objects are placed after it.
-    assert [e["position"] for e in bare["entities"]] == [e["position"] for e in full["entities"][:len(bare["entities"])]]
+    # The route does not move when loops add content: the new objects are placed after it. Optional caches are placed
+    # last, around whatever the loops added, so only they may move.
+    placed = {e["id"]: e["position"] for e in full["entities"]}
+    assert all(placed[e["id"]] == e["position"] for e in bare["entities"] if not e.get("optional"))
     # Without quests there is one goal, and no rule left pointing at a removed step.
     solo = build("exploration", ["gathering"])
-    assert [o["id"] for o in solo["objectives"]] == ["reach_rescue"]
+    assert [o["id"] for o in solo["objectives"]] == ["light_beacon"]
     assert semantic.has_errors(semantic.validate_full(solo)[0]) is False
     assert [o["id"] for o in build("survival", [], "forest")["objectives"]] == ["craft_camp"]
     scav = build("scavenging", ["gathering", "crafting", "quests"], "industrial")
-    assert [o["id"] for o in scav["objectives"]] == ["recover_supplies", "gather_scrap", "craft_pry_bar", "find_card", "reach_exit"]
+    assert [o["id"] for o in scav["objectives"]] == ["recover_supplies", "gather_scrap", "craft_pry_bar", "find_card", "reach_exit", "open_gate"]
 
 
 def test_template_and_prompt_blueprints_are_unchanged_by_loop_support():
@@ -369,7 +372,7 @@ def test_project_from_before_presets_is_origin_blank(tmp_path):
     db.commit()
     db.close()
     old = Store(db_path)                       # still at schema 1 if we stop the migration list there
-    assert old.schema_version() == 2            # opening migrates
+    assert old.schema_version() == 3            # opening migrates (3: one open build per revision)
     old.create_project("local-dev", "p-0ld000000000", "Old forest", spec, {"kind": "template", "template_id": "forest-survival", "provider": "local-deterministic"})
     old.close()
     with TestClient(create_app(settings)) as client:
@@ -380,7 +383,7 @@ def test_project_from_before_presets_is_origin_blank(tmp_path):
         listed = api.get("/projects").json()["projects"][0]
         assert listed["new_game"]["origin"] == "blank"
         assert api.post("/projects/p-0ld000000000/director", {"text": "make it dusk"}, idem=False).json().get("preset_changes") is None
-        assert api.get("/diagnostics").json()["database_schema"] == 2
+        assert api.get("/diagnostics").json()["database_schema"] == 3
 
 
 def test_new_game_events_are_recorded_locally(api):

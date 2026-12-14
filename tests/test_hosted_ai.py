@@ -226,3 +226,18 @@ def test_the_usage_log_is_capped(tmp_path):
     hosted.usage_log.write_text("x" * (module.MAX_USAGE_LOG_BYTES + 10), encoding="utf-8")
     hosted.interpret("forest survival at dusk")
     assert hosted.usage_log.stat().st_size < 10_000 and hosted.usage_log.with_suffix(".jsonl.1").is_file()
+
+
+def test_the_gallery_match_never_starts_a_model_call(tmp_path):
+    """Plan 1.14 (API-8): the home page hands a description to New game, which asks for the closest preset. That read is
+    the cached or keyword one; the one billed read happens when Review opens."""
+    from fastapi.testclient import TestClient
+    from quanta_api.app import create_app
+    from conftest import ORIGIN, TOKEN, make_settings
+    fake = FakeClient(reply(answer(lighting="overcast")))
+    app = create_app(make_settings(tmp_path), interpreter=HostedInterpreter(tmp_path / "data", env=ON, client=fake))
+    headers = {"Authorization": "Bearer " + TOKEN, "Origin": ORIGIN, "X-Quanta-Client": "web"}
+    with TestClient(app) as client:
+        r = client.post("/presets/match", headers=headers, json={"prompt": "misty pine forest, survive the night"})
+        assert r.status_code == 200 and fake.requests == []
+        assert r.json()["interpretation"]["provider"]["ai"] is False

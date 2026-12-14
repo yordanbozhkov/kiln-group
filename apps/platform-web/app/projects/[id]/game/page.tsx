@@ -91,7 +91,10 @@ export default function GameStudioPage() {
         reload();
         setStep("Play");
         playSound("fire_ready");
-        toast("success", "Fired and ready to play.", { title: "World ready", icon: "kiln", action: next.release_id ? { label: "Game page", href: `/games/${next.release_id}` } : undefined });
+        // "Ready to play" only when Kiln Check really played it; a build whose check was skipped says so (WEB-3).
+        const checked = next.stages.some((s) => s.name === "runtime_validation" && s.state === "succeeded");
+        toast(checked ? "success" : "info", checked ? "Fired and ready to play." : "Built. Kiln Check did not run, so it was not played through in the runtime.",
+          { title: checked ? "World ready" : "Built, not checked", icon: "kiln", action: next.release_id ? { label: "Game page", href: `/games/${next.release_id}` } : undefined });
         window.dispatchEvent(new Event("kiln:progress"));       // the header re-reads the builder's level
       } else if (next.state === "failed" && finished.current !== next.id) {
         finished.current = next.id;
@@ -135,7 +138,7 @@ export default function GameStudioPage() {
       if (!created.reused) playSound("fire_start");
       if (LIVE.includes(created.state)) watch(created.id);
     } catch (err) {
-      if (err instanceof ApiError && err.code === "revision.conflict") { reload(); setJobError("The project changed while this page was open. It has been reloaded. Check the change, then fire it again."); }
+      if (err instanceof ApiError && err.code === "revision.conflict") { reload(); setJobError("The project changed while this page was open. It has been reloaded. Check the change, then build it again."); }
       else setJobError(err);
     } finally {
       setStarting(false);
@@ -284,7 +287,7 @@ export default function GameStudioPage() {
               <>
                 {report.releasable
                   ? <Notice kind="success" title="No blocking problems">Checked: {report.checks.join(", ")}.</Notice>
-                  : <Notice kind="error" title={`${report.errors} problem${report.errors === 1 ? "" : "s"} block firing`}>Fix these before you fire the game.</Notice>}
+                  : <Notice kind="error" title={`${report.errors} problem${report.errors === 1 ? "" : "s"} block the build`}>Fix these, then build the game.</Notice>}
                 {report.diagnostics.length > 0 ? <Diagnostics items={report.diagnostics} /> : null}
               </>
             ) : null}
@@ -311,7 +314,7 @@ export default function GameStudioPage() {
             {job && (jobLive || jobForCurrent) ? <JobProgress job={job} stageNames={caps.data?.job_stages ?? job.stages.map((s) => s.name)} size={jobLive ? "large" : "medium"}
                 tip={spec.objectives[0] ? <>First objective when it&apos;s ready: {spec.objectives[0].label}.</> : undefined} /> : null}
             {jobLive && job && job.base_revision !== project.current_revision ? (
-              <Notice kind="warning">This job is building revision {job.base_revision}. The project is now at revision {project.current_revision}; fire it again afterwards to build the latest.</Notice>
+              <Notice kind="warning">This job is building revision {job.base_revision}. The project is now at revision {project.current_revision}; build again afterwards to include the latest changes.</Notice>
             ) : null}
             <div className="row">
               {jobLive ? (
@@ -327,7 +330,7 @@ export default function GameStudioPage() {
                 </>
               ) : (
                 <Button variant="primary" size="lg" icon="fire" loading={starting} disabled={report !== null && !report.releasable} shortcut={canFire ? fireKey : undefined} onClick={() => void generate()}>
-                  {jobForCurrent && (job?.state === "failed" || job?.state === "cancelled") ? "Fire it again" : "Fire it"}
+                  {jobForCurrent && (job?.state === "failed" || job?.state === "cancelled") ? "Build again" : "Fire it"}
                 </Button>
               )}
             </div>
@@ -338,7 +341,7 @@ export default function GameStudioPage() {
               <dt>Builder</dt><dd>Kiln compiler on this computer <Badge>Not AI</Badge></dd>
               <dt>Estimated cost</dt><dd>0 (local, nothing is billed)</dd>
               <dt>Runs on</dt><dd>This computer only</dd>
-              <dt>Typical time</dt><dd>Under a minute. Kiln Check plays the game at accelerated speed.</dd>
+              <dt>How it is checked</dt><dd>Kiln Check plays the game at accelerated speed. How long that takes depends on the game and on this computer.</dd>
             </dl>
             <p className="small muted">Progress counts the real pipeline stages as they finish. Nothing is estimated.</p>
           </aside>

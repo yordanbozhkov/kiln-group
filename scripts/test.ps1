@@ -48,8 +48,8 @@ Write-Step 'Recording environment'
 $os = Get-CimInstance Win32_OperatingSystem
 $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
 $gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { [pscustomobject]@{ name = $_.Name; driver = $_.DriverVersion } })
-$commit = (& git -C $RepoRoot rev-parse HEAD 2>$null)
-$dirty = [bool](& git -C $RepoRoot status --porcelain 2>$null)
+$commit = Invoke-QuantaNative { & git -C $RepoRoot rev-parse HEAD 2>$null }
+$dirty = [bool](Invoke-QuantaNative { & git -C $RepoRoot status --porcelain 2>$null })
 $environment = [pscustomobject]@{
     recorded_at = (Get-Date).ToUniversalTime().ToString('o')
     os = "$($os.Caption) $($os.Version) (build $($os.BuildNumber))"

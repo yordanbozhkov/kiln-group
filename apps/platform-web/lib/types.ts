@@ -46,7 +46,7 @@ export interface ProjectOrigin {
 export interface NewGameInfo {
   origin: string; preset: import("./newgame").Preset | null; registry_version: string | null;
   wishes: { dimension: string; value: string; label: string }[]; check: import("./newgame").PresetCheck | null;
-  drift: { dimension: string; label: string; change: string; chosen?: { label: string }; now?: { label: string; status: string; note: string | null } }[];
+  drift: { dimension: string; dimension_label: string; change: string; chosen?: { label: string }; now?: { label: string; status: string; note: string | null } }[];
 }
 export interface ProjectSummary {
   id: string; name: string; current_revision: number; created_at: string; updated_at: string; origin: ProjectOrigin;

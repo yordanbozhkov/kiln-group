@@ -14,7 +14,7 @@ from quanta_engine import director, semantic  # noqa: E402
 
 SHOWCASES = [
     ("afterlight", "Afterlight",
-     "The light is going and the forest is getting cold. Gather stone, fibre and wood, craft a camp kit, carry it to the clearing and light the campfire before dark.",
+     "The light is going. Gather stone, fibre and wood, craft a camp kit, carry it to the clearing and light the campfire before time runs out.",
      {"biome": "forest", "genre": "survival", "lighting": "dusk", "seed": 408127, "vegetation_density": 0.6, "elevation_m": 12}),
     ("last_coast", "The Last Coast",
      "A survey island with a dead transmitter. Recover four signal components along the shore, send the signal from the tower and walk out to the rescue point.",

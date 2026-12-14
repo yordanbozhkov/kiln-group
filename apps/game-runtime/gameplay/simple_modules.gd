@@ -134,6 +134,7 @@ class Npc extends ModuleBase:
 	## Without the stat (packages built before it existed) the hit is immediate, as it always was.
 	const REACH_TOLERANCE_M := 0.25
 	const STEER_ANGLES: Array[float] = [0.0, 0.785, -0.785, 1.571, -1.571]   # radians: ahead, then 45 and 90 degrees
+	const MAX_SLOPE := 1.0          # rise over run (45 degrees): a drone never climbs anything steeper
 	var brains: Dictionary = {}   # entity id -> {state, cooldown, home}
 
 	func start() -> void:
@@ -210,7 +211,8 @@ class Npc extends ModuleBase:
 			var d := dir.rotated(angle) * length
 			var next := Vector3(pos.x + d.x, pos.y, pos.z + d.y)
 			next.y = session.terrain_height(next.x, next.z)
-			if absf(next.y - pos.y) > 1.2:
+			# The slope of this step, not its height: short steps would otherwise walk up any cliff (RT-11).
+			if absf(next.y - session.terrain_height(pos.x, pos.z)) > maxf(length, 0.05) * MAX_SLOPE:
 				continue
 			if session.move_blocked(pos, next, id):
 				continue

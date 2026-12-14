@@ -168,9 +168,7 @@ def export_game(*, exports_dir: Path, player_dir: Path, package_dir: Path, relea
                   "title": title, "owner": owner, "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                   "player_checked": checked, "licences": sorted(licence_files), "files": files + 1, "bytes": size}
         (staging / MARKER).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
-        if target.exists():
-            shutil.rmtree(target)                                     # an earlier export of the same release (it carries our marker)
-        staging.rename(target)
+        _swap_in(staging, target)
     except ExportError:
         shutil.rmtree(staging, ignore_errors=True)
         raise
@@ -182,6 +180,27 @@ def export_game(*, exports_dir: Path, player_dir: Path, package_dir: Path, relea
         raise ExportError("export.write_failed", "The folder could not be written (%s). Check free disk space and try again."
                           % type(exc).__name__, status=507) from exc
     return dict(marker, path=str(target), folder=target.name, start_file="Play %s.cmd" % name)
+
+
+def _swap_in(staging: Path, target: Path) -> None:
+    """Put the new folder in place of an earlier export of the same release (it carries our marker) by renaming,
+    never by deleting first: if the earlier folder is in use (its game is running), nothing is touched and the
+    builder is told so. The earlier folder is removed only after the new one is in place."""
+    if not target.exists():
+        staging.rename(target)
+        return
+    old = target.with_name(".old-" + uuid.uuid4().hex[:12])
+    try:
+        target.rename(old)
+    except PermissionError as exc:
+        raise ExportError("export.in_use", "The earlier export of this game is in use (is it running?). Close it, then export "
+                          "again. Nothing was changed.", status=409) from exc
+    try:
+        staging.rename(target)
+    except OSError:
+        old.rename(target)                                            # put the earlier export back as it was
+        raise
+    shutil.rmtree(old, ignore_errors=True)
 
 
 def list_exports(exports_dir: Path, owner: str) -> list[dict]:

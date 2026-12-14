@@ -140,7 +140,7 @@ export function SaveSlotCard({ project, busy = false, playing = false, continueK
         <div className="row-tight">
           <Badge>{titleCase(project.genre)}</Badge><Badge>{titleCase(project.biome)}</Badge><Badge>Revision {project.current_revision}</Badge>
           {project.origin.kind === "showcase" ? <Badge kind="accent">Showcase</Badge> : null}
-          {!build ? <Badge kind="warning">Not fired yet</Badge> : !build.current ? <Badge>Changed since revision {build.revision} was fired</Badge> : null}
+          {!build ? <Badge kind="warning">Not built yet</Badge> : !build.current ? <Badge>Changed since revision {build.revision} was built</Badge> : null}
         </div>
         <span className="small muted">
           {project.last_played ? `Last played ${formatWhen(project.last_played).toLowerCase()}` : "Not played yet"} · edited {formatWhen(project.updated_at).toLowerCase()}

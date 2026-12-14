@@ -93,7 +93,8 @@ def test_every_unsupported_word_is_named():
     result = read("island survival with boats, sharks and a helicopter")
     assert {"boats", "sharks", "helicopter"} <= {u["term"] for u in result["unsupported"]} | set(result["unrecognised"])
     kinds = read("dinosaurs dating sim with lava and flowers")
-    assert {"dinosaurs", "dating sim", "lava", "flowers"} <= {u["term"] for u in kinds["unsupported"]}
+    assert {"dinosaurs", "dating sim", "lava"} <= {u["term"] for u in kinds["unsupported"]}
+    assert "flowers" in kinds["unrecognised"]       # a keepsake word, but with no setting it chose nothing (plan 1.4)
     assert not any(u["term"] == "enemies" for u in read("forest survival with no zombies")["unsupported"])
 
 

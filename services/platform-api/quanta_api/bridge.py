@@ -100,6 +100,7 @@ class RuntimeBridge:
         self.store = store
         self.log = log or (lambda **_fields: None)
         self._lock = threading.Lock()
+        self._launch_lock = threading.Lock()     # the "is a window open?" check and the start are one step (API-14)
         self._procs: dict[str, subprocess.Popen] = {}      # launch id -> process (only processes we started)
         self._output: dict[str, list[str]] = {}
         self._threads: list[threading.Thread] = []
@@ -132,11 +133,15 @@ class RuntimeBridge:
             line = line.replace(token, "[redacted]")
         return line[:MAX_LINE_CHARS]
 
-    def _env(self, with_token: bool) -> dict[str, str]:
+    def _env(self, with_token: bool, owner: str | None = None) -> dict[str, str]:
         env = {k: v for k, v in os.environ.items()
                if k.upper() in ENV_ALLOWED or k.upper().startswith(ENV_ALLOWED_PREFIXES)}
         if with_token:
-            env["QUANTA_TOKEN"] = next(iter(self.settings.tokens))
+            # The window acts for the owner who opened it, never for whichever token happens to be listed first (API-7).
+            env["QUANTA_TOKEN"] = next((t for t, o in self.settings.tokens.items() if o == owner), None) or \
+                next(iter(self.settings.tokens))
+            if owner is not None and self.settings.tokens.get(env["QUANTA_TOKEN"]) != owner:
+                raise BridgeError("launch.owner", "No API token belongs to this owner, so an editor window cannot act for it")
         return env
 
     def _run_bounded(self, argv: list[str], timeout_s: float, cancel: Callable[[], bool] | None = None) -> dict:
@@ -242,20 +247,22 @@ class RuntimeBridge:
         """Starts one runtime window. `package` is None only for New game in Kiln Studio, which has no game yet."""
         if not self.available():
             raise BridgeError("runtime.unavailable", "The Godot runtime is not installed. Run scripts/setup.ps1.")
-        if self.active_launch() is not None:
-            raise BridgeError("launch.already_running", "A Kiln runtime window is already open. Close it before starting another.")
-        launch = self.store.create_launch(owner, kind, release_id, project_id)
-        argv = self.launch_argv(kind, package, user_args)
-        try:
-            proc = subprocess.Popen(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    env=self._env(with_token), cwd=str(self.settings.data_dir), text=True, encoding="utf-8",
-                                    errors="replace")
-        except OSError as exc:
-            self.store.update_launch(launch["id"], state="failed", message="Could not start the runtime: %s" % exc.strerror, ended_at=now())
-            raise BridgeError("launch.failed", "Could not start the runtime") from exc
-        with self._lock:
-            self._procs[launch["id"]] = proc
-            self._output[launch["id"]] = []
+        env = self._env(with_token, owner)
+        with self._launch_lock:
+            if self.active_launch() is not None:
+                raise BridgeError("launch.already_running", "A Kiln runtime window is already open. Close it before starting another.")
+            launch = self.store.create_launch(owner, kind, release_id, project_id)
+            argv = self.launch_argv(kind, package, user_args)
+            try:
+                proc = subprocess.Popen(argv, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        env=env, cwd=str(self.settings.data_dir), text=True, encoding="utf-8", errors="replace")
+            except OSError as exc:
+                self.store.update_launch(launch["id"], state="failed", message="Could not start the runtime: %s" % exc.strerror,
+                                         ended_at=now())
+                raise BridgeError("launch.failed", "Could not start the runtime") from exc
+            with self._lock:
+                self._procs[launch["id"]] = proc
+                self._output[launch["id"]] = []
         thread = threading.Thread(target=self._watch, args=(launch["id"], owner, release_id, proc), daemon=True)
         with self._lock:
             self._threads = [t for t in self._threads if t.is_alive()] + [thread]

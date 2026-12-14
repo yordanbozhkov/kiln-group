@@ -59,8 +59,8 @@ function WorkspaceHead() {
           <h1>{project.name}</h1>
           <Badge>Revision {project.current_revision}</Badge>
           {project.current_build
-            ? <Badge kind="success"><Icon name="check" size={12} />Fired</Badge>
-            : <Badge kind="warning">Not fired yet</Badge>}
+            ? <Badge kind="success"><Icon name="check" size={12} />Built</Badge>
+            : <Badge kind="warning">Not built yet</Badge>}
         </div>
         <div className="row-tight">
           <IconButton label="Undo last change (Ctrl+Z)" icon="undo" disabled={!canUndo} aria-keyshortcuts="Control+Z" onClick={undo} />

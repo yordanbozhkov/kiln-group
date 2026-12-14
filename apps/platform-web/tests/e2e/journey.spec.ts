@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { watchConsole } from "./helpers";
+import { WEB, watchConsole } from "./helpers";
 
 // The core journey against the real stack: prompt -> New game Review -> fire (real compiler and Godot Kiln Check)
 // -> play in the native runtime -> publish -> discover -> edit -> undo/redo -> world change -> regenerate.
@@ -63,7 +63,7 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await page.getByRole("button", { name: "Save changes" }).click();
     await revision(page, 2);
     await expect(page.getByText("Saved in revision 2")).toBeVisible();
-    await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
+    await expect(page.getByText("Not built yet", { exact: true })).toBeVisible();
     await steps(page).getByRole("button", { name: /Configure/ }).click();
     await expect(page.getByText("No blocking problems")).toBeVisible();
   });
@@ -77,13 +77,14 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     const capture = page.getByRole("img", { name: /Runtime screenshot of E2E Forest/ });
     await expect(capture).toBeVisible();
     expect(await capture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(300);   // a real image was served
-    await expect(page.locator(".workspace-head").getByText("Fired", { exact: true })).toBeVisible();
+    await expect(page.locator(".workspace-head").getByText("Built", { exact: true })).toBeVisible();
   });
 
   await test.step("play in the native runtime and stop the session", async () => {
-    test.skip(process.env.QUANTA_SKIP_WINDOWED === "1", "windowed runtime launch disabled for this run");
+    // Skipping only this step (not the whole journey) when game windows are not allowed in this run.
+    if (process.env.QUANTA_SKIP_WINDOWED === "1") return;
     await page.getByRole("button", { name: "Play in Kiln" }).click();
-    await expect(page.getByText("Playing in the Kiln window")).toBeVisible({ timeout: 120_000 });
+    await expect(page.locator(".firing-title", { hasText: "Playing in the Kiln window" })).toBeVisible({ timeout: 120_000 });
     await page.getByRole("button", { name: "Stop session" }).click();
     await expect(page.getByText("Session ended")).toBeVisible({ timeout: 30_000 });
   });
@@ -106,7 +107,7 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await card.click();
     await page.waitForURL(/\/games\/r-[0-9a-f]+$/);
     await expect(page.getByRole("heading", { name: "E2E Forest", level: 1 })).toBeVisible();
-    await expect(page.getByText(/A scripted player completed 6 of 6 objectives/)).toBeVisible();
+    await expect(page.getByText(/A scripted player completed (\d+) of \1 objectives/)).toBeVisible();
     await page.getByRole("button", { name: "Save to library" }).click();
     await expect(page.getByRole("button", { name: "Remove from library" })).toBeVisible();
     await page.goto("/library");
@@ -135,7 +136,7 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await expect(drawer).toBeHidden();
     await revision(page, 3);
     await expect(page.getByLabel("Lighting")).toHaveValue("day");
-    await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
+    await expect(page.getByText("Not built yet", { exact: true })).toBeVisible();
   });
 
   await test.step("undo and redo create new revisions", async () => {
@@ -184,7 +185,10 @@ test("create, fire, play, publish, edit, undo and regenerate", async ({ page }) 
     await page.getByLabel("Search games").fill("E2E Forest");
     await expect(page.getByRole("link", { name: "E2E Forest", exact: true })).toHaveCount(1);
     await page.getByRole("link", { name: "E2E Forest", exact: true }).click();
-    await expect(page.getByText("Forest, 256 m, overcast")).toBeVisible();   // the listed release is the revised game
+    const about = page.locator("dl.kv").first();                                   // the listed release is the revised game
+    await expect(about).toContainText("Forest");
+    await expect(about).toContainText("256 m across");
+    await expect(about).toContainText("Overcast");
   });
 
   expect(problems, "no console or page errors during the journey").toEqual([]);
@@ -195,10 +199,10 @@ test("a change made elsewhere is detected instead of overwritten", async ({ page
   const id = projectPath.split("/").pop() as string;
   await page.goto(`${projectPath}/game`);
   await steps(page).getByRole("button", { name: /Define/ }).click();
-  const before = await (await page.request.get(`/api/q/projects/${id}`)).json();
+  const before = await (await page.request.get(`/api/q/projects/${id}`, { headers: WEB })).json();
   // Simulate the native editor saving while this page is open.
   const elsewhere = await page.request.post(`/api/q/projects/${id}/commands`, {
-    headers: { "X-Quanta-Client": "web", Origin: baseURL as string },
+    headers: { ...WEB, Origin: baseURL as string },
     data: { command: "game.describe", command_version: 1, project_id: id, expected_revision: before.current_revision,
       idempotency_key: `e2e-conflict-${Date.now()}`, parameters: { description: "Changed from another window" } },
   });
@@ -211,7 +215,11 @@ test("a change made elsewhere is detected instead of overwritten", async ({ page
   await expect(dialog).toBeHidden();
   await revision(page, before.current_revision + 1);
   await expect(page.getByLabel("Description")).toHaveValue("Changed from another window");
-  await expect(page.getByLabel("Game title")).toHaveValue("E2E Forest");     // the stale edit was not applied
+  // The unsaved text stays in the field so nothing typed is lost, but it was not saved over the other change.
+  await expect(page.getByLabel("Game title")).toHaveValue("E2E Forest (stale edit)");
+  const after = await (await page.request.get(`/api/q/projects/${id}`, { headers: WEB })).json();
+  expect(after.current_revision).toBe(before.current_revision + 1);
+  expect(after.spec.title).toBe("E2E Forest");
 });
 
 test("a build can be cancelled, and then offers a retry", async ({ page }) => {
@@ -222,12 +230,12 @@ test("a build can be cancelled, and then offers a retry", async ({ page }) => {
   await page.getByTestId("fire-it").click();
   await page.waitForURL(/\/projects\/p-[0-9a-f]+\/game$/);
   await page.getByRole("button", { name: "Cancel build" }).click();
-  const cancelled = page.getByText("Build cancelled");
+  const cancelled = page.locator("strong", { hasText: "Build cancelled" });   // the visible heading, not the status line
   const finished = page.getByRole("heading", { name: "Fired and ready to play." });
   await expect(cancelled.or(finished)).toBeVisible({ timeout: 240_000 });
   if (await cancelled.isVisible()) {
-    await expect(page.getByText("No release was created")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Fire it again" })).toBeVisible();
-    await expect(page.getByText("Not fired yet", { exact: true })).toBeVisible();
+    await expect(page.getByText("No release was created").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Build again" })).toBeVisible();
+    await expect(page.getByText("Not built yet", { exact: true })).toBeVisible();
   }
 });

@@ -27,6 +27,7 @@ var load_message := ""
 var _request_counter := 0
 var _paused := false
 var _end_shown := ""
+var _exploring := false            # "Keep exploring" after the last objective: the world keeps running
 var _attack_flash := 0.0
 var _attack_down := false          # the attack action is held (a trigger reports many events while held)
 var _write_rotates_backup := true  # false while save.json holds a save that was refused on load
@@ -103,6 +104,10 @@ func _notification(what: int) -> void:
 	# Closing the window keeps progress, unless the player was defeated (then the last good save is kept).
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and session != null and player != null:
 		save_game(false)
+	# Switching to another window pauses the game, so nothing attacks or runs out while the player is away.
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and interactive and hud != null and player != null and not _paused \
+			and (_end_shown.is_empty() or _exploring) and not (hud.inventory_panel != null and hud.inventory_panel.visible):
+		_set_paused(true)
 
 
 func _exit_tree() -> void:
@@ -326,7 +331,7 @@ func _prompt_for(id: String) -> String:
 func _physics_process(delta: float) -> void:
 	# The pause menu and the inventory both stop the game: no hostile attacks while the player is crafting.
 	# Once an end panel is up the session no longer advances either.
-	if _menu_open() or (interactive and not _end_shown.is_empty()):
+	if _menu_open() or (interactive and not _end_shown.is_empty() and not _exploring):
 		return
 	session.tick(delta)
 	session.update_player_position(player.global_position)
@@ -343,8 +348,10 @@ func _physics_process(delta: float) -> void:
 
 func _show_end(kind: String) -> void:
 	_end_shown = kind
+	_exploring = false
 	if not interactive:
 		return
+	hud.can_retry = saves != null and saves.exists()   # worked out now: an autosave or "Start again" may have changed it
 	hud.show_end(kind)
 	player.input_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -380,7 +387,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _attack_pressed(event: InputEvent) -> void:
-	if _menu_open() or not player.input_enabled or not _end_shown.is_empty():
+	if _menu_open() or not player.input_enabled or (not _end_shown.is_empty() and not _exploring):
 		return
 	if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
@@ -412,6 +419,8 @@ func _set_paused(value: bool) -> void:
 
 
 func _resume() -> void:
+	if _end_shown == "completed":
+		_exploring = true             # "Keep exploring": hostiles, prompts and markers carry on
 	_set_paused(false)
 	player.input_enabled = true
 

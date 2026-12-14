@@ -404,6 +404,19 @@ func end_texts(kind: String) -> Dictionary:
 			"body": ((session.time_limit_message + "\n") if timed_out else "") + kept,
 			"stats": "", "restart": "Start again"}
 	var lines := PackedStringArray()
+	if kind == "ended":
+		# A rule ended the game. It is not called complete unless every objective really is.
+		var done := 0
+		var total: int = session.spec["objectives"].size()
+		if session.objectives != null:
+			for o: Dictionary in session.spec["objectives"]:
+				if session.objectives.completed.has(o["id"]):
+					done += 1
+		lines.append("Time taken  %s" % clock_text(float(stats["seconds"])))
+		lines.append("Objectives done  %d of %d" % [done, total])
+		return {"title": "The game has ended",
+			"body": "A rule in %s ended the game. Your save has been updated." % session.spec["title"],
+			"stats": "\n".join(lines), "restart": "Play again"}
 	lines.append("Time taken  %s" % clock_text(float(stats["seconds"])))
 	lines.append("Items found  %d" % int(stats["items_found"]))
 	if int(stats["optional_total"]) > 0:

@@ -270,7 +270,7 @@
       "support": {
         "godot": {
           "status": "coming",
-          "note": "Vehicle physics; high-fidelity racing suits Unreal"
+          "note": "Needs vehicle physics, which Kiln does not have yet"
         },
         "unity": {
           "status": "coming"
@@ -570,14 +570,14 @@
       "support": {
         "godot": {
           "status": "unavailable",
-          "note": "Not a good fit for Godot; Unreal in v2"
+          "note": "Lifelike materials are not planned for this version"
         },
         "unity": {
           "status": "coming"
         },
         "unreal": {
           "status": "coming",
-          "note": "Unreal is the recommended engine for realistic visuals"
+          "note": "Planned with a later engine adapter"
         }
       },
       "description": "Lifelike materials and lighting."
@@ -1242,7 +1242,7 @@
         },
         "unity": {
           "status": "coming",
-          "note": "Through Unity console programmes"
+          "note": "Planned with a later engine adapter"
         },
         "unreal": {
           "status": "coming",

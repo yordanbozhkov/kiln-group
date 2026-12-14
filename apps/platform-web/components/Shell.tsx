@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { STUDIOS } from "@/lib/format";
 import { playSound } from "@/lib/sound";
 import type { Profile, ProjectSummary, Release } from "@/lib/types";
-import { PrefsProvider, SHORTCUT_ACTIONS, keyLabel, useAction, usePrefs } from "./Prefs";
+import { FixedShortcutRows, PrefsProvider, SHORTCUT_ACTIONS, keyLabel, useAction, usePrefs } from "./Prefs";
 import { Badge, Dialog, Icon, IconButton, Key, LinkButton, Logo, NotificationsList, ToastProvider, bindKey, moveFocusByArrows, useDebounced, useKeyHints, useNotifications, useToast, useTouchOnly } from "./ui";
 
 const NAV = [
@@ -129,7 +129,9 @@ function useMotionPreference() {
       else if (value === "off") root.dataset.motion = "full";
       else delete root.dataset.motion;
     };
-    apply(window.localStorage.getItem("quanta.reduced_motion"));
+    let stored: string | null = null;
+    try { stored = window.localStorage.getItem("quanta.reduced_motion"); } catch { /* storage blocked: follow the system setting */ }
+    apply(stored);
     const onChange = (e: Event) => apply((e as CustomEvent<string>).detail);
     window.addEventListener("quanta:motion", onChange);
     return () => window.removeEventListener("quanta:motion", onChange);
@@ -331,13 +333,7 @@ function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void
             <span key={`${action.id}-what`}>{action.label}<span className="small muted">. {action.where}</span></span>,
           ];
         })}
-        <span className="keys"><Key>1</Key>–<Key>6</Key></span><span>Open a studio, in a project (5 and 6 are planned)</span>
-        <span className="keys"><Key>E</Key></span><span>Place the selected asset, in Asset Studio</span>
-        <span className="keys"><Key>Ctrl</Key><Key>Z</Key></span><span>Undo the last change, in a project. <Key>Ctrl</Key><Key>Shift</Key><Key>Z</Key> redoes it</span>
-        <span className="keys"><Key>F6</Key></span><span>Go to the newest notification on screen</span>
-        <span className="keys"><Key>Enter</Key></span><span>Fire it, in the prompt console</span>
-        <span className="keys"><Key>Esc</Key></span><span>Close a dialog, a menu or Kiln Director</span>
-        <span className="keys">Arrows</span><span>Move between cards, slots, tabs and menu items once one of them has focus</span>
+        <FixedShortcutRows />
       </div>
       <p className="small muted">Single-key shortcuts don&apos;t fire while you are typing in a field, while a dialog, a menu or Kiln Director is open, or with Ctrl, Alt or the Windows key held. They can be turned off in Options, Controls.</p>
     </Dialog>
@@ -413,10 +409,11 @@ function BuilderChip({ pathname }: { pathname: string }) {
   const initials = ((parts[0]?.[0] ?? "K") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
   return (
     <Link href="/profile" className="chip-link builder-chip" title="Builder level: it goes up as you make and finish games in Kiln on this computer. It is not a score in a game."
-      aria-label={`Builder level ${current.level}, ${current.title}. Open the builder profile`}
       aria-current={pathname === "/profile" ? "page" : undefined} data-testid="builder-chip">
+      {/* The name comes from the text itself (no aria-label), so what is seen is what is read out. */}
       <span className="avatar" aria-hidden="true">{initials}</span>
       <span className="chip-text">Builder level {current.level}</span>
+      <span className="sr-only">, {current.title}. Open the builder profile</span>
     </Link>
   );
 }

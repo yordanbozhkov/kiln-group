@@ -26,7 +26,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from quanta_engine import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
 from quanta_engine import catalogue, commands, compiler, director, presets, semantic
-from quanta_engine.canonical import CanonicalError, canonical_hash, parse_strict
+from quanta_engine.canonical import CanonicalError, canonical_hash, clean_text, parse_strict
 from quanta_engine.contracts import schema as contract_schema, schema_errors
 from quanta_engine.worldgen import generate_cached
 
@@ -35,29 +35,13 @@ from .config import Settings
 from .hosted_ai import HostedInterpreter
 from . import exporter, progress
 from .jobs import MAX_UNFINISHED_PER_OWNER, STAGES, JobRunner
-from .store import USAGE_PREFIX, Conflict, NotFound, Store
+from .store import USAGE_PREFIX, Busy, Conflict, NotFound, Store
 
 MAX_BODY_BYTES = 1024 * 1024
 RATE_LIMIT_PER_MINUTE = 600
 MAX_REVISION = 2 ** 31 - 1          # revision numbers in a path are bounded, so a huge one is "not found", not a crash
 SAME_KEY_WAIT_S = 30.0              # how long a repeated request waits for the first one with its key to finish
 DRAFT_KEEP_DAYS = 14                # compiled drafts are rebuilt on demand; older ones are removed at start-up
-# Characters that are invisible or change the direction of the text around them. They are removed from names, so a
-# title cannot be made to look like another title or like nothing at all.
-_INVISIBLE = {0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD, 0x061C, 0x200E, 0x200F} | set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
-
-
-def clean_text(value: str, limit: int) -> str | None:
-    """A name as it will be stored: composed (NFC), without invisible or direction-changing characters, with runs of
-    white space as one space. None when it has a control character, nothing visible, or is longer than the limit."""
-    text = unicodedata.normalize("NFC", value)
-    text = "".join(ch for ch in text if ord(ch) not in _INVISIBLE)
-    text = " ".join(text.split())
-    if not text or len(text) > limit or not all(ch.isprintable() for ch in text):
-        return None
-    if not any(unicodedata.category(ch)[0] in "LNPS" for ch in text):       # letters, digits, punctuation, symbols
-        return None
-    return text
 SETTINGS_SCHEMA = {
     "reduced_motion": ("system", "on", "off"),
     "graphics_quality": ("low", "balanced", "high"),
@@ -335,6 +319,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         value = body[key]
         if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
             raise ApiError(400, "request.invalid_field", "Field %s must be an integer" % key, "/" + key)
+        if kind is int and not (-2 ** 63 <= value < 2 ** 63):       # past what the database stores: a 400, not a 500
+            raise ApiError(400, "request.invalid_field", "Field %s is out of range" % key, "/" + key)
         if not isinstance(value, kind):
             raise ApiError(400, "request.invalid_field", "Field %s has the wrong type" % key, "/" + key)
         return value
@@ -536,6 +522,10 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         except compiler.CompileError as exc:
             first = next((d for d in exc.diagnostics if d["severity"] == "error"), exc.diagnostics[0])
             raise ApiError(422, "validation.failed", first["message"], first.get("path"), {"diagnostics": exc.diagnostics})
+        except compiler.PackageError as exc:          # mapped, never a 500 (API-2)
+            raise ApiError(409 if exc.code == "package.in_use" else 500, exc.code, str(exc))
+        except OSError as exc:
+            raise ApiError(503, "package.io", "The draft package could not be written (%s). Try again." % exc.__class__.__name__)
         return rev, out["path"], out["manifest_hash"]
 
     # ---- health, capabilities, diagnostics ------------------------------------------------------------------
@@ -560,7 +550,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             "modules": [dict(m, support=reg["support"][m["id"]], config_fields=config_fields.get(m["id"], {}),
                              default_config=director.MODULE_DEFAULTS.get(m["id"], {})) for m in reg["modules"].values()],
             "world_fields": {k: world_props[k] for k in ("seed", "size_m", "biome", "elevation_m", "vegetation_density", "lighting")},
-            "rule_options": {"event": rule_props["event"]["enum"], "condition": rule_props["condition"]["properties"]["type"]["enum"],
+            # Events the runtime does not raise yet (timers) are not offered: a rule on them would never fire.
+            "rule_options": {"event": [e for e in rule_props["event"]["enum"] if e not in semantic.UNSUPPORTED_EVENTS], "condition": rule_props["condition"]["properties"]["type"]["enum"],
                              "action": rule_props["action"]["properties"]["type"]["enum"], "frequency": rule_props["frequency"]["enum"]},
             "objective_types": contract_schema("game")["properties"]["objectives"]["items"]["properties"]["type"]["enum"],
             "templates": director.TEMPLATES,
@@ -624,7 +615,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         prompt = field(body, "prompt", str)
         if not (1 <= len(prompt.strip()) <= 2000):
             raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
-        read = interpreter.interpret(prompt, {})
+        # hosted=False: a cached or local reading only. The match never starts a billed model call (API-8); Review
+        # makes the one hosted read when the builder opens it.
+        read = interpreter.interpret(prompt, {}, False)
         # Only what the description asked for steers the match. A default the interpreter filled in is not a request.
         asked = presets.asked_fields(read.get("interpreted", []))
         found = presets.match(read.get("params", {}), asked=asked)
@@ -826,7 +819,7 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         for name, value in choices.items():
             if name not in allowed:
                 raise ApiError(400, "request.unknown_field", "Unknown choice %s" % name, "/choices/" + str(name)[:40])
-            if value not in allowed[name]:
+            if not isinstance(value, str) or value not in allowed[name]:
                 raise ApiError(400, "request.invalid_field", "%s is not a %s Kiln can build. Choose one of: %s"
                                % (str(value)[:40], name, ", ".join(sorted(allowed[name]))), "/choices/" + name)
         return choices
@@ -1003,11 +996,13 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         diags: list[dict] = []
         if new_spec is not None:
             diags = require_valid(dict(new_spec, id=project_id, revision=current["revision"] + 1))
-        rev = store.append_revision(owner, project_id, expected, new_spec or {}, summary, kind, content_from)
-        response = {"revision": rev["revision"], "summary": rev["summary"], "kind": rev["kind"], "spec": rev["spec"],
+        def respond(rev: dict) -> dict:
+            return {"revision": rev["revision"], "summary": rev["summary"], "kind": rev["kind"], "spec": rev["spec"],
                     "diagnostics": diags, "history": store.history_state(owner, project_id)}
-        store.idempotent_put(owner, scope + ":" + project_id, key, req_hash, 200, response)
-        return response
+        # The replay record is written in the revision's own transaction (API-4).
+        rev = store.append_revision(owner, project_id, expected, new_spec or {}, summary, kind, content_from,
+                                    remember=(scope + ":" + project_id, key, req_hash, respond))
+        return respond(rev)
 
     @app.post("/projects/{project_id}/commands")
     def post_command(project_id: str, request: Request):
@@ -1135,6 +1130,45 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             result["relayout"] = info["relayout"]
         return result
 
+    @app.post("/projects/{project_id}/director/apply")
+    def apply_director(project_id: str, request: Request):
+        """A Director proposal is applied as one change: every command or none, one revision, one undo (ENG-4, WEB-5).
+        It is checked as a whole first, exactly as the dry run checked it."""
+        owner = request.state.owner
+        body = body_of(request)
+        only(body, "commands", "expected_revision", "idempotency_key")
+        key = field(body, "idempotency_key", str)
+        expected = field(body, "expected_revision", int)
+        listed = body.get("commands")
+        if not isinstance(listed, list) or not 1 <= len(listed) <= 20:
+            raise ApiError(400, "request.invalid_field", "Send 1 to 20 commands", "/commands")
+        store.get_project(owner, project_id)
+        batch = []
+        for i, cmd in enumerate(listed):
+            if not isinstance(cmd, dict) or set(cmd) - {"command", "parameters"}:
+                raise ApiError(400, "request.invalid_field", "Each command has only a command name and its parameters", "/commands/%d" % i)
+            full = {"command": cmd.get("command"), "command_version": 1, "project_id": project_id, "expected_revision": expected,
+                    "idempotency_key": key, "parameters": cmd.get("parameters")}
+            try:
+                commands.validate_command(full)
+            except commands.CommandError as exc:
+                raise ApiError(400, exc.code, exc.message, "/commands/%d%s" % (i, exc.path), {"diagnostics": exc.diagnostics})
+            if full["command"] == "revision.restore":
+                raise ApiError(400, "request.invalid_field", "A restore is not part of a Director change", "/commands/%d" % i)
+            batch.append(full)
+
+        def build(current: dict):
+            spec = current["spec"]
+            try:
+                for full in batch:
+                    spec = commands.apply(spec, full)
+            except commands.CommandError as exc:
+                raise ApiError(422, exc.code, exc.message, exc.path)
+            return spec, commands.describe_change(current["spec"], spec, batch[-1]) if len(batch) == 1 \
+                else "; ".join(commands.summarise(c) for c in batch), "edit", None
+
+        return mutate(owner, project_id, "director", key, canonical_hash({"commands": listed, "expected_revision": expected}), expected, build)
+
     @app.post("/projects/{project_id}/director")
     def project_director(project_id: str, request: Request):
         owner = request.state.owner
@@ -1177,15 +1211,12 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         if project["current_revision"] != expected:
             raise Conflict("revision.conflict", "The project changed since revision %d (now %d)" % (expected, project["current_revision"]),
                            {"expected_revision": expected, "current_revision": project["current_revision"]})
-        unfinished = [j for j in store.unfinished_jobs() if j["owner"] == owner]
         existing = next((j for j in store.list_jobs(owner, project_id) if j["idempotency_key"] == key), None)
         if existing is None:
-            # One build per revision. A build of this revision that is still going is returned as it is. A revision
-            # whose content is already built (and checked, where a check can run) is not built again unless the
-            # request says rebuild: the finished job is returned. Either way nothing new is queued or counted.
-            running = store.open_job(owner, project_id, expected)
-            if running is not None:
-                return _json(200, dict(running, reused="running"))
+            # One build per revision. A build of this revision that is still going is returned as it is (store.create_job
+            # decides that, with the limit below, in one transaction). A revision whose content is already built (and
+            # checked, where a check can run) is not built again unless the request says rebuild: the finished job is
+            # returned. Either way nothing new is queued or counted.
             build = None if rebuild else store.build_for(owner, project_id, expected)
             if build is not None and build["runtime_version"] == RUNTIME_VERSION and \
                     (settings.data_dir / "releases" / build["manifest_hash"]).is_dir() and \
@@ -1193,9 +1224,10 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                 done = store.job_for_release(owner, build["id"])
                 if done is not None:
                     return _json(200, dict(done, reused="built"))
-            if len(unfinished) >= MAX_UNFINISHED_PER_OWNER:
-                raise ApiError(429, "quota.jobs", "At most %d generation jobs can be queued or running at once" % MAX_UNFINISHED_PER_OWNER)
-        job, created = store.create_job(owner, project_id, expected, key)
+        try:
+            job, created = store.create_job(owner, project_id, expected, key, MAX_UNFINISHED_PER_OWNER)
+        except Busy as exc:
+            raise ApiError(429, exc.code, exc.message)
         if created:
             runner.enqueue(job["id"], owner)
         return _json(202 if created else 200, job)

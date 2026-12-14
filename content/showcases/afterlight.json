@@ -5,7 +5,7 @@
   "runtime_version": "0.1.1",
   "title": "Afterlight",
   "genre": "survival",
-  "description": "The light is going and the forest is getting cold. Gather stone, fibre and wood, craft a camp kit, carry it to the clearing and light the campfire before dark.",
+  "description": "The light is going. Gather stone, fibre and wood, craft a camp kit, carry it to the clearing and light the campfire before time runs out.",
   "world": {
     "seed": 408127,
     "generator_version": "0.1.0",

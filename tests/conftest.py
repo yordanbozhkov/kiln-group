@@ -29,6 +29,24 @@ def has_godot() -> bool:
 requires_godot = pytest.mark.skipif(not has_godot(), reason="Godot runtime not installed (.tools/godot)")
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "godot: starts the real Godot runtime. Skipped without .tools/godot; deselect "
+                                       "with -m \"not godot\" (CI does) instead of matching test names.")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Every test that starts Godot carries the godot marker: those with the requires_godot skip, and those that use a
+    runtime-enabled API (which also get the skip, so they never fail on a machine without Godot)."""
+    for item in items:
+        uses_runtime = "api_runtime" in getattr(item, "fixturenames", ())
+        skips = any(m.name == "skipif" and ("Godot" in str(m.kwargs.get("reason", "")) or "exported Windows player" in str(m.kwargs.get("reason", "")))
+                    for m in item.iter_markers())
+        if uses_runtime or skips:
+            item.add_marker(pytest.mark.godot)
+        if uses_runtime and not skips:
+            item.add_marker(requires_godot)
+
+
 @pytest.fixture(autouse=True)
 def _no_hosted_ai(monkeypatch):
     """Tests never call a hosted model, even if the developer's shell turned the hosted interpreter on."""

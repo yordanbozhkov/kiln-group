@@ -7,6 +7,10 @@ signal finished(result: Dictionary)
 
 const STEP_LIMIT_M := 1.3
 const OBJECTIVE_TIMEOUT_S := 300.0
+# A scripted player is faster and steadier than a person. Kiln Check passes only if it finished with room to spare,
+# so a game it barely survives is not called playable (RT-12).
+const MIN_TIME_LEFT_SHARE := 0.25    # at least a quarter of the time limit left
+const MIN_HEALTH_SHARE := 0.2        # never below a fifth of full health
 const MAX_OBTAIN_DEPTH := 6        # a tool that needs a tool that needs a tool ... stops here
 
 var game: Node3D
@@ -406,6 +410,11 @@ func _run() -> void:
 			break
 	if s.failed:
 		result["errors"].append("the session failed: %s" % ("the time limit ran out" if s.fail_reason == "time" else "the player was defeated"))
+	elif s.objectives.all_complete() and result["errors"].is_empty():
+		if s.time_limit_s > 0.0 and s.time_left() < s.time_limit_s * MIN_TIME_LEFT_SHARE:
+			result["errors"].append("too little time to spare: %d of %d seconds left; a person would likely run out" % [int(s.time_left()), int(s.time_limit_s)])
+		if s.attributes != null and _min_health != INF and _min_health < s.attributes.max_health("player") * MIN_HEALTH_SHARE:
+			result["errors"].append("too little health to spare: down to %d of %d; a person would likely be defeated" % [int(_min_health), int(s.attributes.max_health("player"))])
 	result["ok"] = s.objectives.all_complete() and result["errors"].is_empty()
 	result["sim_seconds"] = snappedf(s.clock, 0.01)
 	result["completed"] = s.completed

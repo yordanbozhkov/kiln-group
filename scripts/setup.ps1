@@ -121,14 +121,21 @@ if ($runWeb -and (Test-Path (Join-Path $WebDir 'package.json'))) {
 # --- Godot project import (creates .godot cache so first launch is fast) -------------------------------------
 if ($runTools -and (Test-Path (Join-Path $RuntimeProjectDir 'project.godot'))) {
     Write-Step 'Importing Godot project (headless)'
-    & $GodotConsoleExe --headless --path $RuntimeProjectDir --import 2>&1 | Out-Null
+    Invoke-QuantaNative { & $GodotConsoleExe --headless --path $RuntimeProjectDir --import 2>&1 | Out-Null }
 }
 
+$seeded = $false
 # --- Seed showcase projects and releases ---------------------------------------------------------------------
 if ($full -and (Test-Path (Join-Path $RepoRoot 'scripts\seed.py'))) {
     Write-Step 'Seeding showcase projects and local releases'
     & $VenvPython (Join-Path $RepoRoot 'scripts\seed.py') --data-dir $DataDir
-    if ($LASTEXITCODE -ne 0) { throw "seed failed ($LASTEXITCODE)" }
+    # The showcases are examples, not part of the program. A slow or unusual PC can miss Kiln Check's time limit; that
+    # must not leave setup unfinished, or every start would run the whole setup again.
+    $seeded = $LASTEXITCODE -eq 0
+    if (-not $seeded) {
+        Write-Warning ("Not every showcase game could be built (seed exit $LASTEXITCODE; the lines above say which). Kiln itself " +
+            'is installed and works. Run scripts\setup.ps1 again later to retry the showcases.')
+    }
 }
 
 Write-Step 'Versions'
@@ -145,7 +152,7 @@ if (-not $full -and $previousMarker -and $previousMarker.fingerprint) {
 if (-not $full -and -not $previousMarker) {
     Write-Warning 'Only some setup steps ran and no earlier completed setup is recorded, so no completion marker was written. Run scripts\setup.ps1 without -Only.'
 } else {
-    $stepsRun = @(if ($full) { 'tools', 'python', 'web', 'import', 'seed' } else { $Only })
+    $stepsRun = @(if ($full) { 'tools', 'python', 'web', 'import'; if ($seeded) { 'seed' } } else { $Only })
     Write-QuantaSetupMarker -Path $SetupMarker -Fingerprint $fingerprint -Installed $installed -Groups $groups -Steps $stepsRun
 }
 Write-Step 'Setup complete. Start with: powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 (or double-click Start Kiln.cmd)'

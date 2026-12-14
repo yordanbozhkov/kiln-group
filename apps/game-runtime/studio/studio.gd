@@ -797,6 +797,32 @@ func _set_placing(on: bool) -> void:
 	hint_label.text = "Click on the ground in the view to place it. Esc cancels." if on else TOOL_HINTS[tool]
 
 
+## A point in the view near `centre` whose ground is at least 3 m from every object and 10 m from every generated
+## structure (used by the self-test, so a placement check never depends on where the world happened to put things).
+func _clear_ground_point(centre: Vector2) -> Vector2:
+	var best := centre
+	var best_gap := -1.0
+	for dy: float in [40.0, 80.0, 0.0, 120.0, -40.0]:
+		for dx: float in [60.0, -60.0, 0.0, 140.0, -140.0, 220.0, -220.0]:
+			var screen := centre + Vector2(dx, dy)
+			var g: Variant = _ground_under(screen)
+			if g == null:
+				continue
+			var p := Vector2((g as Vector3).x, (g as Vector3).z)
+			var gap := INF
+			for e: Dictionary in spec["entities"]:
+				gap = minf(gap, p.distance_to(Vector2(float(e["position"][0]), float(e["position"][2]))))
+			for s: Dictionary in pkg.world["structures"]:
+				var c: Array = s["position_cm"]
+				gap = minf(gap, p.distance_to(Vector2(float(c[0]), float(c[2])) / 100.0) - 7.0)
+			if gap >= 3.0:
+				return screen
+			if gap > best_gap:
+				best_gap = gap
+				best = screen
+	return best
+
+
 ## Places the chosen asset where `screen` meets the ground (the view centre when no point is given).
 func _place_asset(screen: Vector2 = Vector2(-1, -1)) -> bool:
 	var picked := asset_list.get_selected_items()
@@ -1439,11 +1465,19 @@ func _run_selftest() -> void:
 		_cam_yaw = 0.0
 		_focus_on(Vector3(float(s[0]) / 100.0 + 5.0, float(s[1]) / 100.0, float(s[2]) / 100.0 + 5.0), 12.0)
 		await get_tree().process_frame
+		var idle := 0
+		while _busy and idle < 900:
+			await get_tree().process_frame
+			idle += 1
 		var count: int = spec["entities"].size()
-		# Click-to-place through real mouse events: toggle "Place by clicking", then click on the ground.
+		# Click-to-place through real mouse events: toggle "Place by clicking", then click on the ground. The click
+		# point is chosen clear of every object and generated structure, so the world's own layout cannot refuse it.
 		var vs := get_viewport().get_visible_rect().size
-		var click := Vector2((LEFT_W + vs.x - RIGHT_W) / 2.0 + 60.0, (TOP_H + vs.y - BOTTOM_H) / 2.0 + 40.0)
+		var click := _clear_ground_point(Vector2((LEFT_W + vs.x - RIGHT_W) / 2.0, (TOP_H + vs.y - BOTTOM_H) / 2.0))
 		var aim: Variant = _ground_under(click)
+		var known := {}
+		for e: Dictionary in spec["entities"]:
+			known[e["id"]] = true
 		_set_placing(true)
 		for pressed: bool in [true, false]:
 			var ev := InputEventMouseButton.new()
@@ -1454,14 +1488,15 @@ func _run_selftest() -> void:
 			Input.parse_input_event(ev)
 			await get_tree().process_frame
 		var waited := 0
-		while (spec["entities"].size() == count or _busy or String(_entity(selected).get("asset_id", "")) != "builtin.crate") and waited < 900:
+		while (spec["entities"].size() == count or _busy or known.has(selected)) and waited < 900:
 			await get_tree().process_frame
 			waited += 1
-		var placed: bool = spec["entities"].size() == count + 1 and world.entity_nodes.has(selected)
+		var placed: bool = spec["entities"].size() == count + 1 and not known.has(selected) and world.entity_nodes.has(selected)
 		var at: Array = _entity(selected).get("position", [0, 0, 0])
+		var last := diag_list.get_item_text(diag_list.item_count - 1) if diag_list.item_count > 0 else ""
 		_check("clicking on the ground places the catalogue asset there", placed and not _placing and aim != null
 			and Vector2(float(at[0]), float(at[2])).distance_to(Vector2((aim as Vector3).x, (aim as Vector3).z)) < 0.3,
-			"%s at revision %d" % [selected, revision])
+			"%s at revision %d; last message: %s" % [selected, revision, last])
 		await _shot("native-editor-03-placed")
 		if placed:
 			var new_id := selected
