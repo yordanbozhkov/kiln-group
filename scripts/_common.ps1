@@ -199,6 +199,19 @@ function Read-QuantaSetupMarker([string]$Path = $SetupMarker) {
     try { Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null }
 }
 
+function Test-QuantaVenvMoved([string]$Root) {
+    # The Python environment records the absolute folder of its interpreter. After the program folder is moved or
+    # renamed that folder is gone (or belongs to another copy), and nothing in the environment starts.
+    $cfg = Join-Path $Root '.venv\pyvenv.cfg'
+    if (-not (Test-Path -LiteralPath $cfg)) { return $false }
+    $line = @(Get-Content -LiteralPath $cfg | Where-Object { $_ -match '^\s*home\s*=' }) | Select-Object -First 1
+    if (-not $line) { return $false }
+    $recorded = ($line -replace '^\s*home\s*=\s*', '').Trim()
+    if (-not $recorded) { return $false }
+    $expected = (Join-Path $Root '.tools\python').TrimEnd('\') + '\'
+    return (-not (Test-Path -LiteralPath $recorded)) -or (-not $recorded.StartsWith($expected, [System.StringComparison]::OrdinalIgnoreCase))
+}
+
 function Get-QuantaSetupDrift($Marker, $Fingerprint) {
     # Names of the setup steps whose inputs changed since the marker was written (all of them without a marker).
     $steps = @()

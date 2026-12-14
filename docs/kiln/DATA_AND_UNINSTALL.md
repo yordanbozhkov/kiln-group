@@ -40,8 +40,9 @@ finds it. If your data is inside the old program folder, move it first (above), 
 `-DataDir <old folder>\.quanta`. Before the database is changed by a newer version, Kiln copies it to
 `<data folder>\backups` and keeps the newest three copies.
 
-If you move the program folder itself, run `scripts\setup.ps1` again: the Python environment remembers its old
-location.
+If you move or rename the program folder itself, the Python environment still points at the old place. The next
+start notices and rebuilds it (this needs the internet unless the packages are still in the local cache). The check
+was tried on test folders; a rebuild after a real move has not been tried.
 
 ## Offline use
 

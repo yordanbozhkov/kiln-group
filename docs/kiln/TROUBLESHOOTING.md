@@ -38,7 +38,8 @@ reproduced on a managed or corporate computer.
 - **A port is in use.** Start with other ports: `scripts\dev.ps1 -ApiPort 8781 -WebPort 3011`.
 - **It was running before a crash or restart.** A leftover process record no longer blocks a start: the record is
   checked against the processes' start times.
-- **After moving the program folder.** Run `scripts\setup.ps1` again.
+- **After moving or renaming the program folder.** The next start rebuilds the Python environment by itself. If it
+  does not, run `scripts\setup.ps1 -Only python`.
 
 ## A game does not start
 
