@@ -19,10 +19,20 @@ One page. Every step is run by a person; none is automated yet. A build that ski
 
 ## Packaging
 
-8. Tag the commit: `git tag v<version>` (for example `v0.1.0`).
+8. Tag the commit: `git tag v<version>` (for example `v0.1.0`). Until step 5 has been done on a second PC, tag a
+   release candidate instead, `v<version>-rc.<n>` (for example `v0.1.0-rc.1`), with VERSION left as it is.
 9. `scripts\package.ps1 -Ref v<version>` writes `build\package\Kiln-<version>-<commit>.zip` and its `.sha256`.
    The zip holds the committed files only, without `artifacts\`. It is a source tree started with
    `Start Kiln.cmd`; it is not an installer and it is not signed.
+9b. `scripts\installer.ps1` writes `build\installer\Kiln-Setup-<version>-<commit>.exe` and its `.sha256`: the
+    same committed files plus the exported player (`build\windows`), installed for the current user without
+    administrator rights into `%LOCALAPPDATA%\Programs\Kiln`, with Start menu entries and an uninstaller that keeps
+    the data folder. It refuses uncommitted changes and re-runs `scripts\export.ps1` when the player was not
+    exported from the same commit. Inno Setup is downloaded once (pinned, checksum and publisher signature checked).
+9c. Signing: Kiln has no certificate of its own. With one, run
+    `scripts\installer.ps1 -Thumbprint <thumbprint> -TimestampUrl <your CA's timestamp address>` (or `-PfxPath`
+    with the password in `KILN_SIGN_PFX_PASSWORD`): the player, Setup and the uninstaller are then signed. Without a
+    certificate the installer is unsigned and Windows SmartScreen warns; tell testers so.
 10. Unpack the zip into an empty folder on a clean Windows account and run `Start Kiln.cmd`. Record the time to the
     first screen and whether the download step worked. A warm cache does not count.
 

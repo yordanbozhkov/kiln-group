@@ -1,7 +1,9 @@
-# Hosting foundations: design, not built
+# Hosting foundations: design, with step 1 built behind a switch
 
-Status: a design written on 2026-12-14 in answer to review findings R-225 to R-232 and R-224. **None of it is
-implemented.** Kiln today is a single-user program on one computer. This page exists so that the local shortcuts
+Status: a design written on 2026-12-14 in answer to review findings R-225 to R-232 and R-224. **Step 1 (identity) is
+built and tested, but switched off** (`QUANTA_AUTH=oidc` turns it on; see "Step 1 as built" below). Steps 2 to 4 are
+not built, and the API still refuses to start in any environment but local development, so Kiln cannot be hosted
+yet. Kiln today is a single-user program on one computer. This page exists so that the local shortcuts
 are not mistaken for the hosted design, and so the order of work is agreed before any sharing feature is started.
 Nothing here is a promise of dates. "Kiln" is a working name.
 
@@ -40,8 +42,35 @@ only after step 4.
   in addition to `SameSite` and an `Origin` check. The existing `Idempotency-Key` handling stays as it is.
 - Authorisation stays where it is today, in the store: every query takes the owner and returns "not found" for
   another person's row. The tests that prove this for the second local token become the template.
-- Ages and consent: who may hold an account is an owner decision (finding R-239) and a legal one. Until it is
-  made, no account system is built.
+- Ages and consent (finding R-239): the owner decided on 2026-12-14 that accounts are for adults, 18 and over, to
+  start with. A new account can do nothing until its holder confirms they are 18 or older; only the time of that
+  confirmation is stored, never a birth date. Whether a confirmation is enough for the chosen countries, or an age
+  check by a provider is needed, is a legal question for the privacy and terms review below.
+
+#### Step 1 as built (2026-12-14)
+
+- `quanta_api/accounts.py`: OpenID Connect authorization code flow with PKCE (S256), `state` bound to the browser by
+  a `__Host-` cookie and usable once, `nonce`, and checks of the ID token's issuer, audience, authorised party,
+  expiry, issue time, nonce and subject. The ID token comes straight from the provider's token endpoint over TLS,
+  which OpenID Connect Core 1.0 section 3.1.3.7 accepts in place of a signature check; tokens marked unsigned
+  (`alg: none`) are refused anyway. Kiln asks only for the `openid` scope and keeps only issuer and subject.
+- Store migration 4: `users` (id, status `pending_age` or `active`, created, adult confirmed at), `identities`
+  (issuer, subject, user), `sessions` (hash of the session id, user, CSRF token, expiry, revoked) and `sign_ins`
+  (hash of the state, nonce, PKCE verifier, expiry). Session ids and states are stored only as hashes.
+- Routes: `GET /auth/login`, `GET /auth/callback`, `GET /auth/me` (who is signed in, and the CSRF token for the
+  page), `POST /auth/confirm-adult` (`{"confirm_18_or_older": true}`), `POST /auth/logout`.
+- With accounts on, every other route needs a live session; every change needs the `X-Kiln-CSRF` header; an
+  account waiting for the adult confirmation reaches only the three `/auth/me|confirm-adult|logout` routes; the
+  per-run bearer token is not accepted at all. The owner of every row is the user's id, so the existing per-owner
+  authorisation in the store keeps one person's work from another (tests/test_accounts.py proves it, with a fake
+  provider in the same process).
+- Settings: `QUANTA_AUTH=oidc`, `QUANTA_OIDC_ISSUER`, `QUANTA_OIDC_CLIENT_ID`, `QUANTA_OIDC_CLIENT_SECRET`,
+  `QUANTA_OIDC_REDIRECT_URI` (this API's `/auth/callback`), `QUANTA_OIDC_AFTER_LOGIN_URL`. Only `https` addresses are
+  accepted, except on the loopback address for a local test provider.
+- Not done yet in step 1: the `owner_id` foreign keys (rows still carry the owner as text, now a user id); owners for
+  `saves`, `assets` and `usage`; the web app's sign-in screens (the web app still uses the local relay); account
+  deletion and data export; choosing a provider. A hosted deployment would serve the API under the web app's own
+  origin through a reverse proxy, so the session cookie is same-origin and the API still sends no CORS headers.
 
 ### 2. Data (R-230, R-231)
 
@@ -83,6 +112,7 @@ only after step 4.
 - The API grants no cross-origin access, accepts only its own loopback host, and child processes get an
   allowlisted environment.
 - This page.
+- Step 1 (identity), built behind `QUANTA_AUTH=oidc` as described above.
 
 ## What this page does not cover
 

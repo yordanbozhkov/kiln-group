@@ -163,7 +163,7 @@ export default function DocsPage() {
           <li>Enemies are one experimental sentry drone that moves in straight lines. Survival needs and building shelters are planned, not built.</li>
           <li>The scene editor can select, move, rotate, scale, add and delete objects, with undo and redo. It cannot reshape the ground.</li>
         </ul>
-        <p className="small muted">Building Kiln itself? The <a className="link" href="/docs/components">component preview</a> shows every game-style component in each state, on sample data.</p>
+        <p className="small muted">Building Kiln itself? The <Link className="link" href="/docs/components">component preview</Link> shows every game-style component in each state, on sample data.</p>
       </div>
     </div>
   );

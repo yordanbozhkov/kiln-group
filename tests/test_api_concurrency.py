@@ -99,7 +99,7 @@ def test_migration_closes_duplicate_open_builds(tmp_path):
     db.commit()
     db.close()
     store = Store(path)
-    assert store.schema_version() == 3
+    assert store.schema_version() == 4            # 3: one open build per revision; 4: accounts
     assert [store.job_state("j-0"), store.job_state("j-1")] == ["queued", "cancelled"]
     store.close()
 

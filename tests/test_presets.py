@@ -372,7 +372,7 @@ def test_project_from_before_presets_is_origin_blank(tmp_path):
     db.commit()
     db.close()
     old = Store(db_path)                       # still at schema 1 if we stop the migration list there
-    assert old.schema_version() == 3            # opening migrates (3: one open build per revision)
+    assert old.schema_version() == 4            # opening migrates (3: one open build per revision; 4: accounts)
     old.create_project("local-dev", "p-0ld000000000", "Old forest", spec, {"kind": "template", "template_id": "forest-survival", "provider": "local-deterministic"})
     old.close()
     with TestClient(create_app(settings)) as client:
@@ -383,7 +383,7 @@ def test_project_from_before_presets_is_origin_blank(tmp_path):
         listed = api.get("/projects").json()["projects"][0]
         assert listed["new_game"]["origin"] == "blank"
         assert api.post("/projects/p-0ld000000000/director", {"text": "make it dusk"}, idem=False).json().get("preset_changes") is None
-        assert api.get("/diagnostics").json()["database_schema"] == 3
+        assert api.get("/diagnostics").json()["database_schema"] == 4
 
 
 def test_new_game_events_are_recorded_locally(api):

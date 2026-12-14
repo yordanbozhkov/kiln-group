@@ -13,29 +13,8 @@ machine is not here either: see [Missing texts](#missing-texts). Development-onl
 These texts are **not in this folder** because no file on this machine holds them. To settle one, put the text in
 `LICENSES/added/` under the name given and run the script again; it never writes these itself.
 
-Must be added before any distribution:
-
-- **Godot export templates (optional) 4.7.2.stable.** The export templates hold only engine binaries. An exported game
-  is the Godot engine, so it must show the engine's licence and third-party notices itself. Add as
-  `added/tool-godot-export-templates-4.7.2.stable.txt`.
-- **client-only 0.0.1 (npm).** The installed package holds no licence file; its metadata declares `MIT`. Add as
-  `added/npm-client-only-0.0.1.txt`.
-- **Mozilla Public License, version 1.1 (for `@img/sharp-win32-x64` 0.35.6).** Needed because these libraries are
-  under it: cairo. This text is not in the package and was not found in any licence file collected from this machine.
-  Add as `added/MPL-1.1.txt`.
-- **Copyright and licence notices of the other libraries inside `@img/sharp-win32-x64` 0.35.6.** The package states
-  their licences in its README but ships none of their notices: aom, cgif, expat, fontconfig, freetype, harfbuzz,
-  highway, lcms, libarchive, libffi, libimagequant, libnsgif, libpng, libtiff, libultrahdr, libwebp, libxml2, mozjpeg,
-  pixman, zlib-ng. Add as `added/sharp-libvips-third-party-notices.txt`.
-- **Source offer for the LGPL libraries inside `@img/sharp-win32-x64` 0.35.6.** The LGPL asks that recipients can get
-  the source of these libraries (fribidi, glib, libexif, libheif, librsvg, libvips, pango, proxy-libintl). Nothing in
-  the installed tree says where; record it (they are built by the sharp-libvips project). Add as
-  `added/sharp-libvips-source.txt`.
-
 Lower priority (setup-only tools and compiled-in components):
 
-- **uv 0.13.15.** The uv download holds only executables: no licence file is in `.tools/uv`. Add as
-  `added/tool-uv-0.13.15.txt`.
 - **Licence texts of the 38 components listed in the bill of materials of jiter 0.19.0 (python).** The compiled wheel
   lists them in its `sboms/` file but ships only its own licence text. Add as
   `added/python-jiter-0.19.0-components.txt`.
@@ -54,18 +33,25 @@ Files in `LICENSES/added/` were supplied by a person, not collected by the scrip
 |---|---|
 | [`added/GPL-3.0.txt`](added/GPL-3.0.txt) | GNU General Public License, version 3 (for `@img/sharp-win32-x64` 0.35.6) |
 | [`added/LGPL-3.0.txt`](added/LGPL-3.0.txt) | GNU Lesser General Public License, version 3 (for `@img/sharp-win32-x64` 0.35.6) |
+| [`added/MPL-1.1.txt`](added/MPL-1.1.txt) | Mozilla Public License, version 1.1 (for `@img/sharp-win32-x64` 0.35.6) |
+| [`added/npm-client-only-0.0.1.txt`](added/npm-client-only-0.0.1.txt) | client-only 0.0.1 (npm) |
+| [`added/sharp-libvips-source.txt`](added/sharp-libvips-source.txt) | Source offer for the LGPL libraries inside `@img/sharp-win32-x64` 0.35.6 |
+| [`added/sharp-libvips-third-party-notices.txt`](added/sharp-libvips-third-party-notices.txt) | Copyright and licence notices of the other libraries inside `@img/sharp-win32-x64` 0.35.6 |
 | [`added/tool-godot-4.7.2-stable.txt`](added/tool-godot-4.7.2-stable.txt) | Godot Engine 4.7.2-stable |
+| [`added/tool-godot-export-templates-4.7.2.stable.txt`](added/tool-godot-export-templates-4.7.2.stable.txt) | Godot export templates (optional) 4.7.2.stable |
+| [`added/tool-uv-0.13.15.txt`](added/tool-uv-0.13.15.txt) | uv 0.13.15 |
 
 ## Toolchain
 
 | Component | Version | Licence (as declared) | Role | Text |
 |---|---|---|---|---|
 | Godot Engine | 4.7.2-stable | MIT | runs the product | [`added/tool-godot-4.7.2-stable.txt`](added/tool-godot-4.7.2-stable.txt) |
-| Godot export templates (optional) | 4.7.2.stable | MIT | ships with exported games | **missing** (see Missing texts) |
+| Godot export templates (optional) | 4.7.2.stable | MIT | ships with exported games | [`added/tool-godot-export-templates-4.7.2.stable.txt`](added/tool-godot-export-templates-4.7.2.stable.txt) |
 | Node.js | 26.15.0 | MIT | runs the product | [`tool-nodejs-26.15.0.txt`](tool-nodejs-26.15.0.txt) |
 | npm (bundled with Node.js) | 11.21.3 | Artistic-2.0 | setup only | [`tool-npm-11.21.3.txt`](tool-npm-11.21.3.txt) |
 | CPython | 3.13.18 | PSF-2.0 | runs the product | [`tool-cpython-3.13.18.txt`](tool-cpython-3.13.18.txt) |
-| uv | 0.13.15 | to confirm (the uv project states Apache-2.0 OR MIT) | setup only | **missing** (see Missing texts) |
+| uv | 0.13.15 | to confirm (the uv project states Apache-2.0 OR MIT) | setup only | [`added/tool-uv-0.13.15.txt`](added/tool-uv-0.13.15.txt) |
+| Inno Setup (optional) | 6.7.4 | Inno Setup License | ships with exported games | [`tool-innosetup-6.7.4.txt`](tool-innosetup-6.7.4.txt) |
 
 ## Web application: npm packages (22)
 
@@ -83,7 +69,7 @@ then those of code it bundles (for example `next/dist/compiled/`).
 | @swc/helpers | 0.5.24 | Apache-2.0 | [`npm-swc-helpers-0.5.24.txt`](npm-swc-helpers-0.5.24.txt) | 1 |
 | baseline-browser-mapping | 2.11.44 | Apache-2.0 | [`npm-baseline-browser-mapping-2.11.44.txt`](npm-baseline-browser-mapping-2.11.44.txt) | 1 |
 | caniuse-lite | 1.0.30001833 | CC-BY-4.0 | [`npm-caniuse-lite-1.0.30001833.txt`](npm-caniuse-lite-1.0.30001833.txt) | 1 |
-| client-only | 0.0.1 | MIT | **missing** (see Missing texts) | 0 |
+| client-only | 0.0.1 | MIT | [`added/npm-client-only-0.0.1.txt`](added/npm-client-only-0.0.1.txt) | 0 |
 | detect-libc | 2.1.2 | Apache-2.0 | [`npm-detect-libc-2.1.2.txt`](npm-detect-libc-2.1.2.txt) | 1 |
 | nanoid | 3.3.20 | MIT | [`npm-nanoid-3.3.20.txt`](npm-nanoid-3.3.20.txt) | 1 |
 | next | 16.5.1 | MIT | [`npm-next-16.5.1.txt`](npm-next-16.5.1.txt) | 133 |
@@ -194,7 +180,7 @@ Committed in this repository under `assets/fonts/`; the same text also sits next
 
 ## Not collected
 
-- 21 installed development-only packages (tests, type checking, browsers for tests): listed in DEPENDENCIES.md, texts
+- 23 installed development-only packages (tests, type checking, browsers for tests): listed in DEPENDENCIES.md, texts
   not copied.
-- 64 lockfile entries that are not installed here (builds for other platforms, optional groups).
+- 82 lockfile entries that are not installed here (builds for other platforms, optional groups).
 - The packages bundled inside npm itself (`.tools/node-*/node_modules/npm/node_modules/`): setup-time only.

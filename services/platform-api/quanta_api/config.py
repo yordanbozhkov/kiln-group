@@ -8,6 +8,8 @@ from pathlib import Path
 
 from quanta_engine import REPO_ROOT
 
+from .accounts import OidcConfig
+
 DEV_OWNER = "local-dev"
 
 
@@ -43,6 +45,10 @@ class Settings:
     extra_origins: tuple[str, ...] = ()
     extra_hosts: tuple[str, ...] = ()           # tests add "testserver"; a normal run accepts only its own loopback address
     environment: str = "development"
+    # "token": the per-run bearer token of the local build (one owner). "oidc": accounts with OpenID Connect sign-in
+    # (accounts.py); the bearer token is then not accepted at all.
+    auth: str = "token"
+    oidc: OidcConfig | None = None
     allowed_origins: tuple[str, ...] = field(init=False)
     allowed_hosts: tuple[str, ...] = field(init=False)
 
@@ -50,6 +56,10 @@ class Settings:
         if self.environment != "development":
             # The token->owner development identity must never be used for a hosted deployment.
             raise RuntimeError("Only the local development environment is implemented in this pre-alpha")
+        if self.auth not in ("token", "oidc"):
+            raise RuntimeError("auth must be 'token' or 'oidc', not %r" % self.auth)
+        if self.auth == "oidc" and self.oidc is None:
+            raise RuntimeError("auth 'oidc' needs the provider settings (QUANTA_OIDC_*)")
         self.data_dir = Path(self.data_dir).resolve()
         self.allowed_origins = tuple("http://%s:%d" % (h, self.web_port) for h in ("127.0.0.1", "localhost")) + tuple(self.extra_origins)
         self.allowed_hosts = tuple("%s:%d" % (h, self.port) for h in ("127.0.0.1", "localhost")) + tuple(self.extra_hosts)
@@ -90,6 +100,13 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        auth = os.environ.get("QUANTA_AUTH", "token")
+        oidc = None
+        if auth == "oidc":
+            oidc = OidcConfig(issuer=os.environ.get("QUANTA_OIDC_ISSUER", ""), client_id=os.environ.get("QUANTA_OIDC_CLIENT_ID", ""),
+                              client_secret=os.environ.get("QUANTA_OIDC_CLIENT_SECRET", ""),
+                              redirect_uri=os.environ.get("QUANTA_OIDC_REDIRECT_URI", ""),
+                              after_login_url=os.environ.get("QUANTA_OIDC_AFTER_LOGIN_URL", ""))
         token = os.environ.get("QUANTA_TOKEN", "")
         if len(token) < 32:
             raise RuntimeError("QUANTA_TOKEN must be set by the launcher (scripts/dev.ps1) to a random value of at least 32 characters")
@@ -105,4 +122,5 @@ class Settings:
             godot_console_exe=console if console.is_file() else None,
             capture_enabled=os.environ.get("QUANTA_CAPTURE", "1") != "0",
             play_exe=(REPO_ROOT / "build" / "windows" / "Kiln.exe") if os.environ.get("QUANTA_PLAYER") == "export" else None,
+            auth=auth, oidc=oidc,
         )

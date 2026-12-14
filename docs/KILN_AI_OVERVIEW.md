@@ -7,7 +7,9 @@
 This is the one document to read first. It explains what Kiln is, who it is for, what the finished product is meant
 to become, how the current build is put together, and the rules every change must follow. The user guide for running
 it is the [README](../README.md); the full history of how it got here (original specification package, build reports,
-decision log, review panel) is preserved in git at tag `pre-cleanup-2026-12-14`.
+decision log, review panel) is preserved in git at tag `pre-cleanup-2026-12-14`. That history was rewritten on
+2026-12-14 to drop ten generated evidence files and one line that named this computer and its user folder; nothing
+else in it changed (authors, messages and the order of commits are as they were).
 
 ---
 
@@ -106,8 +108,10 @@ or popularity, present concept art as engine output, or claim AI understanding w
                player · Kiln Check autopilot · capture · Kiln Studio editor · New game (native)
 ```
 
-Everything runs on **loopback**. There are no accounts, no cloud services, no billing, no telemetry and no public
-publishing in the current build.
+Everything runs on **loopback**. There are no cloud services, no billing, no telemetry and no public publishing in
+the current build. Accounts (OpenID Connect sign-in, server-side sessions, adults only) exist in the API but are off
+unless `QUANTA_AUTH=oidc` is set, and the API still refuses to run anywhere but local development; see
+[HOSTING_FOUNDATIONS](kiln/HOSTING_FOUNDATIONS.md).
 
 ### Components
 
@@ -194,9 +198,11 @@ Known limits (the honest list):
   items, objectives and rules come from the genre tables.
 - Content is thin: the presets reduce to a handful of quest chains; few ways to lose; two simple hostile types (a
   patrolling drone and a turret). Survival needs are hunger and warmth only, with no day/night cycle.
-- No installer and no signed player; Kiln runs from a source tree via scripts. Exported folders have never been run
-  on a second computer.
-- Windows only, English only, single local owner assumed throughout (config, schema, job queue).
+- A per-user Windows installer exists (`scripts\installer.ps1`, Inno Setup), and the player, Setup and uninstaller
+  can be signed (`scripts\sign.ps1`), but Kiln has no certificate yet, so builds are unsigned and SmartScreen warns.
+  Neither the installer nor an exported folder has been run on a second computer.
+- Windows only, English only. The local build has one owner; with accounts on, each row's owner is a user id, but
+  the job queue and rate limits are still in one process and the database is SQLite (hosting steps 2 to 4).
 - No moderation of text — acceptable on one PC, a blocker before any sharing.
 - Props are chunked and culled, small ones fade out and trees switch to a simpler version far away; frame rates have
   been measured on one PC only (`scripts/benchmark.py`), never on integrated graphics.

@@ -18,6 +18,7 @@ on this machine states. The licence texts are in [LICENSES/](LICENSES/README.md)
 | npm (bundled with Node.js) | 11.21.3 | Artistic-2.0 (see its `LICENSE`) | Installs the web packages during setup |
 | CPython | 3.13 pinned; 3.13.18 installed (managed by uv) | PSF-2.0 (see its `LICENSE.txt`, which also holds the licences of bundled components) | Runs the platform API, compiler and tests. **Runs the product** |
 | uv | 0.13.15 | to confirm (no licence file in `.tools/uv`; the uv project states Apache-2.0 OR MIT) | Installs Python and the Python packages during setup |
+| Inno Setup (optional) | 6.7.4 | Inno Setup License (see `.tools/innosetup/license.txt`) | Builds the Windows installer; its setup program is part of every installer it builds. **Ships with the installer** |
 
 ## Notes
 
@@ -78,7 +79,7 @@ on this machine states. The licence texts are in [LICENSES/](LICENSES/README.md)
 | typing-inspection | 0.4.5 | MIT | transitive; runtime (API) | yes |
 | uvicorn | 0.56.0 | BSD-3-Clause | direct; runtime (API) | yes |
 
-## npm packages (97)
+## npm packages (117)
 
 | Package | Version | Licence (as declared) | Use | Installed here |
 |---|---|---|---|---|
@@ -132,6 +133,25 @@ on this machine states. The licence texts are in [LICENSES/](LICENSES/README.md)
 | @next/swc-linux-x64-musl | 16.5.1 | MIT | transitive | no (other platform) |
 | @next/swc-win32-arm64-msvc | 16.5.1 | MIT | transitive | no (other platform) |
 | @next/swc-win32-x64-msvc | 16.5.1 | MIT | transitive | yes |
+| @oxlint/binding-android-arm-eabi | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-android-arm64 | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-darwin-arm64 | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-darwin-x64 | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-freebsd-x64 | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-arm-gnueabihf | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-arm-musleabihf | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-arm64-gnu | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-arm64-musl | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-ppc64-gnu | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-riscv64-gnu | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-riscv64-musl | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-s390x-gnu | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-x64-gnu | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-linux-x64-musl | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-openharmony-arm64 | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-win32-arm64-msvc | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-win32-ia32-msvc | 1.98.0 | MIT | transitive, development only | no (other platform) |
+| @oxlint/binding-win32-x64-msvc | 1.98.0 | MIT | transitive, development only | yes |
 | @playwright/test | 1.66.0 | Apache-2.0 | direct, development only | yes |
 | @swc/helpers | 0.5.24 | Apache-2.0 | transitive | yes |
 | @types/node | 26.6.12 | MIT | direct, development only | yes |
@@ -165,6 +185,7 @@ on this machine states. The licence texts are in [LICENSES/](LICENSES/README.md)
 | detect-libc | 2.1.2 | Apache-2.0 | transitive | yes |
 | nanoid | 3.3.20 | MIT | transitive | yes |
 | next | 16.5.1 | MIT | direct | yes |
+| oxlint | 1.98.0 | MIT | direct, development only | yes |
 | picocolors | 1.1.1 | ISC | transitive | yes |
 | playwright | 1.66.0 | Apache-2.0 | transitive, development only | yes |
 | playwright-core | 1.66.0 | Apache-2.0 | transitive, development only | yes |

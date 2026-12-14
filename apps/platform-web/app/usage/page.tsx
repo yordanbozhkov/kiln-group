@@ -8,7 +8,7 @@ import { JobStateBadge } from "@/components/JobProgress";
 import { useState } from "react";
 import { errorMessage } from "@/lib/api";
 import { titleCase } from "@/lib/format";
-import { Badge, Button, ConfirmDialog, Empty, ErrorState, LinkButton, Loading, Notice, useLoad, useToast } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, Empty, ErrorState, Loading, Notice, useLoad, useToast } from "@/components/ui";
 import { NewGameButton } from "@/components/Prefs";
 
 interface UsageResponse { jobs: Job[]; provider: Provider; billing: string; total_cost: number }

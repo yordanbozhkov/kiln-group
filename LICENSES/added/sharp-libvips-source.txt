@@ -1,0 +1,24 @@
+Source: written on 2026-12-14 from the build scripts of the projects named below,
+which were read at the versions given. Nothing here is a promise made by those projects.
+
+Where the source of the LGPL libraries inside @img/sharp-win32-x64 0.35.6 comes from
+
+The Windows libraries in this package (lib/libvips-42.dll and lib/libvips-cpp-8.18.8.dll) are built by the libvips
+project's Windows build, not by Kiln:
+
+  https://github.com/libvips/build-win64-mxe/releases/tag/v8.18.8
+  (asset vips-dev-x64-web-8.18.8-static.zip)
+
+sharp-libvips takes that archive unchanged for Windows (build/win.sh at
+https://github.com/lovell/sharp-libvips/blob/2f980c03e4bdb18da89c4761bfd9828d6b4dd158/build/win.sh). The build recipe, with
+the exact source download of every library and every patch applied, is the build-win64-mxe repository at tag
+v8.18.8: https://github.com/libvips/build-win64-mxe/tree/v8.18.8
+
+The libraries in it under the LGPL, with the versions listed in the package's versions.json:
+
+  fribidi 1.0.18, glib 2.91.0, libexif 0.6.26, libheif 1.23.7, librsvg 2.63.4, libvips 8.18.8, pango 1.58.2,
+  proxy-libintl 0.5
+
+Kiln does not modify these libraries. Kiln does not keep a copy of their source; anyone who receives Kiln can get it
+from the addresses above. If those addresses stop working, ask the Kiln owner, who must then provide the source of
+the versions shipped.

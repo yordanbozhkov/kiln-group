@@ -76,6 +76,23 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE UNIQUE INDEX jobs_one_open ON jobs(owner, project_id, base_revision)
         WHERE state IN ('queued','running','cancel_requested');
     """),
+    # Accounts (accounts.py). A user's id is what every owned row's `owner` column holds when accounts are on; the
+    # local build keeps its single "local-dev" owner and never writes these tables. Session ids and sign-in states are
+    # stored only as hashes. No password, e-mail address or birth date is stored.
+    (4, """
+    CREATE TABLE users (
+        id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK (status IN ('pending_age','active')), created_at TEXT NOT NULL,
+        adult_confirmed_at TEXT);
+    CREATE TABLE identities (
+        issuer TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+        PRIMARY KEY (issuer, subject));
+    CREATE TABLE sessions (
+        id_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), csrf TEXT NOT NULL, created_at TEXT NOT NULL,
+        expires_at REAL NOT NULL, revoked_at TEXT);
+    CREATE INDEX sessions_user ON sessions(user_id);
+    CREATE TABLE sign_ins (
+        state_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, verifier TEXT NOT NULL, expires_at REAL NOT NULL);
+    """),
 ]
 MAX_SAVED_PRESETS = 50
 IDEMPOTENCY_HOURS = 24             # how long a finished request can be replayed by its key
@@ -449,6 +466,72 @@ class Store:
             gone = db.execute("DELETE FROM idempotency WHERE created_at < ?", (cutoff,)).rowcount
             if unfinished:
                 gone += db.execute("DELETE FROM idempotency WHERE status_code = 0").rowcount
+        return gone
+
+    # ---- accounts (accounts.py) ---------------------------------------------------------------------
+    def sign_in_begin(self, state_hash: str, nonce: str, verifier: str, expires_at: float) -> None:
+        with self.tx() as db:
+            db.execute("DELETE FROM sign_ins WHERE expires_at < ?", (expires_at - 3600,))
+            db.execute("INSERT INTO sign_ins VALUES (?, ?, ?, ?)", (state_hash, nonce, verifier, expires_at))
+
+    def sign_in_take(self, state_hash: str, now_s: float) -> dict | None:
+        """The pending sign-in for this state, removed as it is read: a state works once."""
+        with self.tx() as db:
+            row = db.execute("SELECT * FROM sign_ins WHERE state_hash = ?", (state_hash,)).fetchone()
+            db.execute("DELETE FROM sign_ins WHERE state_hash = ?", (state_hash,))
+        if row is None or row["expires_at"] < now_s:
+            return None
+        return dict(row)
+
+    def user_for_identity(self, issuer: str, subject: str) -> dict:
+        """The user signed in by this provider identity, made on first sign-in (waiting for the adult confirmation)."""
+        with self.tx() as db:
+            row = db.execute("SELECT u.* FROM identities i JOIN users u ON u.id = i.user_id WHERE i.issuer = ? AND i.subject = ?",
+                             (issuer, subject)).fetchone()
+            if row is not None:
+                return dict(row)
+            user_id = "u_" + uuid.uuid4().hex
+            stamp = now()
+            db.execute("INSERT INTO users (id, status, created_at) VALUES (?, 'pending_age', ?)", (user_id, stamp))
+            db.execute("INSERT INTO identities VALUES (?, ?, ?, ?)", (issuer, subject, user_id, stamp))
+            return dict(db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+
+    def user(self, user_id: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+    def confirm_adult(self, user_id: str) -> dict:
+        with self.tx() as db:
+            db.execute("UPDATE users SET status = 'active', adult_confirmed_at = COALESCE(adult_confirmed_at, ?) WHERE id = ?",
+                       (now(), user_id))
+            row = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None:
+            raise NotFound("user")
+        return dict(row)
+
+    def session_create(self, id_hash: str, user_id: str, csrf: str, expires_at: float) -> None:
+        with self.tx() as db:
+            db.execute("INSERT INTO sessions (id_hash, user_id, csrf, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+                       (id_hash, user_id, csrf, now(), expires_at))
+
+    def session(self, id_hash: str, now_s: float) -> dict | None:
+        """A live session with its user, or None when it is unknown, ended, or revoked."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT s.id_hash, s.user_id, s.csrf, s.expires_at, u.status FROM sessions s JOIN users u ON u.id = s.user_id "
+                "WHERE s.id_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?", (id_hash, now_s)).fetchone()
+        return dict(row) if row else None
+
+    def session_revoke(self, id_hash: str) -> None:
+        with self.tx() as db:
+            db.execute("UPDATE sessions SET revoked_at = ? WHERE id_hash = ? AND revoked_at IS NULL", (now(), id_hash))
+
+    def session_sweep(self, now_s: float) -> int:
+        """Forget sessions that ended more than a day ago and sign-ins that never came back."""
+        with self.tx() as db:
+            gone = db.execute("DELETE FROM sessions WHERE expires_at < ?", (now_s - 86400,)).rowcount
+            gone += db.execute("DELETE FROM sign_ins WHERE expires_at < ?", (now_s,)).rowcount
         return gone
 
     # ---- jobs ---------------------------------------------------------------------------------------

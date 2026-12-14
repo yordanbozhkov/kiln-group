@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -21,6 +22,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "oxlint": "1.98.0",
     "typescript": "7.0.2"
   }
 }

@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { STUDIOS } from "@/lib/format";
 import type { ProjectSummary } from "@/lib/types";
 import { LoadFailed } from "@/components/game-ui";
-import { Badge, Empty, Icon, LinkButton, Loading, useLoad } from "@/components/ui";
+import { Badge, Empty, Icon, Loading, useLoad } from "@/components/ui";
 import { NewGameButton } from "@/components/Prefs";
 
 export default function StudiosPage() {

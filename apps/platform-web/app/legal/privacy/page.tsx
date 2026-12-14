@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = { title: "Privacy" };
 
@@ -10,7 +11,7 @@ export default function PrivacyPage() {
 
       <h2>The short version</h2>
       <p>Kiln runs entirely on your computer. It has no accounts, no advertising and no telemetry, and no usage data is sent to anyone. Nothing you create is sent anywhere unless the person who set Kiln up turned on an optional hosted AI provider.</p>
-      <p>If a child will use Kiln, read <a className="link" href="/docs/parents">For parents and teachers</a> as well.</p>
+      <p>If a child will use Kiln, read <Link className="link" href="/docs/parents">For parents and teachers</Link> as well.</p>
 
       <h2>What is stored, and where</h2>
       <ul>
@@ -29,10 +30,10 @@ export default function PrivacyPage() {
       <p><strong>Optional hosted AI provider.</strong> If the owner of an installation turns on the hosted interpreter (it is off unless <code>QUANTA_HOSTED_AI=anthropic</code> is set and an Anthropic credential is available), the text of a new game description (up to 2,000 characters) is sent to Anthropic to interpret, together with the biome, genre and time of day chosen for that game. This happens when Review is opened with a description, when you ask for it there, and when the game is created. While you are typing, the words are read on your computer and nothing is sent. Templates and settings you chose are applied on your computer; Kiln Director edit requests, your projects and your saves are not sent. Anthropic&apos;s own privacy terms then apply to that request. Kiln records how many tokens each request used, not the description, and says on the home page, on Review and in Options whether a hosted provider is reading descriptions.</p>
 
       <h2>Deleting your data</h2>
-      <p>Deleting a project in the app takes it off your Projects list and out of Discover, but its files stay in the data folder. To remove everything, stop Kiln and delete the data folder named above. There is no copy anywhere else. <a className="link" href="/docs#removing">Docs, Removing Kiln</a> lists every folder.</p>
+      <p>Deleting a project in the app takes it off your Projects list and out of Discover, but its files stay in the data folder. To remove everything, stop Kiln and delete the data folder named above. There is no copy anywhere else. <Link className="link" href="/docs#removing">Docs, Removing Kiln</Link> lists every folder.</p>
 
       <h2>Children</h2>
-      <p>The pre-alpha is a development build for testing. It isn&apos;t directed at children, has no age rating and has not been tested with children. Kiln has no accounts, so it does not ask for or store an age, a name or an email address; a builder name is optional. What a parent or a teacher should know before a child uses it is on <a className="link" href="/docs/parents">For parents and teachers</a>.</p>
+      <p>The pre-alpha is a development build for testing. It isn&apos;t directed at children, has no age rating and has not been tested with children. Kiln has no accounts, so it does not ask for or store an age, a name or an email address; a builder name is optional. What a parent or a teacher should know before a child uses it is on <Link className="link" href="/docs/parents">For parents and teachers</Link>.</p>
 
       <h2>Contact</h2>
       <p>A contact address will be added once the operating company is registered.</p>

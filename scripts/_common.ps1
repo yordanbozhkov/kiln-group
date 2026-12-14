@@ -410,3 +410,26 @@ function Install-ExportTemplates {
     } finally { $archive.Dispose() }
     return $tplRoot
 }
+
+function Install-InnoSetup {
+    # Downloads the pinned Inno Setup (about 10 MB), checks its checksum and its publisher signature, and installs it
+    # in portable mode into .tools\innosetup for this user only: no registry entry, no Start menu, no uninstaller.
+    # Returns the path of ISCC.exe, the command-line compiler that scripts\installer.ps1 uses.
+    $pin = $Toolchain.innosetup
+    $dir = Join-Path $ToolsDir 'innosetup'
+    $iscc = Join-Path $dir 'ISCC.exe'
+    if (Test-Path $iscc) { return $iscc }
+    $downloads = Join-Path $ToolsDir 'downloads'
+    New-Item -ItemType Directory -Force $downloads | Out-Null
+    $setup = Join-Path $downloads "innosetup-$($pin.version).exe"
+    Get-VerifiedDownload $pin.url $setup 'SHA256' $pin.sha256
+    $sig = Get-AuthenticodeSignature -LiteralPath $setup
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch [regex]::Escape("O=$($pin.signer)")) {
+        throw "The Inno Setup download is not signed by $($pin.signer) (signature: $($sig.Status)). It was not run."
+    }
+    Write-Step "Installing Inno Setup $($pin.version) into .tools\innosetup (portable, this user only)"
+    $proc = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+        '/CURRENTUSER', '/PORTABLE=1', '/NOICONS', "/DIR=`"$dir`"")
+    if ($proc.ExitCode -ne 0 -or -not (Test-Path $iscc)) { throw "Inno Setup did not install (exit $($proc.ExitCode))." }
+    return $iscc
+}

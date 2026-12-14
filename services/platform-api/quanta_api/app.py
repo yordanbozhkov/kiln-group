@@ -21,7 +21,7 @@ from logging.handlers import RotatingFileHandler
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from quanta_engine import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
@@ -30,6 +30,8 @@ from quanta_engine.canonical import CanonicalError, canonical_hash, clean_text, 
 from quanta_engine.contracts import schema as contract_schema, schema_errors
 from quanta_engine.worldgen import generate_cached
 
+from . import accounts
+from .accounts import OidcClient, SignInError
 from .bridge import BridgeError, RuntimeBridge
 from .config import Settings
 from .hosted_ai import HostedInterpreter
@@ -39,6 +41,8 @@ from .store import IDEMPOTENCY_SWEEP_S, USAGE_PREFIX, Busy, Conflict, NotFound, 
 
 MAX_BODY_BYTES = 1024 * 1024
 RATE_LIMIT_PER_MINUTE = 600
+PUBLIC_AUTH_PATHS = ("/auth/login", "/auth/callback")               # accounts: reachable before signing in
+AGE_EXEMPT_PATHS = ("/auth/me", "/auth/confirm-adult", "/auth/logout")  # accounts: reachable before the adult confirmation
 MAX_REVISION = 2 ** 31 - 1          # revision numbers in a path are bounded, so a huge one is "not found", not a crash
 SAME_KEY_WAIT_S = 30.0              # how long a repeated request waits for the first one with its key to finish
 DRAFT_KEEP_DAYS = 14                # compiled drafts are rebuilt on demand; older ones are removed at start-up
@@ -135,8 +139,11 @@ def build_identity(root=None) -> dict:
     return {"version": version, "commit": commit}
 
 
-def create_app(settings: Settings, interpreter: HostedInterpreter | None = None) -> FastAPI:
+def create_app(settings: Settings, interpreter: HostedInterpreter | None = None, oidc: OidcClient | None = None) -> FastAPI:
     store = Store(settings.db_path)
+    accounts_on = settings.auth == "oidc"
+    if accounts_on and oidc is None:
+        oidc = OidcClient(settings.oidc)
     interpreter = interpreter if interpreter is not None else HostedInterpreter(settings.data_dir)
     log = logging.getLogger("quanta.api.%s" % uuid.uuid4().hex[:6])
     log.setLevel(logging.INFO)
@@ -232,14 +239,20 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         if length is not None and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
             return finish(_json(413, {"code": "request.too_large", "message": "Request body exceeds %d bytes" % MAX_BODY_BYTES}))
         owner = None
-        if not (request.method == "GET" and request.url.path == "/health"):
-            auth = request.headers.get("authorization", "")
-            token = auth[7:] if auth.startswith("Bearer ") else ""
-            for known, known_owner in settings.tokens.items():
-                if token and hmac.compare_digest(token.encode(), known.encode()):
-                    owner = known_owner
-            if owner is None:
-                return finish(_json(401, {"code": "unauthorized", "message": "A valid local session token is required"}))
+        public = request.method == "GET" and (request.url.path == "/health" or (accounts_on and request.url.path in PUBLIC_AUTH_PATHS))
+        if not public:
+            if accounts_on:
+                owner, refusal = session_owner(request)
+                if refusal is not None:
+                    return finish(refusal, owner)
+            else:
+                auth = request.headers.get("authorization", "")
+                token = auth[7:] if auth.startswith("Bearer ") else ""
+                for known, known_owner in settings.tokens.items():
+                    if token and hmac.compare_digest(token.encode(), known.encode()):
+                        owner = known_owner
+                if owner is None:
+                    return finish(_json(401, {"code": "unauthorized", "message": "A valid local session token is required"}))
             if request.method != "GET":
                 window = [t for t in rate.get(owner, []) if t > time.time() - 60]
                 if len(window) >= RATE_LIMIT_PER_MINUTE:
@@ -262,6 +275,24 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             log.exception("unhandled")
             response = _json(500, {"code": "internal", "message": "The API hit an unexpected error. See .quanta/logs/api.log"})
         return finish(response, owner)
+
+    def session_owner(request: Request) -> tuple[str | None, Response | None]:
+        """Accounts (settings.auth == "oidc"): the signed-in user from the session cookie. A change also needs the
+        session's CSRF token in a header (a cookie alone is sent by the browser on any site's behalf), and a new account
+        can do nothing but confirm its holder is an adult, read who it is, and sign out."""
+        raw = request.cookies.get(accounts.SESSION_COOKIE, "")
+        found = store.session(accounts.token_hash(raw), time.time()) if raw.isascii() and 16 <= len(raw) <= 128 else None
+        if found is None:
+            return None, _json(401, {"code": "unauthorized", "message": "Sign in to use Kiln"})
+        request.state.session = found
+        if request.method != "GET":
+            offered = request.headers.get(accounts.CSRF_HEADER, "")
+            if not offered.isascii() or not hmac.compare_digest(offered.encode(), found["csrf"].encode()):
+                return found["user_id"], _json(403, {"code": "forbidden.csrf", "message": "This change is missing the session's CSRF token"})
+        if found["status"] != "active" and request.url.path not in AGE_EXEMPT_PATHS:
+            return found["user_id"], _json(403, {"code": "account.adult_unconfirmed",
+                                                 "message": "Kiln accounts are for adults: confirm that you are 18 or older first"})
+        return found["user_id"], None
 
     @app.exception_handler(ApiError)
     async def api_error(_request: Request, exc: ApiError):
@@ -371,6 +402,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         if time.monotonic() - last_sweep[0] >= IDEMPOTENCY_SWEEP_S:
             last_sweep[0] = time.monotonic()
             store.idempotent_sweep()
+            if accounts_on:
+                store.session_sweep(time.time())
 
     def idem_key(request: Request, body: dict | None = None) -> str:
         key = request.headers.get("idempotency-key") or (body or {}).get("idempotency_key") or ""
@@ -539,6 +572,83 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
 
     # ---- health, capabilities, diagnostics ------------------------------------------------------------------
     build = build_identity()
+
+    # ---- accounts (settings.auth == "oidc"; accounts.py) --------------------------------------------------
+    def accounts_only() -> OidcClient:
+        if not accounts_on or oidc is None:
+            raise ApiError(404, "not_found", "Accounts are not turned on for this Kiln")
+        return oidc
+
+    def cookie(response: Response, name: str, value: str, max_age: int) -> None:
+        # __Host- cookies: Secure, Path=/, no Domain, so no other site or subdomain can set or read them.
+        response.set_cookie(name, value, max_age=max_age, path="/", secure=True, httponly=True, samesite="lax")
+
+    def me(session: dict) -> dict:
+        user = store.user(session["user_id"]) or {}
+        return {"user_id": session["user_id"], "status": user.get("status"), "adult_confirmed": user.get("status") == "active",
+                "csrf_token": session["csrf"], "session_expires_at": session["expires_at"]}
+
+    @app.get("/auth/login")
+    def auth_login():
+        client = accounts_only()
+        state, nonce, verifier = accounts.new_secret(), accounts.new_secret(), accounts.new_secret()
+        try:
+            target = client.authorization_url(state, nonce, verifier)
+        except SignInError as exc:
+            raise ApiError(502, exc.code, exc.message)
+        store.sign_in_begin(accounts.token_hash(state), nonce, verifier, time.time() + accounts.LOGIN_SECONDS)
+        response = RedirectResponse(target, status_code=302)
+        cookie(response, accounts.LOGIN_COOKIE, state, accounts.LOGIN_SECONDS)
+        return response
+
+    @app.get("/auth/callback")
+    def auth_callback(request: Request):
+        client = accounts_only()
+        query = request.query_params
+        if query.get("error"):
+            raise ApiError(400, "sign_in.denied", "The sign-in provider did not sign you in (%s)." % query.get("error", "")[:60])
+        state, code = query.get("state", ""), query.get("code", "")
+        expected = request.cookies.get(accounts.LOGIN_COOKIE, "")
+        if not state or not code or not state.isascii() or not expected.isascii() or not hmac.compare_digest(state.encode(), expected.encode()):
+            raise ApiError(400, "sign_in.state", "This sign-in did not start in this browser, or it was already used. Start again.")
+        pending = store.sign_in_take(accounts.token_hash(state), time.time())
+        if pending is None:
+            raise ApiError(400, "sign_in.state", "This sign-in took too long or was already used. Start again.")
+        try:
+            claims = client.exchange(code, pending["verifier"], pending["nonce"])
+        except SignInError as exc:
+            raise ApiError(502 if exc.code in ("sign_in.unreachable", "sign_in.provider") else 400, exc.code, exc.message)
+        user = store.user_for_identity(claims["iss"], claims["sub"])
+        session_id, csrf = accounts.new_secret(), accounts.new_secret()
+        store.session_create(accounts.token_hash(session_id), user["id"], csrf, time.time() + accounts.SESSION_SECONDS)
+        response = RedirectResponse(settings.oidc.after_login_url, status_code=303)
+        cookie(response, accounts.SESSION_COOKIE, session_id, accounts.SESSION_SECONDS)
+        response.delete_cookie(accounts.LOGIN_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+        return response
+
+    @app.get("/auth/me")
+    def auth_me(request: Request):
+        accounts_only()
+        return me(request.state.session)
+
+    @app.post("/auth/confirm-adult")
+    def auth_confirm_adult(request: Request):
+        accounts_only()
+        body = body_of(request)
+        only(body, "confirm_18_or_older")
+        if body.get("confirm_18_or_older") is not True:
+            raise ApiError(400, "request.invalid_field", "Kiln accounts are for adults: confirm_18_or_older must be true",
+                           "/confirm_18_or_older")
+        store.confirm_adult(request.state.session["user_id"])
+        return me(request.state.session)
+
+    @app.post("/auth/logout")
+    def auth_logout(request: Request):
+        accounts_only()
+        store.session_revoke(request.state.session["id_hash"])
+        response = _json(200, {"signed_out": True})
+        response.delete_cookie(accounts.SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+        return response
 
     @app.get("/health")
     def health():

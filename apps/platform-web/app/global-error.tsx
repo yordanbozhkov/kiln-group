@@ -13,6 +13,7 @@ export default function GlobalError({ retry, reset }: { error: unknown; retry?: 
           <p>The page could not be shown. Your saved projects are not affected. Try again; if it keeps happening, restart Kiln with scripts\dev.ps1 and open Diagnostics in Options.</p>
           <p style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             {again ? <button type="button" onClick={() => again()} style={{ font: "inherit", padding: "8px 16px", cursor: "pointer" }}>Try again</button> : null}
+            {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- the app shell failed: a full page load is the reliable way back */}
             <a href="/" style={{ color: "inherit", padding: "8px 0" }}>Go to the home page</a>
           </p>
         </main>

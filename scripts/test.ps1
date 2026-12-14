@@ -6,7 +6,7 @@
        installed files (scripts\inventory.py --check). A stale file fails the run.
     2. Python suites (pytest): contracts, semantics, world generation, compiler, commands, director, API,
        Godot runtime (headless), native editor, API + runtime integration.
-    3. Web typecheck and production build.
+    3. Web typecheck, lint (oxlint, .oxlintrc.json) and production build.
     4. Browser end-to-end tests (Playwright, installed Chrome) against a throwaway real stack.
   Last, scripts\scrub_evidence.py replaces this computer's folder names in the evidence files.
   Exit code is non-zero if any step failed. Nothing here needs administrator rights or the network.
@@ -72,6 +72,7 @@ $results += Invoke-Logged 'pytest' $VenvPython @('-m', 'pytest', 'tests', '-v', 
 $nodeModules = Join-Path $WebDir 'node_modules'
 $results += Invoke-Logged 'web-typecheck' $NodeExe @((Join-Path $nodeModules 'typescript\bin\tsc'), '--noEmit') $WebDir
 $results += Invoke-Logged 'e2e-typecheck' $NodeExe @((Join-Path $nodeModules 'typescript\bin\tsc'), '--noEmit', '-p', 'tests') $WebDir
+$results += Invoke-Logged 'web-lint' $NodeExe @((Join-Path $nodeModules 'oxlint\bin\oxlint'), '--deny-warnings') $WebDir
 $results += Invoke-Logged 'web-build' $NodeExe @((Join-Path $nodeModules 'next\dist\bin\next'), 'build') $WebDir
 if (-not $SkipE2E) {
     $results += Invoke-Logged 'e2e' $NodeExe @((Join-Path $nodeModules '@playwright\test\cli.js'), 'test') $WebDir

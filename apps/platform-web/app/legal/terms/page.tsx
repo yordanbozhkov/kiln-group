@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = { title: "Terms" };
 
@@ -24,10 +25,10 @@ export default function TermsPage() {
       </ul>
 
       <h2>No warranty</h2>
-      <p>The pre-alpha is provided as is, without warranty of any kind. Your work is saved on your computer as you go, but an unfinished build can lose it, and a newer build may not read older data. Keep copies of anything important: stop Kiln and copy its data folder (<a className="link" href="/docs#saved">Docs, Where your work is kept</a> says where it is). To the extent the law allows, there is no liability for loss of data or other damage arising from its use.</p>
+      <p>The pre-alpha is provided as is, without warranty of any kind. Your work is saved on your computer as you go, but an unfinished build can lose it, and a newer build may not read older data. Keep copies of anything important: stop Kiln and copy its data folder (<Link className="link" href="/docs#saved">Docs, Where your work is kept</Link> says where it is). To the extent the law allows, there is no liability for loss of data or other damage arising from its use.</p>
 
       <h2>Third-party software</h2>
-      <p>Kiln includes open-source software under its own licences. See <a className="link" href="/legal/licences">Licences</a>.</p>
+      <p>Kiln includes open-source software under its own licences. See <Link className="link" href="/legal/licences">Licences</Link>.</p>
     </article>
   );
 }

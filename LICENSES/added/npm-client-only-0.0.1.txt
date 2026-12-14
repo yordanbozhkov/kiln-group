@@ -1,0 +1,18 @@
+Source: written on 2026-12-14 from the installed package
+(apps/platform-web/node_modules/client-only). Nothing was downloaded.
+
+client-only 0.0.1 (npm)
+
+The package declares "license": "MIT" in its package.json. It holds no licence file and names no copyright holder;
+its homepage is https://reactjs.org/ and its maintainer on npm is sebmarkbage. Its source is not in the React
+repository, and no licence text for it was found anywhere else, so there is no copyright notice to reproduce.
+
+The package's entire content is two files (besides package.json):
+
+index.js: empty (0 bytes).
+
+error.js:
+  throw new Error(
+    "This module cannot be imported from a Server Component module. " +
+      "It should only be used from a Client Component."
+  );

@@ -484,6 +484,7 @@ export function InventoryGrid({ items, selectedId, onSelect, onUse, useLabel = "
             {needle ? `No asset matches “${query}”.` : `There are no ${TAB_LABEL[tab].toLowerCase()} in the catalogue.`}
           </GameOver>
         ) : (
+          // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus is on the options (roving tabindex), as the listbox pattern asks
           <div ref={grid} className={view === "grid" ? "inv-grid" : "inv-list"} role="listbox" aria-label={`${TAB_LABEL[tab]} assets`}
             aria-orientation={view === "list" ? "vertical" : undefined} onKeyDown={move}>
             {visible.map((item) => {

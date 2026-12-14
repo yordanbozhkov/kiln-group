@@ -388,6 +388,7 @@ function Review() {
         actions={<><Button onClick={() => setSaving(false)} disabled={saveBusy}>Cancel</Button>
           <Button variant="primary" loading={saveBusy} disabled={saveName.trim().length === 0} onClick={savePreset}>Save preset</Button></>}>
         <Field label="Preset name" hint="1 to 48 characters. It appears under Yours when you start a new game.">
+          {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the dialog opened to name the preset: its only field takes focus */}
           {(id, describedBy) => <input id={id} aria-describedby={describedBy} className="input" maxLength={48} value={saveName} autoFocus
             onChange={(e) => setSaveName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && saveName.trim()) void savePreset(); }} />}
         </Field>
