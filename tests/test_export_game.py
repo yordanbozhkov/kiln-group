@@ -30,10 +30,35 @@ def a_package(tmp_path: Path) -> tuple[Path, dict]:
                                "runtime_version": spec["runtime_version"]}
 
 
-def export(tmp_path, package, release, check, player=None, title="Salt & Sand: 100%"):
+def export(tmp_path, package, release, check, player=None, title="Salt & Sand: 100%", **more):
     return exporter.export_game(exports_dir=tmp_path / "exports", player_dir=player or fake_player(tmp_path / "player"),
                                 package_dir=package, release=release, title=title, owner="local-dev",
-                                notices=ROOT / "THIRD_PARTY_NOTICES.md", check=check)
+                                notices=ROOT / "THIRD_PARTY_NOTICES.md", check=check, **more)
+
+
+def test_licence_texts_travel_with_the_game_and_the_engines_own_text_is_required(tmp_path):
+    package, release = a_package(tmp_path)
+    texts = tmp_path / "LICENSES"
+    texts.mkdir()
+    (texts / "font-rubik.txt").write_text("SIL OPEN FONT LICENSE", encoding="utf-8")
+    (texts / "npm-next-16.5.1.txt").write_text("not part of an exported game", encoding="utf-8")
+
+    def engine(player_exe, out_file):
+        assert player_exe.name == "Kiln.exe" and player_exe.parent.name.startswith(".staging-")
+        out_file.write_text("Godot Engine\n" + "x" * 2000, encoding="utf-8")
+        return True
+    done = export(tmp_path, package, release, lambda exe, pkg: {"ok": True}, licences=texts, engine_licence=engine)
+    folder = Path(done["path"])
+    assert sorted(p.name for p in (folder / "licences").iterdir()) == ["ENGINE-LICENCES.txt", "font-rubik.txt"]
+    assert done["licences"] == ["ENGINE-LICENCES.txt", "font-rubik.txt"]
+    assert "ENGINE-LICENCES.txt" in (folder / "README.txt").read_text(encoding="utf-8")
+    # A player that cannot write the engine's licence text: nothing is exported, nothing is left behind.
+    other = tmp_path / "second"
+    with pytest.raises(exporter.ExportError) as refused:
+        exporter.export_game(exports_dir=other, player_dir=fake_player(tmp_path / "player2"), package_dir=package, release=release,
+                             title="T", owner="local-dev", notices=None, check=None, licences=texts,
+                             engine_licence=lambda exe, out: False)
+    assert refused.value.code == "export.player_outdated" and not [p for p in other.iterdir()]
 
 
 def test_the_folder_holds_everything_needed_and_nothing_executable_in_the_package(tmp_path):

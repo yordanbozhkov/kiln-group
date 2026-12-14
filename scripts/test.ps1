@@ -2,10 +2,13 @@
 .SYNOPSIS
   Runs every automated check and writes the real outputs to artifacts\evidence\.
     0. New game data: capability registry and gallery presets (scripts\validate_presets.py).
-    1. Python suites (pytest): contracts, semantics, world generation, compiler, commands, director, API,
+    1. Dependency inventory: DEPENDENCIES.md is what scripts\inventory.py generates from the lockfiles and the
+       installed files (scripts\inventory.py --check). A stale file fails the run.
+    2. Python suites (pytest): contracts, semantics, world generation, compiler, commands, director, API,
        Godot runtime (headless), native editor, API + runtime integration.
-    2. Web typecheck and production build.
-    3. Browser end-to-end tests (Playwright, installed Chrome) against a throwaway real stack.
+    3. Web typecheck and production build.
+    4. Browser end-to-end tests (Playwright, installed Chrome) against a throwaway real stack.
+  Last, scripts\scrub_evidence.py replaces this computer's folder names in the evidence files.
   Exit code is non-zero if any step failed. Nothing here needs administrator rights or the network.
 .PARAMETER SkipE2E
   Skip the browser tests.
@@ -63,6 +66,7 @@ $environment | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $evidence 
 # --- checks -------------------------------------------------------------------------------------------
 $results = @()
 $results += Invoke-Logged 'new-game-data' $VenvPython @((Join-Path $RepoRoot 'scripts\validate_presets.py')) $RepoRoot
+$results += Invoke-Logged 'inventory' $VenvPython @((Join-Path $RepoRoot 'scripts\inventory.py'), '--check') $RepoRoot
 $results += Invoke-Logged 'pytest' $VenvPython @('-m', 'pytest', 'tests', '-v', '-W', 'ignore::DeprecationWarning',
     "--junitxml=$(Join-Path $evidence 'pytest-junit.xml')") $RepoRoot
 $nodeModules = Join-Path $WebDir 'node_modules'
@@ -81,7 +85,13 @@ $failed = @($results | Where-Object { $_.exit_code -ne 0 })
     passed = ($failed.Count -eq 0); skipped = @(if ($SkipE2E) { 'e2e' }); steps = $results
 } | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $evidence 'summary.json') -Encoding utf8
 
+# Last, after every evidence file is written: replace this computer's folder names in them, so a user name is never committed.
+Write-Step 'Removing local folder names from the evidence'
+& $VenvPython (Join-Path $RepoRoot 'scripts\scrub_evidence.py')
+$scrubExit = $LASTEXITCODE
+
 Write-Step 'Summary'
 $results | ForEach-Object { '  {0,-14} {1}  ({2}s)' -f $_.name, $(if ($_.exit_code -eq 0) { 'PASS' } else { "FAIL (exit $($_.exit_code))" }), $_.seconds }
 if ($failed.Count -gt 0) { Write-Host "`n$($failed.Count) step(s) failed. See artifacts\evidence\*-output.txt"; exit 1 }
+if ($scrubExit -ne 0) { Write-Host "`nscripts\scrub_evidence.py failed (exit $scrubExit): check artifacts\evidence for local folder names before committing."; exit 1 }
 Write-Host "`nAll checks passed. Evidence: $evidence"

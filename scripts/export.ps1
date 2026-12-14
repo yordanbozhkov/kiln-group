@@ -82,4 +82,8 @@ Write-Step 'Export summary'
 "  Windows export: $(if ($windows.exported) { 'ok' } else { 'FAILED' })"
 $launch | ForEach-Object { "    launch --mode=$($_.mode): $(if ($_.ok) { 'ok' } else { 'FAILED' }) (exit $($_.exit_code), $($_.seconds)s) $($_.detail)" }
 "  Linux server export: $(if ($linux.exported) { 'ok (not launched)' } else { 'FAILED' })"
+# Last, after the evidence is written: replace this computer's folder names in it, so a user name is never committed.
+& $VenvPython (Join-Path $RepoRoot 'scripts\scrub_evidence.py')
+$scrubExit = $LASTEXITCODE
 if (-not $windows.exported -or @($launch | Where-Object { -not $_.ok }).Count -gt 0) { exit 1 }
+if ($scrubExit -ne 0) { Write-Host "scripts\scrub_evidence.py failed (exit $scrubExit): check artifacts\evidence for local folder names before committing."; exit 1 }

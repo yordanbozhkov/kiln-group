@@ -35,6 +35,7 @@ class Settings:
     player_dir: Path = REPO_ROOT / "build" / "windows"     # the exported Windows player (scripts/export.ps1)
     play_exe: Path | None = None                # when set, released games are played with this exported player
     notices_file: Path | None = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
+    licences_dir: Path | None = REPO_ROOT / "LICENSES"      # texts copied into exported games (exporter.SHIPPED_LICENCES)
     export_check: bool = True                   # start the copied player on the copied package before reporting success
     capture_enabled: bool = True
     game_check_enabled: bool = True

@@ -38,13 +38,16 @@ falls back to the keyword provider with the reason shown. Usage is billed by Ant
 credential; Kiln does not show prices.
 
 ```powershell
-.tools\uv\uv.exe sync --locked --group hosted-ai
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Only python -HostedAI
 ```
 
-Then sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`), set `QUANTA_HOSTED_AI=anthropic` (optionally
-`QUANTA_HOSTED_AI_MODEL`, default `claude-opus-5-5`, and `QUANTA_HOSTED_AI_DAILY_LIMIT`, default 100) in the same
-terminal and start Kiln. Options (Storage and data) shows whether it is on. Token usage is logged to
-`.quanta\logs\hosted-ai-usage.jsonl` without the descriptions.
+Setup keeps the package once it is installed. Then sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`), set `QUANTA_HOSTED_AI=anthropic` (optionally
+`QUANTA_HOSTED_AI_MODEL`, default `claude-opus-5-5`, `QUANTA_HOSTED_AI_DAILY_LIMIT`, default 100, and
+`QUANTA_HOSTED_AI_TIMEOUT`, default 12 seconds) in the same terminal and start Kiln. Options (Storage and data)
+shows whether it is on. A description is sent only when you open Review or create the game, never while you are
+still typing. What Claude calls unsupported is shown with Kiln's own fixed sentence, never with the model's wording.
+Token usage is logged to `logs\hosted-ai-usage.jsonl` in the data folder without the descriptions; the log is
+capped at about 1 MB plus one older file.
 
 ## Requirements
 
@@ -74,8 +77,11 @@ building standalone executables.
 
 ## Start
 
-Double-click **Start Kiln.cmd** in the repository folder. On first use it runs `scripts\setup.ps1`, then it
-starts Kiln and opens the browser; **Stop Kiln.cmd** stops it. The same from a terminal:
+Double-click **Start Kiln.cmd** in the repository folder. It runs `scripts\setup.ps1` whenever setup has not
+finished (setup records its completion in `.tools\setup-complete.json` as its last step), re-runs the setup step
+whose lock file changed since then, starts Kiln and opens the browser. If Kiln is already running, a second start
+opens the running copy. **Stop Kiln.cmd** stops it. **Kiln Diagnostics.cmd** writes a zip of logs and versions,
+with descriptions and project names left out, for sending to whoever gave you the build. The same from a terminal:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
@@ -91,7 +97,26 @@ If a port is in use the script stops and says so. Choose others with:
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -ApiPort 8781 -WebPort 3011
 ```
 
-Other options: `-NoBrowser`, `-DataDir <folder>`, `-Dev` (Next.js development server instead of the built app).
+Other options: `-NoBrowser`, `-DataDir <folder>`, `-SkipUpdate`, `-Dev` (Next.js development server instead of
+the built app). Two copies can run side by side with different `-DataDir`, `-ApiPort` and `-WebPort`; a data folder
+is locked by the copy that uses it. Logs keep the last five starts.
+
+### Where your data is
+
+Projects, built games, captures, exports and logs live in the data folder, printed on the "Data" line at start. An
+existing `.quanta` folder in the repository stays in use. A new install keeps data in `%LOCALAPPDATA%\Kiln`, so
+replacing the program folder with a newer version cannot delete it. `scripts\move-data.ps1` moves existing data
+there on request. See [docs/kiln/DATA_AND_UNINSTALL.md](docs/kiln/DATA_AND_UNINSTALL.md), which also covers offline
+use and removing Kiln, and [docs/kiln/TROUBLESHOOTING.md](docs/kiln/TROUBLESHOOTING.md).
+
+### Export a game to a folder
+
+A published version can be written to a folder that runs without Kiln: the Windows player, the game's data, a start
+file and the notices. It needs the Windows player on this computer, built once with `scripts\export.ps1`
+(which needs `scripts\setup.ps1 -ExportTemplates`). Before the folder is reported as written, the copied player is
+started on the copied game. Exported folders have not been tested on other computers, and the player is not signed,
+so Windows may warn about it. To play released games inside Kiln with that same player, set `QUANTA_PLAYER=export`
+before starting.
 
 ## Stop
 
@@ -99,7 +124,8 @@ Other options: `-NoBrowser`, `-DataDir <folder>`, `-Dev` (Next.js development se
 powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
 ```
 
-Stops only the two processes that `dev.ps1` started (checked by process id and start time).
+Stops only the two processes that `dev.ps1` started (checked by process id and start time). For a copy started
+with `-DataDir`, pass the same `-DataDir`.
 
 ## Test
 
@@ -182,7 +208,10 @@ Local data (database, packages, saves, logs) lives in `.quanta\`. Deleting that 
 | [BUILD_REPORT.md](BUILD_REPORT.md) | Status of every phase and acceptance criterion, with evidence and known limitations |
 | [IMPLEMENTATION_LEDGER.md](IMPLEMENTATION_LEDGER.md) | Phase-by-phase record: commands, results, evidence, deviations |
 | [DECISIONS.md](DECISIONS.md) | Engineering decisions and assumptions made during the build |
-| [DEPENDENCIES.md](DEPENDENCIES.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dependency inventory and licences |
+| [docs/kiln/reviews/2026-12-13/](docs/kiln/reviews/2026-12-13/) | The review panel's reports, the insights report and RESPONSE.md: every finding with what was done |
+| [docs/kiln/RELEASE_CHECKLIST.md](docs/kiln/RELEASE_CHECKLIST.md) | One page: what to run before a tester build goes out, and how to withdraw one |
+| [docs/kiln/HOSTING_FOUNDATIONS.md](docs/kiln/HOSTING_FOUNDATIONS.md) | Design for accounts, data and queues if Kiln is ever hosted. Design only; none of it is built |
+| [DEPENDENCIES.md](DEPENDENCIES.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [LICENSES/](LICENSES/README.md) | Dependency inventory, notices, and the licence texts with the list of those still missing. The first and last are generated by `scripts\inventory.py` |
 | [LAUNCH_READINESS.md](LAUNCH_READINESS.md) | What is ready for launch, and the owner's checklist (company, trademark, signing, legal) |
 | [BRAND_GUIDELINES.md](BRAND_GUIDELINES.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), [docs/kiln/](docs/kiln/) | Kiln brand, Dusk design system and the rebrand handover |
 | [HANDOFF.md](HANDOFF.md) and the specification files beside it | The original product, design and engineering baseline (Quanta era) |
@@ -190,11 +219,14 @@ Local data (database, packages, saves, logs) lives in `.quanta\`. Deleting that 
 ## Security boundaries in this build
 
 - Both servers bind to `127.0.0.1` only and check the `Host` header; the API also checks `Origin` and a per-start
-  bearer token on every request. The browser talks to a same-origin relay and never holds the token.
+  bearer token on every request, and grants no cross-origin access. The browser talks to a same-origin relay and
+  never holds the token.
 - Game packages are data only (JSON and one height array). They are hash-verified and schema-validated by the
   compiler and again by the runtime before anything is loaded. The runtime never loads scripts, scenes, native
   libraries or resource packs from a package.
-- The API starts only the pinned Godot executable, with an argument list, a timeout and an output limit. No shell.
+- The API starts only the pinned Godot executable (and, for an export check or when asked, the exported player),
+  with an argument list, a timeout, an output limit and an allowlisted environment, and stops it with everything it
+  started. No shell.
 - External asset import is disabled. There is no telemetry and the app makes no network requests to other hosts.
 
 This is a pre-alpha for local evaluation. It is not production software and has not had a security review.

@@ -20,6 +20,10 @@ from quanta_engine import compiler
 
 MARKER = "kiln-export.json"
 PLAYER_FILES = ("Kiln.exe", "Kiln.pck")
+ENGINE_LICENCE_FILE = "ENGINE-LICENCES.txt"
+# Licence texts (file name patterns in the repository's LICENSES folder) for what an exported game contains besides
+# the engine: the fonts built into the player. Node.js, Python and the web packages are not in an exported game.
+SHIPPED_LICENCES = ("font-*.txt", "content-*.txt", "audio-*.txt")
 CHECK_TIMEOUT_S = 120.0
 _RESERVED = {"con", "prn", "aux", "nul", *("com%d" % n for n in range(1, 10)), *("lpt%d" % n for n in range(1, 10))}
 
@@ -83,7 +87,8 @@ def readme(title: str, release: dict, checked: bool) -> str:
         "- Nothing in this folder connects to the internet.",
         "",
         "Release %s, runtime %s." % (release["id"], release["runtime_version"]),
-        "Third-party software and licences: see NOTICES.txt.",
+        "Third-party software and licences: see NOTICES.txt and the licences folder. ENGINE-LICENCES.txt in that",
+        "folder is the Godot engine's own licence text and third-party notices, written by the player in this folder.",
         "",
     ])
 
@@ -94,9 +99,15 @@ def _folder_bytes(path: Path) -> tuple[int, int]:
 
 
 def export_game(*, exports_dir: Path, player_dir: Path, package_dir: Path, release: dict, title: str, owner: str,
-                notices: Path | None, check: Callable[[Path, Path], dict] | None) -> dict:
+                notices: Path | None, check: Callable[[Path, Path], dict] | None, licences: Path | None = None,
+                engine_licence: Callable[[Path, Path], bool] | None = None) -> dict:
     """Write the export folder and return what was written. `check(player_exe, package)` starts the copied player
-    on the copied package and returns the runtime's result document ({"ok": bool, ...})."""
+    on the copied package and returns the runtime's result document ({"ok": bool, ...}).
+
+    `licences` is the repository's LICENSES folder: the texts for what an exported game contains (SHIPPED_LICENCES)
+    are copied into the export's `licences` folder. `engine_licence(player_exe, out_file)` asks the copied player to
+    write the engine's own licence text; an export whose player cannot do that is refused, because the folder would
+    go out without the licence of the engine it contains."""
     missing = [name for name in PLAYER_FILES if not (player_dir / name).is_file()]
     if missing:
         raise ExportError("export.player_missing",
@@ -132,6 +143,22 @@ def export_game(*, exports_dir: Path, player_dir: Path, package_dir: Path, relea
                                   "The exported player did not start this game, so no folder was written. %s Run scripts\\export.ps1 again, then export again."
                                   % (result.get("error_message") or ""))
             checked = True
+        licence_files: list[str] = []
+        if licences is not None and licences.is_dir():
+            (staging / "licences").mkdir()
+            for pattern in SHIPPED_LICENCES:
+                for file in sorted(licences.glob(pattern)):
+                    if file.is_file() and not file.is_symlink():
+                        shutil.copy2(file, staging / "licences" / file.name)
+                        licence_files.append(file.name)
+        if engine_licence is not None:
+            (staging / "licences").mkdir(exist_ok=True)
+            out = staging / "licences" / ENGINE_LICENCE_FILE
+            if not engine_licence(staging / "Kiln.exe", out) or not out.is_file() or out.stat().st_size < 1000:
+                raise ExportError("export.player_outdated",
+                                  "The Windows player on this computer cannot write its engine licence text, so the folder would go "
+                                  "out without it. Run scripts\\export.ps1 again, then export again.")
+            licence_files.append(ENGINE_LICENCE_FILE)
         (staging / ("Play %s.cmd" % name)).write_bytes(start_file(name, release["manifest_hash"]).encode("ascii"))
         (staging / "README.txt").write_bytes(readme(title, release, checked).encode("utf-8"))
         if notices is not None and notices.is_file():
@@ -139,7 +166,7 @@ def export_game(*, exports_dir: Path, player_dir: Path, package_dir: Path, relea
         files, size = _folder_bytes(staging)
         marker = {"release_id": release["id"], "manifest_hash": release["manifest_hash"], "runtime_version": release["runtime_version"],
                   "title": title, "owner": owner, "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                  "player_checked": checked, "files": files + 1, "bytes": size}
+                  "player_checked": checked, "licences": sorted(licence_files), "files": files + 1, "bytes": size}
         (staging / MARKER).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
         if target.exists():
             shutil.rmtree(target)                                     # an earlier export of the same release (it carries our marker)
