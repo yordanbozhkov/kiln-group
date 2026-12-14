@@ -103,8 +103,10 @@ if ($runPython) {
 if ($runWeb -and (Test-Path (Join-Path $WebDir 'package.json'))) {
     Push-Location $WebDir
     try {
-        if (Test-Path 'package-lock.json') { Write-Step 'npm ci'; & $NpmCmd ci --no-audit }
-        else { Write-Step 'npm install'; & $NpmCmd install --no-audit }
+        # --ignore-scripts: no package's install script is run. None of the locked packages has one (a test checks
+        # the lock file), so nothing is lost, and a dependency that gains one later cannot run code during setup.
+        if (Test-Path 'package-lock.json') { Write-Step 'npm ci'; & $NpmCmd ci --no-audit --ignore-scripts }
+        else { Write-Step 'npm install'; & $NpmCmd install --no-audit --ignore-scripts }
         if ($LASTEXITCODE -ne 0) {
             throw ("npm install failed ($LASTEXITCODE). The lines above say why." + [Environment]::NewLine + (Get-QuantaNetworkHint))
         }
