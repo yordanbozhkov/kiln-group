@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "preset_id": "forest-camp-survival",
-  "preset_version": "1.1.0",
+  "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Forest camp",
-  "pitch": "Gather wood, stone and fibre, craft a camp kit and carry it to the clearing.",
+  "pitch": "Gather stone, fibre and branches, craft an axe to fell trees, and light the campfire in the clearing before dark.",
   "cover": "covers/forest-camp-survival.png",
   "showcase_id": "afterlight",
   "camera": "first_person",

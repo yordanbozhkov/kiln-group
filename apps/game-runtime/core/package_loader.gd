@@ -4,7 +4,13 @@ extends RefCounted
 
 const Schema = preload("res://core/schema.gd")
 
-const RUNTIME_VERSION := "0.1.0"
+const RUNTIME_VERSION := "0.1.1"
+## Game data added in 0.1.1 (session.time_limit, entity requires_item / bonus_item / optional / heal / use, the
+## "use" objective). A game that uses any of it must declare at least this version.
+const FEATURE_VERSION := "0.1.1"
+const NEW_ENTITY_FIELDS: Array[String] = ["requires_item", "bonus_item", "optional", "heal", "use"]
+const NPC_STAT_LIMITS := {"max_health": [1.0, 10000.0], "speed": [0.0, 8.0], "aggro_range_m": [0.0, 40.0],
+	"attack_range_m": [0.5, 4.0], "attack_damage": [0.0, 100.0], "attack_cooldown_s": [0.3, 10.0], "attack_windup_s": [0.0, 5.0]}
 ## World look values this runtime can draw (world/world_builder.gd PALETTES and LIGHTING; the same values the
 ## world contract allows). Anything else is refused rather than silently drawn as something different.
 const SUPPORTED_BIOMES: Array[String] = ["forest", "island", "industrial"]
@@ -214,7 +220,44 @@ func _check_prefabs() -> String:
 				return "prefab %s has an invalid rotation" % asset_id
 			if typeof(part.get("color")) != TYPE_STRING or hex.search(part["color"]) == null:
 				return "prefab %s has an invalid color" % asset_id
+		# Hostile stats are plain numbers inside known limits; an unknown stat name is refused.
+		if p.has("npc"):
+			if typeof(p["npc"]) != TYPE_DICTIONARY:
+				return "prefab %s has malformed npc stats" % asset_id
+			for stat: Variant in p["npc"].keys():
+				var value: Variant = p["npc"][stat]
+				if not NPC_STAT_LIMITS.has(stat) or not (typeof(value) == TYPE_FLOAT or typeof(value) == TYPE_INT) or not is_finite(value) \
+						or value < NPC_STAT_LIMITS[stat][0] or value > NPC_STAT_LIMITS[stat][1]:
+					return "prefab %s has an invalid npc stat %s" % [asset_id, str(stat)]
 	return ""
+
+
+## Items the player can end up holding: found without a tool, found with a tool that can itself be had, crafted from
+## such items, or granted by a rule. The same rule as the compiler's (semantic.obtainable_items).
+func _obtainable_items() -> Dictionary:
+	var have: Dictionary = {}
+	for r: Dictionary in game["rules"]:
+		if r["action"]["type"] == "grant_item" and r["action"].has("target_id"):
+			have[r["action"]["target_id"]] = true
+	var changed := true
+	while changed:
+		changed = false
+		for e: Dictionary in game["entities"]:
+			if not e.has("item_id") or have.has(e["item_id"]) or not (e["kind"] == "resource" or e["kind"] == "loot"):
+				continue
+			if not e.has("requires_item") or have.has(e["requires_item"]):
+				have[e["item_id"]] = true
+				changed = true
+		for r: Dictionary in game["recipes"]:
+			if have.has(r["output"]["item_id"]):
+				continue
+			var all_inputs := true
+			for inp: Dictionary in r["inputs"]:
+				all_inputs = all_inputs and have.has(inp["item_id"])
+			if all_inputs:
+				have[r["output"]["item_id"]] = true
+				changed = true
+	return have
 
 
 func _check_game_semantics() -> String:
@@ -252,6 +295,8 @@ func _check_game_semantics() -> String:
 		if not items.has(r["output"]["item_id"]):
 			return "recipe %s references unknown item" % r["id"]
 		craftable[r["output"]["item_id"]] = true
+	var uses_new: bool = game["session"].has("time_limit")
+	var obtainable := _obtainable_items()
 	var entities: Dictionary = {}
 	for e: Dictionary in game["entities"]:
 		if entities.has(e["id"]):
@@ -259,7 +304,25 @@ func _check_game_semantics() -> String:
 		entities[e["id"]] = e
 		if not prefabs.has(e["asset_id"]):
 			return "entity %s references an asset that is not in the package" % e["id"]
-		if e["kind"] == "resource" or e["kind"] == "loot":
+		for field: String in NEW_ENTITY_FIELDS:
+			uses_new = uses_new or e.has(field)
+		if e.has("use") and e["kind"] != "marker":
+			return "entity %s: only a marker can have a use step" % e["id"]
+		if e.has("optional") and not (e["kind"] == "resource" or e["kind"] == "loot"):
+			return "entity %s: only resource and loot entities can be optional" % e["id"]
+		if e.has("bonus_item") and (e["kind"] != "resource" or not items.has(e["bonus_item"])):
+			return "entity %s has an invalid bonus_item" % e["id"]
+		if e.has("requires_item"):
+			if not (e["kind"] == "resource" or e["kind"] == "loot" or (e["kind"] == "marker" and e.has("use"))):
+				return "entity %s cannot require an item" % e["id"]
+			if not items.has(e["requires_item"]) or e["requires_item"] == e.get("item_id", ""):
+				return "entity %s requires an unknown item or the item it gives" % e["id"]
+			if not obtainable.has(e["requires_item"]):
+				return "entity %s requires an item nothing in the game provides" % e["id"]
+		if e.has("heal"):
+			if e["kind"] != "loot" or e.has("item_id") or e.has("quantity") or not modules.has("attributes"):
+				return "entity %s has an invalid heal" % e["id"]
+		elif e["kind"] == "resource" or e["kind"] == "loot":
 			if not e.has("item_id") or not e.has("quantity") or not items.has(e["item_id"]):
 				return "entity %s needs a known item_id and quantity" % e["id"]
 			if not modules.has("inventory") or (e["kind"] == "resource" and not modules.has("gathering")):
@@ -286,6 +349,18 @@ func _check_game_semantics() -> String:
 			"defeat":
 				if not entities.has(o["target_id"]) or entities[o["target_id"]]["kind"] != "npc" or not modules.has("combat"):
 					return "objective %s is invalid" % o["id"]
+			"use":
+				uses_new = true
+				if not entities.has(o["target_id"]) or entities[o["target_id"]]["kind"] != "marker" \
+						or not entities[o["target_id"]].has("use") or int(o["quantity"]) != 1:
+					return "objective %s is invalid" % o["id"]
+			_:
+				return "objective %s has a type this runtime does not know" % o["id"]
+	if uses_new:
+		var declared := _semver(String(game["runtime_version"]))
+		var needed := _semver(FEATURE_VERSION)
+		if declared.is_empty() or declared[2] < needed[2]:
+			return "the game uses data added in runtime %s but declares runtime %s" % [FEATURE_VERSION, game["runtime_version"]]
 	var rule_ids: Dictionary = {}
 	for r: Dictionary in game["rules"]:
 		if rule_ids.has(r["id"]):

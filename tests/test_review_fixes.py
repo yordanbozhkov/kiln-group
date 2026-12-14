@@ -2,15 +2,17 @@
 
 Each test names the finding it answers. They run without the Godot runtime unless marked.
 """
+import json
 import os
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import Api, make_settings
+from conftest import ROOT, Api, make_settings
 from quanta_api.app import clean_text, create_app
 from quanta_engine import presets, runtime_accepts
 from test_api import new_project, wait_job
@@ -360,6 +362,11 @@ def test_one_version_everywhere_and_health_names_the_build(api, tmp_path):
     # Outside a Git checkout (an unpacked zip) there is a version and no commit; a packed ref is read too.
     (tmp_path / "VERSION").write_text("9.9.9\n", encoding="utf-8")
     assert build_identity(tmp_path) == {"version": "9.9.9", "commit": None}
+    (tmp_path / "COMMIT").write_text("$Format:%H$\n", encoding="utf-8")           # a checkout: the placeholder is not a commit
+    assert build_identity(tmp_path)["commit"] is None
+    (tmp_path / "COMMIT").write_text("b" * 40 + "\n", encoding="utf-8")           # an unpacked zip: Git stamped it
+    assert build_identity(tmp_path)["commit"] == "b" * 12
+    (tmp_path / "COMMIT").unlink()
     (tmp_path / ".git").mkdir()
     (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
     (tmp_path / ".git" / "packed-refs").write_text("# pack-refs\n" + "a" * 40 + " refs/heads/main\n", encoding="utf-8")
@@ -410,3 +417,87 @@ def test_a_release_is_played_with_the_exported_player_only_when_asked(tmp_path):
     assert asked.launch_argv("edit", package, ["--mode=edit"])[0].endswith("godot.exe")       # the studio is not in the player's job
     missing = RuntimeBridge(make_settings(tmp_path, godot_exe=tmp_path / "godot.exe", play_exe=tmp_path / "gone.exe"), None)
     assert missing.launch_argv("play", package, [])[0].endswith("godot.exe")
+
+
+# ---- revision history says what changed (R-028) -----------------------------------------------------------------
+def test_revision_history_names_what_each_edit_changed(api):
+    project = new_project(api)
+    pid = project["id"]
+    spec = api.get(f"/projects/{pid}").json()["spec"]
+    world = dict(spec["world"], lighting="overcast" if spec["world"]["lighting"] != "overcast" else "day", size_m=512)
+    assert api.command(pid, "world.configure", world, 1).status_code == 200
+    movement = next(m for m in spec["modules"] if m["id"] == "movement")
+    assert api.command(pid, "module.configure", {"id": "movement", "version": movement["version"],
+                                                 "config": dict(movement["config"], walk_speed=6)}, 2).status_code == 200
+    objectives = [dict(o) for o in spec["objectives"]]
+    objectives[0]["label"] = "A new first step"
+    assert api.command(pid, "content.replace", {"objectives": objectives[:-1]}, 3).status_code in (200, 422)
+    summaries = [r["summary"] for r in api.get(f"/projects/{pid}/revisions").json()["revisions"]]
+    assert any(s.startswith("World: ") and "lighting" in s and "size 256 to 512" in s for s in summaries), summaries
+    assert any(s.startswith("Movement: walk speed") and "to 6" in s for s in summaries), summaries
+
+
+def test_describe_change_lists_added_removed_and_changed_rows():
+    from quanta_engine import commands, director
+    spec = director.build_blueprint("p-000000000001", "T", {"biome": "forest", "genre": "survival", "seed": 4})
+    objectives = [dict(o) for o in spec["objectives"]]
+    objectives[0]["label"] = "Changed"
+    removed = objectives.pop()
+    command = {"command": "content.replace", "parameters": {"objectives": objectives}}
+    after = dict(spec, objectives=objectives)
+    text = commands.describe_change(spec, after, command)
+    assert text.startswith("Objectives: ") and "removed " + removed["id"] in text and "changed " + objectives[0]["id"] in text
+    same = commands.describe_change(spec, spec, {"command": "world.configure", "parameters": spec["world"]})
+    assert same == "Updated world settings"                                 # nothing changed: the plain summary
+    assert len(commands.describe_change(spec, dict(spec, title="x" * 100), {"command": "game.describe", "parameters": {"title": "x" * 100}})) <= 200
+
+
+def test_a_deleted_projects_versions_leave_discover_and_return_on_restore(api):
+    project = new_project(api)
+    build(api, project["id"], 1)
+    release = api.post(f"/projects/{project['id']}/releases", {"confirm": True}).json()
+
+    def listed():
+        return [r["id"] for r in api.get("/releases").json()["releases"]]
+    assert release["id"] in listed()
+    assert api.delete(f"/projects/{project['id']}").status_code == 200
+    assert release["id"] not in listed()                                  # R-016: nothing orphaned in Discover
+    assert api.post(f"/projects/{project['id']}/restore", {}).status_code == 200
+    assert release["id"] in listed()
+
+
+def test_no_web_dependency_needs_an_install_script():
+    """Setup installs the web packages with --ignore-scripts (R-222). That is only safe while no locked package has
+    an install script; one that gains a script must be looked at by a person, not run silently."""
+    lock = json.loads((ROOT / "apps" / "platform-web" / "package-lock.json").read_text(encoding="utf-8"))
+    with_scripts = sorted(name for name, entry in lock["packages"].items() if entry.get("hasInstallScript"))
+    assert with_scripts == []
+    setup = (ROOT / "scripts" / "setup.ps1").read_text(encoding="utf-8")
+    assert "ci --no-audit --ignore-scripts" in setup and "install --no-audit --ignore-scripts" in setup
+
+
+# ---- who wrote the description (R-071), and what the words ruled out next to a preset ----------------------------
+def test_a_project_says_who_wrote_its_description(api):
+    typed = api.post("/projects", {"prompt": "a forest survival game by Leo"}).json()
+    assert api.get(f"/projects/{typed['id']}").json()["description_from"] == "prompt"
+    from_template = new_project(api)
+    assert api.get(f"/projects/{from_template['id']}").json()["description_from"] == "kiln"
+    chosen = api.post("/projects", {"preset": presets.gallery_preset("forest-camp-survival")}).json()
+    assert api.get(f"/projects/{chosen['id']}").json()["description_from"] == "kiln"
+    done = api.command(chosen["id"], "game.describe", {"description": "Keep the camp fire lit and find the radio."}, 1)
+    assert done.status_code == 200, done.text
+    assert api.get(f"/projects/{chosen['id']}").json()["description_from"] == "written"
+
+
+def test_words_ruled_out_are_returned_next_to_a_preset_and_worded_as_ruled_out():
+    from quanta_engine import director
+    preset = presets.gallery_preset("forest-camp-survival")
+    compiled = presets.compile_params(preset)
+    read = director.with_preset("a forest camp with no enemies", compiled["params"], director.interpret("a forest camp with no enemies", {}))
+    assert [n["value"] for n in read["negated"]] == ["enemies"]
+    if "combat" in compiled["params"].get("loops", []):
+        message = next(c["message"] for c in read["conflicts"] if c["field"] == "loops")
+        assert "rules out enemies" in message and "include combat" in message and "says enemies" not in message
+    matched = director.interpret("after my boat sank I explore an island", {})
+    island = presets.compile_params(presets.gallery_preset("salvage-island"))
+    assert any(n["code"] == "story_detail" for n in director.with_preset("after my boat sank I explore an island", island["params"], matched)["notes"])

@@ -32,6 +32,7 @@ class Interaction extends ModuleBase:
 
 class Gathering extends ModuleBase:
 	const YIELD_PER_HARVEST := 1
+	const BONUS_YIELD := 2          # per harvest while the node's bonus tool (data: bonus_item) is carried
 	const COOLDOWN_S := 0.3
 	var _last_time := -10.0
 
@@ -45,9 +46,15 @@ class Gathering extends ModuleBase:
 			return {"ok": false, "code": "interaction.out_of_range"}
 		if session.clock - _last_time < COOLDOWN_S:
 			return {"ok": false, "code": "gathering.cooldown"}
-		var qty := mini(YIELD_PER_HARVEST, int(ent["remaining"]))
+		var bonus := String(ent["def"].get("bonus_item", ""))
+		var per := BONUS_YIELD if not bonus.is_empty() and session.inventory.count(bonus) > 0 else YIELD_PER_HARVEST
+		var qty := mini(per, int(ent["remaining"]))
 		var item_id: String = ent["def"]["item_id"]
 		var err: String = session.inventory.transact([], [{"item_id": item_id, "quantity": qty}])
+		if not err.is_empty() and qty > YIELD_PER_HARVEST:
+			# The bonus does not fit (weight or stack): take the plain amount instead of refusing.
+			qty = YIELD_PER_HARVEST
+			err = session.inventory.transact([], [{"item_id": item_id, "quantity": qty}])
 		if not err.is_empty():
 			return {"ok": false, "code": err}
 		_last_time = session.clock
@@ -122,6 +129,10 @@ class Combat extends ModuleBase:
 class Npc extends ModuleBase:
 	## Simple hostile state machine: idle -> chase -> attack. Direct steering over terrain (no navmesh), with a
 	## line-of-sight test before noticing or hitting the player and a solid-obstacle test for every step.
+	## A hit is announced: with `attack_windup_s` in the prefab's stats the hostile stops and winds up for that long
+	## (event npc.windup), and the hit only lands if the player is still in reach when it ends (else npc.missed).
+	## Without the stat (packages built before it existed) the hit is immediate, as it always was.
+	const REACH_TOLERANCE_M := 0.25
 	const STEER_ANGLES: Array[float] = [0.0, 0.785, -0.785, 1.571, -1.571]   # radians: ahead, then 45 and 90 degrees
 	var brains: Dictionary = {}   # entity id -> {state, cooldown, home}
 
@@ -131,7 +142,8 @@ class Npc extends ModuleBase:
 			if ent["def"]["kind"] != "npc":
 				continue
 			var stats: Dictionary = session.prefabs.get(ent["def"]["asset_id"], {}).get("npc", {})
-			brains[id] = {"state": "idle", "cooldown": 0.0, "home": ent["position"],
+			brains[id] = {"state": "idle", "cooldown": 0.0, "home": ent["position"], "winding": -1.0,
+				"windup": clampf(float(stats.get("attack_windup_s", 0.0)), 0.0, 5.0),
 				"speed": clampf(float(stats.get("speed", 2.5)), 0.0, 8.0),
 				"aggro": clampf(float(stats.get("aggro_range_m", 10.0)), 0.0, 40.0),
 				"reach": clampf(float(stats.get("attack_range_m", 1.8)), 0.5, 4.0),
@@ -152,6 +164,17 @@ class Npc extends ModuleBase:
 			var pos: Vector3 = ent["position"]
 			var to_player := Vector2(session.player_position.x - pos.x, session.player_position.z - pos.z)
 			var dist := to_player.length()
+			if float(b["winding"]) >= 0.0:
+				# Winding up: stands still. Stepping out of reach (or behind cover) before it ends avoids the hit.
+				b["winding"] = float(b["winding"]) - delta
+				if float(b["winding"]) <= 0.0:
+					b["winding"] = -1.0
+					b["cooldown"] = float(b["interval"])
+					if dist <= float(b["reach"]) + REACH_TOLERANCE_M and session.has_line_of_sight(pos, session.player_position, id):
+						session.damage_player(float(b["damage"]), id)
+					else:
+						session.emit("npc.missed", {"entity_id": id})
+				continue
 			# Sight is only tested when it matters: noticing the player from idle, and before each attack.
 			if dist > float(b["aggro"]) * 1.5:
 				b["state"] = "idle"
@@ -163,10 +186,21 @@ class Npc extends ModuleBase:
 				_step(id, ent, to_player / dist, float(b["speed"]) * delta)
 			elif b["state"] == "attack" and float(b["cooldown"]) <= 0.0:
 				if session.has_line_of_sight(pos, session.player_position, id):
-					b["cooldown"] = float(b["interval"])
-					session.damage_player(float(b["damage"]), id)
+					if float(b["windup"]) > 0.0:
+						b["winding"] = float(b["windup"])
+						session.emit("npc.windup", {"entity_id": id, "seconds": float(b["windup"])})
+					else:
+						b["cooldown"] = float(b["interval"])
+						session.damage_player(float(b["damage"]), id)
 				elif dist > 0.3:
 					_step(id, ent, to_player / dist, float(b["speed"]) * delta)   # a wall is between: work round it
+
+	## How far through its wind-up a hostile is: 0 when not winding up, rising to 1 just before the hit.
+	func windup_progress(id: String) -> float:
+		var b: Dictionary = brains.get(id, {})
+		if b.is_empty() or float(b["winding"]) < 0.0 or float(b["windup"]) <= 0.0:
+			return 0.0
+		return clampf(1.0 - float(b["winding"]) / float(b["windup"]), 0.02, 1.0)
 
 	## Moves one step towards `dir`, trying straight ahead first and then turning up to 90 degrees either way
 	## around a solid obstacle. Never climbs walls or cliffs, never passes through a solid prop or building.

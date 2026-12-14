@@ -130,7 +130,7 @@ def test_conflicts_name_the_field_and_do_not_blame_the_builder():
 
 def test_a_default_never_steers_the_preset_match():
     result = read("forest survival")                                    # lighting "day" is a default here, not a request
-    asked = {i["field"] for i in result["interpreted"] if i["source"] != "default"}
+    asked = presets.asked_fields(result["interpreted"])
     assert asked == {"biome", "genre"}
     strict = presets.match(result["params"], asked=asked)
     loose = presets.match(result["params"])
@@ -227,3 +227,14 @@ def test_newcomer_descriptions_meet_the_recorded_floor():
     report = mod.main()
     assert report["sets"]["development"]["strict_rate"] == 1.0
     assert report["sets"]["fresh"]["strict_rate"] >= 0.9
+
+
+def test_a_vehicle_that_is_only_backstory_is_not_called_unsupported():
+    wrecked = director.interpret("I wake up on an island after my boat sank and must signal a rescue ship", {})
+    assert wrecked["unsupported"] == [] and wrecked["params"]["biome"] == "island"
+    note = next(n for n in wrecked["notes"] if n["code"] == "story_detail")
+    assert note["terms"] == ["boat", "ship"] and "part of the story" in note["message"]
+    asked = director.interpret("my boat sank, I want to repair it and sail between islands", {})
+    assert [u["term"] for u in asked["unsupported"]] == ["boat"] and not [n for n in asked["notes"] if n["code"] == "story_detail"]
+    plain = director.interpret("sail a boat between islands", {})
+    assert [u["term"] for u in plain["unsupported"]] == ["boat"]

@@ -11,18 +11,18 @@
     "development": {
       "cases": 17,
       "strict": 17,
-      "met": 47,
-      "expectations": 47,
+      "met": 58,
+      "expectations": 58,
       "strict_rate": 1.0,
       "expectation_rate": 1.0
     },
     "fresh": {
       "cases": 40,
       "strict": 38,
-      "met": 104,
-      "expectations": 106,
+      "met": 134,
+      "expectations": 136,
       "strict_rate": 0.95,
-      "expectation_rate": 0.981
+      "expectation_rate": 0.985
     }
   },
   "results": [
@@ -31,8 +31,8 @@
       "set": "development",
       "prompt": "a peaceful island walk with no enemies",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -44,7 +44,9 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "coastal-beacon"
     },
     {
       "id": "dev-02",
@@ -63,7 +65,9 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "dev-03",
@@ -80,15 +84,17 @@
       "unrecognised": [],
       "notes": [
         "language"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "dev-04",
       "set": "development",
       "prompt": "a forrest survivel game with crafing",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -99,15 +105,17 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "dev-05",
       "set": "development",
       "prompt": "survival, not a forest, set among old factories",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -118,7 +126,9 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "adjusted",
+      "starting_preset_id": "custom"
     },
     {
       "id": "dev-06",
@@ -140,15 +150,17 @@
         "10 recipes"
       ],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "dev-07",
       "set": "development",
       "prompt": "chop trees in the woods, make tools",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -159,15 +171,17 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "dev-08",
       "set": "development",
       "prompt": "Get off a deserted isle by fixing a radio",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -180,7 +194,9 @@
       "unrecognised": [
         "fixing"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "coastal-beacon"
     },
     {
       "id": "dev-09",
@@ -202,15 +218,17 @@
       "unrecognised": [],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "dev-10",
       "set": "development",
       "prompt": "small dark forest, hunt deer, build a cabin",
       "strict": true,
-      "met": 5,
-      "expectations": 5,
+      "met": 6,
+      "expectations": 6,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -227,15 +245,17 @@
         "build a cabin"
       ],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "dev-11",
       "set": "development",
       "prompt": "Scavenge a foggy factory guarded by drones",
       "strict": true,
-      "met": 4,
-      "expectations": 4,
+      "met": 5,
+      "expectations": 5,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -247,7 +267,9 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "scrapyard-scavenge"
     },
     {
       "id": "dev-12",
@@ -264,7 +286,9 @@
       "unrecognised": [],
       "notes": [
         "language"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "dev-13",
@@ -286,15 +310,17 @@
       "unrecognised": [],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "dev-14",
       "set": "development",
       "prompt": "things explode on an island",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -307,15 +333,17 @@
       "unrecognised": [
         "explode"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "coastal-beacon"
     },
     {
       "id": "dev-15",
       "set": "development",
       "prompt": "an open level in a power plant",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -328,7 +356,9 @@
       "unrecognised": [
         "open"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "dev-16",
@@ -349,15 +379,17 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "dev-17",
       "set": "development",
       "prompt": "island survival with boats and sharks",
       "strict": true,
-      "met": 4,
-      "expectations": 4,
+      "met": 5,
+      "expectations": 5,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -372,15 +404,17 @@
       "unrecognised": [
         "sharks"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "adjusted",
+      "starting_preset_id": "custom"
     },
     {
       "id": "fresh-01",
       "set": "fresh",
       "prompt": "I want to make a game where you're stuck on an island and have to find a way off",
       "strict": true,
-      "met": 1,
-      "expectations": 1,
+      "met": 2,
+      "expectations": 2,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -394,7 +428,9 @@
         "youre",
         "stuck"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "coastal-beacon"
     },
     {
       "id": "fresh-02",
@@ -416,15 +452,17 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-03",
       "set": "fresh",
       "prompt": "a calm walk through the woods at sunset",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 5,
+      "expectations": 5,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -436,15 +474,17 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "fresh-04",
       "set": "fresh",
       "prompt": "minecraft but in a factory",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -457,15 +497,17 @@
       "unrecognised": [
         "minecraft"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "fresh-05",
       "set": "fresh",
       "prompt": "treasure hunt on a tropical beach",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -480,15 +522,17 @@
       "unrecognised": [
         "treasure"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "coastal-beacon"
     },
     {
       "id": "fresh-06",
       "set": "fresh",
       "prompt": "scary game in an abandoned warehouse at night",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -503,15 +547,17 @@
       "unrecognised": [
         "scary"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "fresh-07",
       "set": "fresh",
       "prompt": "collect scrap metal from a junkyard and escape before the guards catch you",
       "strict": false,
-      "met": 2,
-      "expectations": 3,
+      "met": 3,
+      "expectations": 4,
       "missed": [
         "genre='scavenging' (a default), expected 'scavenging' read from the words"
       ],
@@ -528,7 +574,9 @@
         "escape",
         "catch"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "fresh-08",
@@ -550,7 +598,9 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-09",
@@ -571,15 +621,17 @@
         "open",
         "rivers"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-10",
       "set": "fresh",
       "prompt": "survive 10 days in the wilderness",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -592,15 +644,17 @@
         "10 days"
       ],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "deep-woods-hunt"
     },
     {
       "id": "fresh-11",
       "set": "fresh",
       "prompt": "exploring a foggy island looking for a lost radio tower",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -611,7 +665,9 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "island-rescue"
     },
     {
       "id": "fresh-12",
@@ -633,7 +689,9 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-13",
@@ -655,7 +713,9 @@
         "defend",
         "waves"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-14",
@@ -677,15 +737,17 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-15",
       "set": "fresh",
       "prompt": "factory",
       "strict": true,
-      "met": 1,
-      "expectations": 1,
+      "met": 2,
+      "expectations": 2,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -696,15 +758,17 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "fresh-16",
       "set": "fresh",
       "prompt": "sunny forest survival, small map, no fighting",
       "strict": true,
-      "met": 5,
-      "expectations": 5,
+      "met": 7,
+      "expectations": 7,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -717,7 +781,9 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "adjusted",
+      "starting_preset_id": "custom"
     },
     {
       "id": "fresh-17",
@@ -734,7 +800,9 @@
       "unrecognised": [],
       "notes": [
         "language"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-18",
@@ -751,15 +819,17 @@
       "unrecognised": [],
       "notes": [
         "language"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-19",
       "set": "fresh",
       "prompt": "island exploration with pirates and a ship I can sail",
       "strict": true,
-      "met": 4,
-      "expectations": 4,
+      "met": 5,
+      "expectations": 5,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -775,15 +845,17 @@
       "unrecognised": [
         "sail"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "coastal-beacon"
     },
     {
       "id": "fresh-20",
       "set": "fresh",
       "prompt": "loot an old refinery at dusk, avoid the drones",
       "strict": true,
-      "met": 4,
-      "expectations": 4,
+      "met": 5,
+      "expectations": 5,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -797,15 +869,17 @@
       "unrecognised": [
         "avoid"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "fresh-21",
       "set": "fresh",
       "prompt": "FOREST SURVIVAL!!!",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -816,7 +890,9 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "fresh-22",
@@ -835,15 +911,17 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-23",
       "set": "fresh",
       "prompt": "woodland camping trip, gather sticks, make a fire",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -859,15 +937,17 @@
         "sticks",
         "fire"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "fresh-24",
       "set": "fresh",
       "prompt": "explore a beech forest",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -880,15 +960,17 @@
       "unrecognised": [
         "beech"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "adjusted",
+      "starting_preset_id": "custom"
     },
     {
       "id": "fresh-25",
       "set": "fresh",
       "prompt": "industrial area but with lots of trees",
       "strict": true,
-      "met": 1,
-      "expectations": 1,
+      "met": 2,
+      "expectations": 2,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -900,15 +982,17 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "fresh-26",
       "set": "fresh",
       "prompt": "no forest, I want an island",
       "strict": true,
-      "met": 1,
-      "expectations": 1,
+      "met": 2,
+      "expectations": 2,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -919,15 +1003,17 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "coastal-beacon"
     },
     {
       "id": "fresh-27",
       "set": "fresh",
       "prompt": "survival on an island with no trees",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -940,15 +1026,17 @@
       "unrecognised": [
         "no trees"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "adjusted",
+      "starting_preset_id": "custom"
     },
     {
       "id": "fresh-28",
       "set": "fresh",
       "prompt": "hilly coastal map, overcast, scavenging run",
       "strict": true,
-      "met": 4,
-      "expectations": 4,
+      "met": 5,
+      "expectations": 5,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -960,15 +1048,17 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "adjusted",
+      "starting_preset_id": "custom"
     },
     {
       "id": "fresh-29",
       "set": "fresh",
       "prompt": "space station survival",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -983,7 +1073,9 @@
       "unrecognised": [
         "station"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "fresh-30",
@@ -1003,15 +1095,17 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-31",
       "set": "fresh",
       "prompt": "a short game for my little brother, nothing scary, just collecting things on a beach",
       "strict": true,
-      "met": 1,
-      "expectations": 1,
+      "met": 2,
+      "expectations": 2,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -1025,15 +1119,17 @@
         "brother",
         "no scary"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "coastal-beacon"
     },
     {
       "id": "fresh-32",
       "set": "fresh",
       "prompt": "stealth mission in a guarded depot at twilight",
       "strict": true,
-      "met": 4,
-      "expectations": 4,
+      "met": 5,
+      "expectations": 5,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -1047,7 +1143,9 @@
         "stealth"
       ],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "fresh-33",
@@ -1068,15 +1166,17 @@
       ],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-34",
       "set": "fresh",
       "prompt": "desert survival with camels",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -1091,15 +1191,17 @@
       "unrecognised": [
         "camels"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "fresh-35",
       "set": "fresh",
       "prompt": "exploration game, huge island, dense jungle, hills",
       "strict": true,
-      "met": 6,
-      "expectations": 6,
+      "met": 7,
+      "expectations": 7,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -1115,15 +1217,17 @@
         "jungle"
       ],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "island-rescue"
     },
     {
       "id": "fresh-36",
       "set": "fresh",
       "prompt": "scavange a wearhouse",
       "strict": false,
-      "met": 1,
-      "expectations": 2,
+      "met": 2,
+      "expectations": 3,
       "missed": [
         "biome='industrial' (a default), expected 'industrial' read from the words"
       ],
@@ -1138,15 +1242,17 @@
       "unrecognised": [
         "wearhouse"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "foundry-escape"
     },
     {
       "id": "fresh-37",
       "set": "fresh",
       "prompt": "a survivl game in the forrest",
       "strict": true,
-      "met": 2,
-      "expectations": 2,
+      "met": 3,
+      "expectations": 3,
       "missed": [],
       "status": "ok",
       "understanding": "full",
@@ -1157,7 +1263,9 @@
       },
       "unsupported": [],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "gallery",
+      "starting_preset_id": "forest-camp-survival"
     },
     {
       "id": "fresh-38",
@@ -1176,15 +1284,17 @@
       "unrecognised": [],
       "notes": [
         "nothing_matched"
-      ]
+      ],
+      "starting_preset": "blank",
+      "starting_preset_id": "blank"
     },
     {
       "id": "fresh-39",
       "set": "fresh",
       "prompt": "2 player co-op island survival",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -1197,15 +1307,17 @@
         "co-op"
       ],
       "unrecognised": [],
-      "notes": []
+      "notes": [],
+      "starting_preset": "adjusted",
+      "starting_preset_id": "custom"
     },
     {
       "id": "fresh-40",
       "set": "fresh",
       "prompt": "craft weapons and fight robots in a factory",
       "strict": true,
-      "met": 3,
-      "expectations": 3,
+      "met": 4,
+      "expectations": 4,
       "missed": [],
       "status": "ok",
       "understanding": "partial",
@@ -1221,7 +1333,9 @@
       "unrecognised": [
         "weapons"
       ],
-      "notes": []
+      "notes": [],
+      "starting_preset": "adjusted",
+      "starting_preset_id": "custom"
     }
   ],
   "method": "deterministic checks of interpret() output; no model called, no model grading"

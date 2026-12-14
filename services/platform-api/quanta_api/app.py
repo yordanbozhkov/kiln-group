@@ -119,7 +119,7 @@ def _json(status: int, payload) -> JSONResponse:
 
 def build_identity(root=None) -> dict:
     """Which build this is: the VERSION file and the checked-out commit, read from files (no process is started).
-    `commit` is None when the folder is not a Git checkout, for example an unpacked zip."""
+    `commit` is None when the folder is neither a Git checkout nor a zip made by scripts/package.ps1."""
     from .config import REPO_ROOT
     root = root or REPO_ROOT
     version = commit = None
@@ -140,6 +140,14 @@ def build_identity(root=None) -> dict:
         commit = head[:12] if re.fullmatch(r"[0-9a-f]{40}", head) else None
     except OSError:
         pass
+    if commit is None:
+        # An unpacked zip from scripts/package.ps1: Git wrote the commit into COMMIT when it made the archive. In a
+        # checkout the file still holds its placeholder, which is not a commit and is ignored.
+        try:
+            stamped = (root / "COMMIT").read_text(encoding="utf-8").strip()
+            commit = stamped[:12] if re.fullmatch(r"[0-9a-f]{40}", stamped) else None
+        except OSError:
+            pass
     return {"version": version, "commit": commit}
 
 
@@ -401,6 +409,21 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         """What a copy of a project keeps about the choices it started from."""
         return {k: origin[k] for k in ("preset", "registry_version", "wishes") if k in origin}
 
+    def description_from(origin: dict, spec: dict) -> str:
+        """Who wrote the game's description as it stands: "prompt" (it is still, word for word, what was typed into
+        New game), "kiln" (Kiln's own summary of the starting choices) or "written" (the builder wrote or edited it).
+        Publish uses this to ask for a proper description before a typed prompt becomes the public blurb."""
+        text = str(spec.get("description") or "").strip()
+        if text and text == str(origin.get("prompt") or "").strip():
+            return "prompt"
+        preset = origin.get("preset")
+        if isinstance(preset, dict) and not presets.preset_errors(preset) and text in (str(preset.get("pitch") or "").strip(),
+                                                                                    presets.summary(preset).strip()):
+            return "kiln"
+        if text and text == str(next((t["summary"] for t in director.TEMPLATES if t["id"] == origin.get("template_id")), "")).strip():
+            return "kiln"
+        return "written"
+
     def project_view(owner: str, project_id: str) -> dict:
         project = store.get_project(owner, project_id)
         rev = store.get_revision(owner, project_id)
@@ -408,7 +431,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         # The build of this revision, or of an earlier revision with the same content (after an undo, redo or restore).
         current_build = store.build_for(owner, project_id, rev["revision"], builds)
         return dict(project, spec=rev["spec"], revision_created_at=rev["created_at"], history=store.history_state(owner, project_id),
-                    current_build=current_build, builds=len(builds), new_game=new_game_of(project["origin"], rev["spec"]))
+                    current_build=current_build, builds=len(builds), new_game=new_game_of(project["origin"], rev["spec"]),
+                    description_from=description_from(project["origin"], rev["spec"]))
 
     def dismissed_quests(owner: str) -> set[str]:
         """Projects whose setup quests the builder has put away ("*" is everywhere). The latest choice wins."""
@@ -602,12 +626,14 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             raise ApiError(400, "request.invalid_field", "Describe your game in 1 to 2000 characters", "/prompt")
         read = interpreter.interpret(prompt, {})
         # Only what the description asked for steers the match. A default the interpreter filled in is not a request.
-        asked = {i["field"] for i in read.get("interpreted", []) if i.get("source") != "default"}
+        asked = presets.asked_fields(read.get("interpreted", []))
         found = presets.match(read.get("params", {}), asked=asked)
         return dict(found, check=presets.check(found["preset"]), summary=presets.summary(found["preset"]),
                     interpretation={"provider": read["provider"], "interpreted": read.get("interpreted", []),
                                     "unsupported": read.get("unsupported", []), "unrecognised": read.get("unrecognised", []),
                                     "notes": read.get("notes", []), "negated": read.get("negated", []),
+                                    "from_description": sorted(i["field"] for i in read.get("interpreted", [])
+                                                               if i.get("source") in ("keyword", "close_match", "hosted_ai")),
                                     "understanding": read.get("understanding", "none")})
 
     @app.delete("/presets/{preset_id}")
@@ -853,7 +879,11 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             raise ApiError(422, "director.placement_failed", "A playable layout could not be generated for these choices: %s" % last_error)
         problems = presets.unmet(spec, compiled)
         if problems:                              # the registry promised something the builder did not deliver
-            raise ApiError(500, "preset.unmet", "The game that was built does not match these choices: %s" % problems[0],
+            # A defect in Kiln, not a mistake by the builder: it is logged as an event so that someone looking at
+            # api.log (or a diagnostics zip) finds it, and the person is told what to do next.
+            event(event="preset.unmet", level="error", problems=problems[:5], request_preset=stored.get("preset_id"))
+            raise ApiError(500, "preset.unmet", "Kiln built a game that does not match these choices (%s). This is a fault in Kiln, "
+                           "not in your choices. Change one choice and try again, and send a diagnostics report if you can." % problems[0],
                            details={"problems": problems})
         origin = {"kind": "preset", "preset": stored, "registry_version": compiled["check"]["registry_version"],
                   "engine": compiled["engine"], "wishes": wishes, "prompt": prompt_text or None,
@@ -997,7 +1027,8 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                 store.get_revision(owner, project_id, target)
                 return None, commands.summarise(command), "restore", target
             try:
-                return commands.apply(current["spec"], command), commands.summarise(command), "edit", None
+                changed = commands.apply(current["spec"], command)
+                return changed, commands.describe_change(current["spec"], changed, command), "edit", None
             except commands.CommandError as exc:
                 raise ApiError(422, exc.code, exc.message, exc.path)
 
@@ -1316,6 +1347,15 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
         finally:
             result_path.unlink(missing_ok=True)
 
+    def player_licence(player_exe, out_file) -> bool:
+        """Ask the copied player to write the engine's own licence text and third-party notices to `out_file`."""
+        argv = [str(player_exe), "--headless", "--", "--mode=licences", "--out=" + str(out_file)]
+        try:
+            run = bridge._run_bounded(argv, 60.0)
+        except OSError:
+            return False
+        return not run["timed_out"] and run["returncode"] == 0
+
     @app.post("/releases/{release_id}/export")
     def export_release(release_id: str, request: Request):
         """Write a folder with the Windows player, this release's data package, a start file and the notices."""
@@ -1333,7 +1373,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
             try:
                 done = exporter.export_game(exports_dir=settings.exports_dir, player_dir=settings.player_dir, package_dir=package,
                                             release=release, title=title, owner=owner, notices=settings.notices_file,
-                                            check=player_check if settings.export_check else None)
+                                            check=player_check if settings.export_check else None,
+                                            licences=settings.licences_dir,
+                                            engine_licence=player_licence if settings.export_check else None)
             except exporter.ExportError as exc:
                 raise ApiError(exc.status, exc.code, exc.message)
             event(event="export.written", release_id=release_id, bytes=done["bytes"], files=done["files"], checked=done["player_checked"])

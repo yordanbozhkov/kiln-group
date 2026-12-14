@@ -4,7 +4,9 @@ say what it did not use?
     .venv\\Scripts\\python.exe scripts\\eval_newcomer.py
 
 Deterministic and offline: no model is called and no model grades anything. Each case lists what an honest reading
-has to contain. A case is a strict hit when every expectation is met; the share of expectations met is also kept,
+has to contain, and the starting preset New game would pick from that reading must agree with it (the same
+calls /presets/match makes). A case is a strict hit when every expectation is met; the share of expectations met is
+also kept,
 so a near miss is visible. Results: artifacts/evidence/newcomer-eval.json and newcomer-eval.md.
 
 Two sets are reported apart. "development" cases came from the review panel and were in view while the interpreter
@@ -21,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "engine")]
 
-from quanta_engine import director  # noqa: E402
+from quanta_engine import director, presets  # noqa: E402
 
 CASES = ROOT / "evals" / "director" / "newcomer.json"
 OUT = ROOT / "artifacts" / "evidence"
@@ -69,11 +71,29 @@ def main() -> dict:
     for case in data["cases"]:
         read = director.interpret(case["prompt"], {})
         met, total, missed = grade(case, read)
+        # The web path: New game sends the description to /presets/match, which reads it and picks a starting
+        # preset from what the words asked for (defaults do not steer it). The preset must agree with the reading.
+        found = presets.match(read.get("params", {}), asked=presets.asked_fields(read.get("interpreted", [])))
+        wanted = {k: v for k, v in case["expect"].get("params", {}).items() if k in ("biome", "genre")}
+        got = {"biome": found["preset"]["world"]["biome"], "genre": found["preset"]["genre"]}
+        if read["status"] == "ok" and wanted:
+            total += 1
+            if all(got[k] == v for k, v in wanted.items()):
+                met += 1
+            else:
+                missed.append("starting preset is %s %s, expected %s" % (got["biome"], got["genre"], wanted))
+        if case["expect"].get("peaceful") and read["status"] == "ok":
+            total += 1
+            if "combat" not in found["preset"]["loops"]:
+                met += 1
+            else:
+                missed.append("starting preset has combat although enemies were ruled out")
         results.append({"id": case["id"], "set": case["set"], "prompt": case["prompt"], "strict": met == total, "met": met,
                         "expectations": total, "missed": missed, "status": read["status"], "understanding": read["understanding"],
                         "params": {k: v for k, v in read.get("params", {}).items() if k != "seed"},
                         "unsupported": [u["term"] for u in read["unsupported"]], "unrecognised": read["unrecognised"],
-                        "notes": [n["code"] for n in read["notes"]]})
+                        "notes": [n["code"] for n in read["notes"]], "starting_preset": found["matched"],
+                        "starting_preset_id": found["preset"].get("preset_id")})
         s = sets.setdefault(case["set"], {"cases": 0, "strict": 0, "met": 0, "expectations": 0})
         s["cases"] += 1
         s["strict"] += met == total

@@ -6,7 +6,11 @@ network and only writes inside directories handed to it by the caller.
 from pathlib import Path
 
 SCHEMA_VERSION = "0.1.0"
-RUNTIME_VERSION = "0.1.0"       # version of the Godot runtime contract this compiler targets
+RUNTIME_VERSION = "0.1.1"       # version of the Godot runtime contract this compiler targets
+# 0.1.1 added optional game data: session.time_limit, entity requires_item / bonus_item / optional / heal / use and
+# the "use" objective. A spec that uses any of them must declare at least this version (semantic.required_runtime).
+FEATURE_RUNTIME_VERSION = "0.1.1"
+BASE_RUNTIME_VERSION = "0.1.0"
 GENERATOR_VERSION = "0.1.0"     # world generator algorithm version (part of every world hash)
 CATALOGUE_VERSION = "0.1.0"     # built-in asset catalogue version
 CANONICAL_ALGORITHM = "quanta-canonical-json-1+sha256"

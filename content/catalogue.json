@@ -170,8 +170,52 @@
       ] }
     },
     {
+      "id": "builtin.medkit", "name": "First aid kit", "category": "gameplay", "kinds": ["loot"], "tags": ["pickup", "health"],
+      "prefab": { "footprint_m": 0.4, "parts": [
+        { "shape": "box", "size": [0.5, 0.3, 0.35], "offset": [0, 0.15, 0], "color": "#d9dde3", "solid": true },
+        { "shape": "box", "size": [0.26, 0.08, 0.02], "offset": [0, 0.16, 0.18], "color": "#ef626b", "emissive": 1.2 },
+        { "shape": "box", "size": [0.08, 0.22, 0.02], "offset": [0, 0.16, 0.18], "color": "#ef626b", "emissive": 1.2 },
+        { "shape": "box", "size": [0.3, 0.04, 0.06], "offset": [0, 0.32, 0], "color": "#8a8f98" }
+      ] }
+    },
+    {
+      "id": "builtin.campfire", "name": "Campfire ring", "category": "gameplay", "kinds": ["marker", "prop"], "tags": ["objective", "camp"],
+      "prefab": { "footprint_m": 0.8, "parts": [
+        { "shape": "cylinder", "size": [0.75, 0.06], "offset": [0, 0.03, 0], "color": "#3a352f" },
+        { "shape": "box", "size": [0.3, 0.22, 0.26], "offset": [0.7, 0.11, 0], "rot": [0, 10, 0], "color": "#7c7a74" },
+        { "shape": "box", "size": [0.28, 0.2, 0.3], "offset": [-0.7, 0.1, 0.1], "rot": [0, 35, 0], "color": "#8b8982" },
+        { "shape": "box", "size": [0.3, 0.2, 0.26], "offset": [0.1, 0.1, 0.7], "rot": [0, 60, 0], "color": "#6e6c67" },
+        { "shape": "box", "size": [0.26, 0.22, 0.3], "offset": [-0.1, 0.11, -0.7], "rot": [0, 80, 0], "color": "#7c7a74" },
+        { "shape": "cylinder", "size": [0.07, 0.9], "offset": [0, 0.2, 0], "rot": [0, 0, 70], "color": "#6a513a" },
+        { "shape": "cylinder", "size": [0.07, 0.9], "offset": [0, 0.24, 0], "rot": [70, 0, 0], "color": "#5d4733" },
+        { "shape": "cylinder", "size": [0.07, 0.9], "offset": [0, 0.28, 0], "rot": [0, 45, 65], "color": "#735a41" }
+      ] }
+    },
+    {
+      "id": "builtin.shells", "name": "Sea shells", "category": "gameplay", "kinds": ["resource", "loot", "prop"], "tags": ["pickup", "island", "shore"],
+      "prefab": { "footprint_m": 0.4, "parts": [
+        { "shape": "cone", "size": [0.16, 0.14], "offset": [0, 0.07, 0], "rot": [70, 0, 0], "color": "#f1e3cf" },
+        { "shape": "cone", "size": [0.12, 0.12], "offset": [0.25, 0.06, 0.12], "rot": [60, 80, 0], "color": "#e7c9b8" },
+        { "shape": "sphere", "size": [0.08], "offset": [-0.2, 0.05, 0.18], "color": "#f6efe4" },
+        { "shape": "cone", "size": [0.1, 0.1], "offset": [-0.12, 0.05, -0.22], "rot": [65, 200, 0], "color": "#d9b6a3" }
+      ] }
+    },
+    {
+      "id": "builtin.flowers", "name": "Wildflowers", "category": "gameplay", "kinds": ["resource", "loot", "prop"], "tags": ["pickup", "forest"],
+      "prefab": { "footprint_m": 0.4, "parts": [
+        { "shape": "cylinder", "size": [0.02, 0.5], "offset": [0, 0.25, 0], "color": "#5d7345" },
+        { "shape": "sphere", "size": [0.09], "offset": [0, 0.54, 0], "color": "#f4d451" },
+        { "shape": "cylinder", "size": [0.02, 0.4], "offset": [0.22, 0.2, 0.1], "color": "#5d7345" },
+        { "shape": "sphere", "size": [0.08], "offset": [0.22, 0.44, 0.1], "color": "#e7a3c4" },
+        { "shape": "cylinder", "size": [0.02, 0.34], "offset": [-0.18, 0.17, -0.14], "color": "#5d7345" },
+        { "shape": "sphere", "size": [0.08], "offset": [-0.18, 0.38, -0.14], "color": "#f6efe4" },
+        { "shape": "cylinder", "size": [0.02, 0.44], "offset": [-0.1, 0.22, 0.2], "color": "#5d7345" },
+        { "shape": "sphere", "size": [0.08], "offset": [-0.1, 0.48, 0.2], "color": "#b9a3e7" }
+      ] }
+    },
+    {
       "id": "builtin.sentry", "name": "Sentry drone", "category": "gameplay", "kinds": ["npc"], "tags": ["hostile", "npc"],
-      "prefab": { "footprint_m": 0.6, "npc": { "max_health": 30, "speed": 2.6, "aggro_range_m": 12, "attack_range_m": 1.8, "attack_damage": 8, "attack_cooldown_s": 1.2 }, "parts": [
+      "prefab": { "footprint_m": 0.6, "npc": { "max_health": 48, "speed": 2.6, "aggro_range_m": 12, "attack_range_m": 1.8, "attack_damage": 10, "attack_cooldown_s": 1.0, "attack_windup_s": 0.6 }, "parts": [
         { "shape": "sphere", "size": [0.45], "offset": [0, 1.1, 0], "color": "#3a3f47" },
         { "shape": "cylinder", "size": [0.5, 0.08], "offset": [0, 1.1, 0], "color": "#23262c" },
         { "shape": "sphere", "size": [0.14], "offset": [0, 1.12, 0.4], "color": "#ef626b", "emissive": 3.0 },

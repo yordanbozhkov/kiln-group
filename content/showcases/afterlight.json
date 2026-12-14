@@ -2,10 +2,10 @@
   "schema_version": "0.1.0",
   "id": "afterlight",
   "revision": 1,
-  "runtime_version": "0.1.0",
+  "runtime_version": "0.1.1",
   "title": "Afterlight",
   "genre": "survival",
-  "description": "The light is going and the forest is getting cold. Gather wood, stone and fibre, craft a camp kit and carry it to the clearing before dark.",
+  "description": "The light is going and the forest is getting cold. Gather stone, fibre and wood, craft a camp kit, carry it to the clearing and light the campfire before dark.",
   "world": {
     "seed": 408127,
     "generator_version": "0.1.0",
@@ -24,7 +24,12 @@
   "session": {
     "max_players": 1,
     "mode": "offline",
-    "friendly_fire": false
+    "friendly_fire": false,
+    "time_limit": {
+      "seconds": 720,
+      "label": "Dark in",
+      "message": "Night fell before the camp was ready."
+    }
   },
   "modules": [
     {
@@ -175,9 +180,9 @@
       "asset_id": "builtin.tree_pine",
       "kind": "resource",
       "position": [
-        6.0,
+        7.0,
         0,
-        14.0
+        17.0
       ],
       "rotation_deg": [
         0,
@@ -190,16 +195,18 @@
         1
       ],
       "item_id": "wood",
-      "quantity": 4
+      "quantity": 3,
+      "requires_item": "stone_axe",
+      "bonus_item": "stone_axe"
     },
     {
       "id": "wood_02",
       "asset_id": "builtin.tree_pine",
       "kind": "resource",
       "position": [
-        14.0,
+        16.0,
         0,
-        19.0
+        21.0
       ],
       "rotation_deg": [
         0,
@@ -212,16 +219,18 @@
         1
       ],
       "item_id": "wood",
-      "quantity": 4
+      "quantity": 3,
+      "requires_item": "stone_axe",
+      "bonus_item": "stone_axe"
     },
     {
       "id": "wood_03",
       "asset_id": "builtin.tree_pine",
       "kind": "resource",
       "position": [
-        -24.0,
+        -27.0,
         0,
-        2.0
+        3.0
       ],
       "rotation_deg": [
         0,
@@ -234,16 +243,18 @@
         1
       ],
       "item_id": "wood",
-      "quantity": 4
+      "quantity": 3,
+      "requires_item": "stone_axe",
+      "bonus_item": "stone_axe"
     },
     {
       "id": "wood_04",
       "asset_id": "builtin.tree_pine",
       "kind": "resource",
       "position": [
-        -20.0,
+        -22.0,
         0,
-        -41.0
+        -44.0
       ],
       "rotation_deg": [
         0,
@@ -256,16 +267,18 @@
         1
       ],
       "item_id": "wood",
-      "quantity": 4
+      "quantity": 3,
+      "requires_item": "stone_axe",
+      "bonus_item": "stone_axe"
     },
     {
-      "id": "wood_05",
-      "asset_id": "builtin.tree_pine",
+      "id": "branches_01",
+      "asset_id": "builtin.log_pile",
       "kind": "resource",
       "position": [
-        -21.0,
+        -6.0,
         0,
-        -30.0
+        -8.0
       ],
       "rotation_deg": [
         0,
@@ -278,16 +291,40 @@
         1
       ],
       "item_id": "wood",
-      "quantity": 4
+      "quantity": 2,
+      "bonus_item": "stone_axe"
+    },
+    {
+      "id": "branches_02",
+      "asset_id": "builtin.log_pile",
+      "kind": "resource",
+      "position": [
+        -9.0,
+        0,
+        -14.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 2,
+      "bonus_item": "stone_axe"
     },
     {
       "id": "stone_01",
       "asset_id": "builtin.rock",
       "kind": "resource",
       "position": [
-        -8.0,
+        -18.0,
         0,
-        -12.0
+        22.0
       ],
       "rotation_deg": [
         0,
@@ -307,9 +344,9 @@
       "asset_id": "builtin.rock",
       "kind": "resource",
       "position": [
-        19.0,
+        -8.0,
         0,
-        33.0
+        -32.0
       ],
       "rotation_deg": [
         0,
@@ -329,9 +366,9 @@
       "asset_id": "builtin.rock",
       "kind": "resource",
       "position": [
-        -44.0,
+        -36.0,
         0,
-        0.0
+        7.0
       ],
       "rotation_deg": [
         0,
@@ -351,9 +388,9 @@
       "asset_id": "builtin.rock",
       "kind": "resource",
       "position": [
-        -36.0,
+        4.0,
         0,
-        45.0
+        44.0
       ],
       "rotation_deg": [
         0,
@@ -373,9 +410,9 @@
       "asset_id": "builtin.bush",
       "kind": "resource",
       "position": [
-        -5.0,
+        13.0,
         0,
-        -19.0
+        -3.0
       ],
       "rotation_deg": [
         0,
@@ -388,16 +425,17 @@
         1
       ],
       "item_id": "fiber",
-      "quantity": 2
+      "quantity": 2,
+      "bonus_item": "stone_axe"
     },
     {
       "id": "fiber_02",
       "asset_id": "builtin.bush",
       "kind": "resource",
       "position": [
-        2.0,
+        21.0,
         0,
-        22.0
+        -13.0
       ],
       "rotation_deg": [
         0,
@@ -410,16 +448,17 @@
         1
       ],
       "item_id": "fiber",
-      "quantity": 2
+      "quantity": 2,
+      "bonus_item": "stone_axe"
     },
     {
       "id": "fiber_03",
       "asset_id": "builtin.bush",
       "kind": "resource",
       "position": [
-        -21.0,
+        30.0,
         0,
-        -14.0
+        -8.0
       ],
       "rotation_deg": [
         0,
@@ -432,16 +471,17 @@
         1
       ],
       "item_id": "fiber",
-      "quantity": 2
+      "quantity": 2,
+      "bonus_item": "stone_axe"
     },
     {
       "id": "fiber_04",
       "asset_id": "builtin.bush",
       "kind": "resource",
       "position": [
-        -12.0,
+        38.0,
         0,
-        -36.0
+        -40.0
       ],
       "rotation_deg": [
         0,
@@ -454,16 +494,17 @@
         1
       ],
       "item_id": "fiber",
-      "quantity": 2
+      "quantity": 2,
+      "bonus_item": "stone_axe"
     },
     {
       "id": "campsite",
-      "asset_id": "builtin.marker",
+      "asset_id": "builtin.campfire",
       "kind": "marker",
       "position": [
-        50.0,
+        -19.0,
         0,
-        -14.0
+        64.0
       ],
       "rotation_deg": [
         0,
@@ -474,17 +515,61 @@
         1,
         1,
         1
-      ]
+      ],
+      "requires_item": "camp_kit",
+      "use": {
+        "label": "Light the campfire",
+        "effect": "light"
+      }
+    },
+    {
+      "id": "stash_01",
+      "asset_id": "builtin.crate",
+      "kind": "loot",
+      "position": [
+        -56.0,
+        0,
+        16.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 3,
+      "optional": true
+    },
+    {
+      "id": "stash_02",
+      "asset_id": "builtin.crate",
+      "kind": "loot",
+      "position": [
+        56.0,
+        0,
+        5.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "wood",
+      "quantity": 3,
+      "optional": true
     }
   ],
   "objectives": [
-    {
-      "id": "gather_wood",
-      "type": "collect",
-      "target_id": "wood",
-      "quantity": 7,
-      "label": "Gather wood"
-    },
     {
       "id": "gather_stone",
       "type": "collect",
@@ -500,11 +585,25 @@
       "label": "Gather plant fibre"
     },
     {
+      "id": "gather_branches",
+      "type": "collect",
+      "target_id": "wood",
+      "quantity": 2,
+      "label": "Pick up fallen branches"
+    },
+    {
       "id": "craft_axe",
       "type": "craft",
       "target_id": "stone_axe",
       "quantity": 1,
       "label": "Craft a stone axe"
+    },
+    {
+      "id": "gather_wood",
+      "type": "collect",
+      "target_id": "wood",
+      "quantity": 5,
+      "label": "Fell trees for wood"
     },
     {
       "id": "craft_camp",
@@ -519,9 +618,30 @@
       "target_id": "campsite",
       "quantity": 1,
       "label": "Carry the kit to the clearing"
+    },
+    {
+      "id": "light_campfire",
+      "type": "use",
+      "target_id": "campsite",
+      "quantity": 1,
+      "label": "Light the campfire"
     }
   ],
   "rules": [
+    {
+      "id": "axe_ready",
+      "event": "crafting.completed",
+      "condition": {
+        "type": "item_quantity_at_least",
+        "target_id": "stone_axe",
+        "quantity": 1
+      },
+      "action": {
+        "type": "notify",
+        "message": "Stone axe ready. Standing trees can be felled now."
+      },
+      "frequency": "once_per_session"
+    },
     {
       "id": "camp_ready",
       "event": "crafting.completed",

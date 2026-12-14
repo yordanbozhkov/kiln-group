@@ -8,6 +8,10 @@ const CROUCH_EYE_HEIGHT := 1.05
 const MOUSE_SENSITIVITY := 0.0024
 const STICK_TURN_RATE := 3.0        # radians per second at full right-stick deflection
 const InputActions = preload("res://core/input_actions.gd")
+const STEP_LENGTH_M := 2.1          # distance walked on the ground between two footstep signals
+
+## One footstep on the ground (the play scene plays a sound for it when sound is on).
+signal stepped
 
 var movement: RefCounted            # Movement module (speeds)
 var camera: Camera3D
@@ -23,6 +27,7 @@ var invert_look := false           # player setting: moving the mouse up looks d
 var last_safe_position := Vector3.ZERO
 var fall_floor := -INF              # below this the player is returned to the last safe position
 var _safe_timer := 0.0
+var _step_distance := 0.0
 
 
 func _ready() -> void:
@@ -108,7 +113,13 @@ func _physics_process(delta: float) -> void:
 			velocity.y = 0.0
 	else:
 		velocity.y -= GRAVITY * delta
+	var before_move := global_position
 	move_and_slide()
+	if is_on_floor():
+		_step_distance += Vector2(global_position.x - before_move.x, global_position.z - before_move.z).length()
+		if _step_distance >= STEP_LENGTH_M:
+			_step_distance = 0.0
+			stepped.emit()
 	camera.position.y = lerpf(camera.position.y, CROUCH_EYE_HEIGHT if intent_crouch else EYE_HEIGHT, minf(1.0, delta * 12.0))
 	if is_on_floor() and global_position.y > fall_floor + 0.9:
 		_safe_timer += delta

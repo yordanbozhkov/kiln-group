@@ -188,10 +188,19 @@ def read_description(prompt: str) -> dict:
         asked["hostile"] = {"value": True, "matched": mods["hostile"]["written"], "close": False}
     # Every unsupported word that was written is named (not only the first of its kind), in the order written.
     spans: list[tuple[int, int, str, str]] = []
+    # A vehicle that is only how the story begins ("my boat sank", "after the plane crash") is not a request to
+    # drive one. It is said back as a story detail, not as something left out.
+    backstory = bool(reading.find(_WRECK_WORDS)) and not Reading(prompt).find(_USE_WORDS)
+    story: list[str] = []
     for terms, message in UNSUPPORTED:
         for hit in reading.matches(terms):
-            if not hit["negated"]:
-                spans.append((hit["start"], -hit["length"], hit["written"], message))
+            if hit["negated"]:
+                continue
+            if backstory and hit["written"].lower() in _STORY_VEHICLES:
+                if hit["written"] not in story:
+                    story.append(hit["written"])
+                continue
+            spans.append((hit["start"], -hit["length"], hit["written"], message))
     unsupported, covered, named = [], set(), set()
     for start, neg_length, written, message in sorted(spans):
         cells = set(range(start, start - neg_length))
@@ -221,6 +230,10 @@ def read_description(prompt: str) -> dict:
                                                                       "are comes from the kind of game."})
     unrecognised = reading.unrecognised()
     notes = []
+    if story:
+        notes.append({"code": "story_detail", "terms": story,
+                      "message": "%s %s read as part of the story. Nothing in the game can be driven, sailed or flown yet."
+                                 % (" and ".join('"%s"' % s for s in story), "is" if len(story) == 1 else "are")})
     if reading.language() == "other" and not asked and not several:
         notes.append(dict(NOTE_LANGUAGE))
         unrecognised = []
@@ -228,6 +241,14 @@ def read_description(prompt: str) -> dict:
         notes.append(dict(NOTE_NOTHING))
     return {"asked": asked, "several": several, "refused": refused, "unsupported": unsupported,
             "unrecognised": unrecognised, "notes": notes}
+
+
+_WRECK_WORDS = ["sank", "sunk", "sinks", "sinking", "crash", "crashed", "crashes", "wreck", "wrecked", "wreckage", "shipwreck",
+                "shipwrecked", "stranded", "marooned", "washed up", "washed ashore", "ran aground", "broke down", "rescue",
+                "rescued", "capsized"]
+_USE_WORDS = ["drive", "driving", "sail", "sailing", "fly", "flying", "pilot", "ride", "riding", "race", "racing", "steer",
+              "repair", "fix", "rebuild"]
+_STORY_VEHICLES = {"boat", "ship", "raft", "plane", "helicopter", "car", "truck", "train", "bike"}
 
 
 def _understanding(asked: bool, left_out: bool) -> str:
@@ -373,7 +394,9 @@ def with_preset(prompt: str, params: dict, interpretation: dict) -> dict:
     has_combat = "combat" in (params.get("loops") or [])
     no_enemies = next((r for r in read["refused"] if r["field"] == "hostile"), None)
     if no_enemies and has_combat:
-        conflict("loops", "no combat", no_enemies["matched"], "combat", says="says")
+        conflicts.append({"field": "loops", "mentioned": "no combat", "matched": no_enemies["matched"], "kept": "combat",
+                          "message": "The description rules out %s, but the choices on this page include combat. The game uses "
+                                     "the choices. Change the choice if you meant the description." % no_enemies["matched"]})
     elif no_enemies:
         agrees("loops", "no combat", no_enemies["matched"])
     elif "hostile" in asked and not has_combat:
@@ -390,15 +413,28 @@ def with_preset(prompt: str, params: dict, interpretation: dict) -> dict:
     unsupported += [u for u in read["unsupported"] if u["term"].lower() not in seen]
     hosted = bool(interpretation.get("provider", {}).get("ai"))
     unrecognised = [] if hosted else read["unrecognised"]
-    notes = [] if hosted else [n for n in read["notes"] if n["code"] == "language" or not (understood or conflicts)]
+    notes = [] if hosted else [n for n in read["notes"]
+                               if n["code"] in ("language", "story_detail") or not (understood or conflicts)]
+    # What the words ruled out ("no enemies", "not a forest"), whether or not the choices agree.
+    negated = [dict(r, value="enemies" if r["field"] == "hostile" else r["value"]) for r in read["refused"]]
     return {"status": "ok", "provider": interpretation["provider"], "interpreted": shown,
             "unsupported": unsupported, "conflicts": conflicts, "choices": [],
-            "understood": understood, "unrecognised": unrecognised, "notes": notes,
+            "understood": understood, "unrecognised": unrecognised, "notes": notes, "negated": negated,
             "understanding": _understanding(bool(understood or conflicts), bool(conflicts or unsupported or unrecognised)),
             "params": added, **({"fallback": interpretation["fallback"]} if "fallback" in interpretation else {})}
 
 
 # ---- blueprint construction ---------------------------------------------------------------------------
+#
+# Every game is built from the same parts, chosen by general rules on the genre, the loops, the biome, the map size
+# and the lighting. Nothing here looks at a preset id or a title: two presets differ only through those parameters.
+#   tools        the crafted tool opens content: trees need the axe, the card locker needs the pry bar
+#   use steps    the last step of a chain is done at a marker (light the campfire, send the signal, open the gate)
+#   time limit   dusk games run against a visible clock, sized from the length of the route (never for a gentle game)
+#   sentries     one per 256 m of map side when combat is on, placed around what they guard, different for each seed
+#   map size     distances grow with the map; a 512 m map adds nodes, an optional cache and a halfway marker
+#   caches       optional caches off the route with a useful reward; first aid kits where there is combat
+#   coast        on an island, things that are found (parts, supplies, shells) lie along the shore
 
 _WOOD_ASSET = {"forest": "builtin.tree_pine", "island": "builtin.palm", "industrial": "builtin.log_pile"}
 _DEFAULTS = {
@@ -406,6 +442,17 @@ _DEFAULTS = {
     "island": {"elevation_m": 12, "vegetation_density": 0.45},
     "industrial": {"elevation_m": 2, "vegetation_density": 0.35},
 }
+# The gentle walk (exploration with gathering and nothing to fight or craft): what is collected, per biome.
+_KEEPSAKE = {
+    "island": ("shell", "Sea shell", "builtin.shells", "Collect sea shells", "Driftwood", "Gather driftwood"),
+    "forest": ("flower", "Wildflower", "builtin.flowers", "Pick wildflowers", "Firewood", "Gather firewood"),
+    "industrial": ("offcut", "Metal offcut", "builtin.resource", "Collect metal offcuts", "Scrap wood", "Gather scrap wood"),
+}
+SHORE_BAND_M = 16.0             # "on the shore": water within this distance
+TIME_LIMIT_MIN_S = 600
+TIME_LIMIT_MAX_S = 3600
+TIME_LIMIT_FACTOR = 10          # the limit is this many times the estimated direct run (see _direct_run_seconds)
+SPRINT_M_PER_S = 7.5            # movement module default; the estimate assumes it
 
 
 def _module(mid: str, config: dict | None = None) -> dict:
@@ -414,6 +461,16 @@ def _module(mid: str, config: dict | None = None) -> dict:
 
 def _item(item_id: str, name: str, weight: float, tags: list[str], max_stack: int = 50) -> dict:
     return {"id": item_id, "name": name, "max_stack": max_stack, "weight_kg": weight, "tags": tags}
+
+
+def _unit(turn: float) -> tuple[float, float]:
+    """cos and sin of `turn` (0..1 of a full circle) by a rational parameterisation, independent of libm rounding."""
+    t = (turn % 1.0) * 4.0
+    quadrant, f = int(t) % 4, t - int(t)
+    c, s = (1 - f * f) / (1 + f * f), 2 * f / (1 + f * f)
+    for _ in range(quadrant):
+        c, s = -s, c
+    return c, s
 
 
 class _Placer:
@@ -439,18 +496,24 @@ class _Placer:
         i, j = w.vertex(x, z)
         return bool(w.reachable()[j * w.n + i])
 
+    def on_shore(self, x: float, z: float) -> bool:
+        """True when open water lies within SHORE_BAND_M of the point (always False in a world without water)."""
+        w = self.world
+        water = w.water_m()
+        if water is None:
+            return False
+        for k in range(8):
+            c, s = _unit(k / 8.0)
+            px, pz = x + c * SHORE_BAND_M, z + s * SHORE_BAND_M
+            if not w.in_bounds(px, pz, 0.0) or w.height_m(px, pz) < water:
+                return True
+        return False
+
     def place(self, min_d: float, max_d: float, spacing: float = 5.0) -> list[float]:
-        import math
         for attempt in range(600):
             widen = 1.0 + attempt / 200.0
             d = min_d + self.rng.unit() * (max_d * widen - min_d)
-            turn = self.rng.unit()
-            # cos/sin via a rational parameterisation keeps placement independent of libm rounding
-            t = turn * 4.0
-            quadrant, f = int(t) % 4, t - int(t)
-            c, s = (1 - f * f) / (1 + f * f), 2 * f / (1 + f * f)
-            for _ in range(quadrant):
-                c, s = -s, c
+            c, s = _unit(self.rng.unit())
             x = float(round(self.sx + d * c))
             z = float(round(self.sz + d * s))
             if self._ok(x, z, spacing):
@@ -458,40 +521,122 @@ class _Placer:
                 return [x, 0, z]
         raise ValueError("could not find a reachable placement %s-%sm from spawn" % (min_d, max_d))
 
+    def place_shore(self, min_d: float, max_d: float, spacing: float = 5.0) -> list[float]:
+        """A position on the shore: anywhere along the coast, at least `min_d` from spawn. Falls back to an ordinary
+        placement in the same distance band when the world has no reachable shore there."""
+        if self.world.water_m() is not None:
+            limit = 0.5 * self.world.size - 6.0
+            for _ in range(1500):
+                d = min_d + self.rng.unit() * (limit - min_d)
+                c, s = _unit(self.rng.unit())
+                x = float(round(self.sx + d * c))
+                z = float(round(self.sz + d * s))
+                if self._ok(x, z, spacing) and self.on_shore(x, z):
+                    self.taken.append((x, z))
+                    return [x, 0, z]
+        return self.place(min_d, max_d, spacing)
+
+    def place_near(self, x0: float, z0: float, min_r: float, max_r: float, spacing: float = 3.0) -> list[float] | None:
+        """A position in a ring around a point, in a direction the seed decides. None when nothing fits."""
+        for attempt in range(200):
+            r = min_r + self.rng.unit() * (max_r - min_r) * (1.0 + attempt / 100.0)
+            c, s = _unit(self.rng.unit())
+            x = float(round(x0 + r * c))
+            z = float(round(z0 + r * s))
+            if self._ok(x, z, spacing):
+                self.taken.append((x, z))
+                return [x, 0, z]
+        return None
+
 
 def _entity(eid: str, asset: str, kind: str, pos: list[float], item: str | None = None, qty: int | None = None,
-            rot: int = 0) -> dict:
+            rot: int = 0, **extra: object) -> dict:
     e = {"id": eid, "asset_id": asset, "kind": kind, "position": pos, "rotation_deg": [0, rot, 0], "scale": [1, 1, 1]}
     if item is not None:
         e["item_id"], e["quantity"] = item, qty
+    e.update({k: v for k, v in extra.items() if v is not None})
     return e
+
+
+def _objective(oid: str, otype: str, target: str, quantity: int, label: str) -> dict:
+    return {"id": oid, "type": otype, "target_id": target, "quantity": quantity, "label": label}
+
+
+def _notify(rid: str, event: str, condition: dict, message: str) -> dict:
+    return {"id": rid, "event": event, "condition": condition, "action": {"type": "notify", "message": message[:100]},
+            "frequency": "once_per_session"}
 
 
 # The one goal a game keeps when the builder leaves the quests loop out.
 _GOAL = {"survival": "craft_camp", "exploration": "reach_rescue", "scavenging": "reach_exit"}
 
 
+def _direct_run_seconds(spec: dict) -> float:
+    """A rough time for a player who knows where everything is and sprints the whole way: the straight-line route
+    through the objectives in order, plus a moment for every interaction. The time limit is a multiple of this.
+    Kiln Check measures the real scripted run; tests keep the limit several times longer than that measurement."""
+    import math
+    x, z = float(spec["world"]["spawn"][0]), float(spec["world"]["spawn"][2])
+    sprint = next((m["config"].get("sprint_speed", SPRINT_M_PER_S) for m in spec["modules"] if m["id"] == "movement"), SPRINT_M_PER_S)
+    left = {e["id"]: int(e.get("quantity", 0)) for e in spec["entities"]}
+    by_id = {e["id"]: e for e in spec["entities"]}
+    metres, actions = 0.0, 0
+    for o in spec["objectives"]:
+        stops: list[dict] = []
+        if o["type"] == "collect":
+            need = o["quantity"]
+            sources = [e for e in spec["entities"] if e.get("item_id") == o["target_id"] and left[e["id"]] > 0]
+            while need > 0 and sources:
+                e = min(sources, key=lambda s: (s["position"][0] - x) ** 2 + (s["position"][2] - z) ** 2)
+                sources.remove(e)
+                take = min(need, left[e["id"]])
+                left[e["id"]] -= take
+                need -= take
+                actions += take if e["kind"] == "resource" else 1
+                metres += math.hypot(e["position"][0] - x, e["position"][2] - z)
+                x, z = e["position"][0], e["position"][2]
+        elif o["type"] in ("reach", "use", "defeat") and o["target_id"] in by_id:
+            stops = [by_id[o["target_id"]]]
+            actions += 6 if o["type"] == "defeat" else 1
+        else:
+            actions += 1
+        for e in stops:
+            metres += math.hypot(e["position"][0] - x, e["position"][2] - z)
+            x, z = e["position"][0], e["position"][2]
+    return metres * 1.3 / max(1.0, float(sprint)) + actions * 1.5
+
+
+def _time_limit(spec: dict, label: str, message: str) -> dict:
+    seconds = _direct_run_seconds(spec) * TIME_LIMIT_FACTOR
+    seconds = int(min(TIME_LIMIT_MAX_S, max(TIME_LIMIT_MIN_S, -(-seconds // 60) * 60)))
+    return {"seconds": seconds, "label": label, "message": message}
+
+
 def build_blueprint(project_id: str, title: str, params: dict, description: str = "") -> dict:
     """Build a complete, valid game spec for the given parameters (deterministic for identical input).
 
     `params["loops"]` is set only by the New game choices (a preset). It lists the game loops the builder picked:
-    gathering and crafting add their module, world content, a recipe and quest steps; combat adds the sentry;
-    without quests the game keeps a single goal. Without `loops` each genre gets its standard set, exactly as before.
+    gathering and crafting add their module, world content, a recipe and quest steps; combat adds sentries and
+    first aid kits; without quests the game keeps a single goal. Without `loops` each genre gets its standard set.
     """
     biome, genre = params["biome"], params["genre"]
     loops = None if params.get("loops") is None else set(params["loops"])
     size = int(params.get("size_m", 256))
     seed = int(params.get("seed", 1)) % 2147483647
+    lighting = params.get("lighting", "day")
     world_cfg = {
         "seed": seed, "generator_version": GENERATOR_VERSION, "catalogue_version": CATALOGUE_VERSION,
         "size_m": size, "biome": biome,
         "elevation_m": params.get("elevation_m", _DEFAULTS[biome]["elevation_m"]),
         "vegetation_density": params.get("vegetation_density", _DEFAULTS[biome]["vegetation_density"]),
-        "lighting": params.get("lighting", "day"), "spawn": [0, 0, 0],
+        "lighting": lighting, "spawn": [0, 0, 0],
     }
     world = generate_cached(world_cfg)
     placer = _Placer(world, seed)
     far = 0.34 * size
+    k = size / 256.0                    # distances given in metres below are for a 256 m map
+    big = size >= 512
+    more = 2 if big else 0              # extra resource nodes on a large map
     modules = [_module("movement", {"walk_speed": 4.5, "sprint_speed": 7.5, "jump_height": 1.1}),
                _module("interaction", {"range_m": 3}), _module("inventory", {"capacity_kg": 30}),
                _module("objectives"), _module("rules")]
@@ -499,6 +644,14 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
     hostile = bool(params.get("hostile")) if loops is None else "combat" in loops
     extra_gathering = loops is not None and "gathering" in loops and genre != "survival"   # survival always gathers
     extra_crafting = loops is not None and "crafting" in loops and genre != "survival"
+    # The gentle walk: exploration with gathering, nothing to craft and nothing to fight.
+    gentle = genre == "exploration" and extra_gathering and not extra_crafting and not hostile
+    coastal = world.water_m() is not None
+    found = placer.place_shore if coastal else placer.place    # where found things (parts, supplies, shells) lie
+    guard_points: list[str] = []        # entity ids a sentry stands near, in order
+    stash_item, stash_qty = "", 0       # what an optional cache gives
+    waypoint: tuple[str, str, str] | None = None   # (entity id, objective id, label) of the halfway marker on a large map
+    limit_text = ("Dark in", "Night fell before you were done.")
 
     def before(objective_id: str, new: dict) -> None:
         objectives.insert(next(i for i, o in enumerate(objectives) if o["id"] == objective_id), new)
@@ -514,106 +667,187 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
             {"id": "camp_kit_recipe", "inputs": [{"item_id": "wood", "quantity": 5}, {"item_id": "stone", "quantity": 3},
                                                  {"item_id": "fiber", "quantity": 3}], "output": {"item_id": "camp_kit", "quantity": 1}},
         ]
-        for n in range(5):
-            entities.append(_entity("wood_%02d" % (n + 1), _WOOD_ASSET[biome], "resource", placer.place(9 + n * 6, 22 + n * 9), "wood", 4))
-        for n in range(4):
-            entities.append(_entity("stone_%02d" % (n + 1), "builtin.rock", "resource", placer.place(14 + n * 8, 30 + n * 10), "stone", 3))
-        for n in range(4):
-            entities.append(_entity("fiber_%02d" % (n + 1), "builtin.bush", "resource", placer.place(10 + n * 7, 26 + n * 10), "fiber", 2))
-        entities.append(_entity("campsite", "builtin.marker", "marker", placer.place(far * 0.55, far * 0.8, 10)))
+        # Standing trees need the axe. The first wood comes from fallen branches, which need no tool.
+        for n in range(4 + more):
+            entities.append(_entity("wood_%02d" % (n + 1), _WOOD_ASSET[biome], "resource",
+                                    placer.place((12 + n * 6) * k, (26 + n * 9) * k), "wood", 3,
+                                    requires_item="stone_axe", bonus_item="stone_axe"))
+        for n in range(2 + more // 2):
+            entities.append(_entity("branches_%02d" % (n + 1), "builtin.log_pile", "resource",
+                                    placer.place((8 + n * 8) * k, (20 + n * 10) * k), "wood", 2, bonus_item="stone_axe"))
+        for n in range(4 + more):
+            entities.append(_entity("stone_%02d" % (n + 1), "builtin.rock", "resource",
+                                    placer.place((14 + n * 8) * k, (30 + n * 10) * k), "stone", 3))
+        for n in range(4 + more):
+            entities.append(_entity("fiber_%02d" % (n + 1), "builtin.bush", "resource",
+                                    placer.place((10 + n * 7) * k, (26 + n * 10) * k), "fiber", 2, bonus_item="stone_axe"))
+        entities.append(_entity("campsite", "builtin.campfire", "marker", placer.place(far * 0.55, far * 0.8, 10),
+                                requires_item="camp_kit", use={"label": "Light the campfire", "effect": "light"}))
         objectives = [
-            {"id": "gather_wood", "type": "collect", "target_id": "wood", "quantity": 7, "label": "Gather wood"},
-            {"id": "gather_stone", "type": "collect", "target_id": "stone", "quantity": 5, "label": "Gather stone"},
-            {"id": "gather_fiber", "type": "collect", "target_id": "fiber", "quantity": 4, "label": "Gather plant fibre"},
-            {"id": "craft_axe", "type": "craft", "target_id": "stone_axe", "quantity": 1, "label": "Craft a stone axe"},
-            {"id": "craft_camp", "type": "craft", "target_id": "camp_kit", "quantity": 1, "label": "Craft a camp kit"},
-            {"id": "reach_campsite", "type": "reach", "target_id": "campsite", "quantity": 1, "label": "Carry the kit to the clearing"},
+            _objective("gather_stone", "collect", "stone", 5, "Gather stone"),
+            _objective("gather_fiber", "collect", "fiber", 4, "Gather plant fibre"),
+            _objective("gather_branches", "collect", "wood", 2, "Pick up fallen branches"),
+            _objective("craft_axe", "craft", "stone_axe", 1, "Craft a stone axe"),
+            _objective("gather_wood", "collect", "wood", 5, "Fell trees for wood"),
+            _objective("craft_camp", "craft", "camp_kit", 1, "Craft a camp kit"),
+            _objective("reach_campsite", "reach", "campsite", 1, "Carry the kit to the clearing"),
+            _objective("light_campfire", "use", "campsite", 1, "Light the campfire"),
         ]
         rules = [
-            {"id": "camp_ready", "event": "crafting.completed", "condition": {"type": "item_quantity_at_least", "target_id": "camp_kit", "quantity": 1},
-             "action": {"type": "notify", "message": "Camp kit ready. Follow the beacon to the clearing."}, "frequency": "once_per_session"},
+            _notify("axe_ready", "crafting.completed", {"type": "item_quantity_at_least", "target_id": "stone_axe", "quantity": 1},
+                    "Stone axe ready. Standing trees can be felled now."),
+            _notify("camp_ready", "crafting.completed", {"type": "item_quantity_at_least", "target_id": "camp_kit", "quantity": 1},
+                    "Camp kit ready. Follow the beacon to the clearing."),
         ]
+        guard_points = ["campsite"]
+        stash_item, stash_qty = "wood", 3
+        waypoint = ("trail_marker", "reach_trail", "Reach the trail marker")
+        limit_text = ("Dark in", "Night fell before the camp was ready.")
+    elif genre == "exploration" and gentle:
+        modules.append(_module("gathering"))
+        keep_id, keep_name, keep_asset, keep_label, wood_name, wood_label = _KEEPSAKE[biome]
+        items = [_item(keep_id, keep_name, 0.1, ["keepsake"]), _item("wood", wood_name, 0.5, ["resource"])]
+        for n in range(5 + more):
+            entities.append(_entity("%s_%02d" % (keep_id, n + 1), keep_asset, "resource",
+                                    found(16 + n * far * 0.16, 30 + n * far * 0.22, 12), keep_id, 2))
+        for n in range(3 + more // 2):
+            entities.append(_entity("wood_%02d" % (n + 1), "builtin.log_pile", "resource",
+                                    found(12 + n * far * 0.14, 26 + n * far * 0.2, 10), "wood", 2))
+        entities.append(_entity("beacon", "builtin.beacon_tower", "marker", placer.place(far * 0.6, far * 0.9, 12),
+                                requires_item="wood", use={"label": "Light the beacon", "effect": "light"}))
+        objectives = [
+            _objective("collect_keepsakes", "collect", keep_id, 6, keep_label),
+            _objective("gather_wood", "collect", "wood", 3, wood_label + " for the beacon"),
+            _objective("reach_beacon", "reach", "beacon", 1, "Walk to the beacon"),
+            _objective("light_beacon", "use", "beacon", 1, "Light the beacon"),
+        ]
+        rules = [
+            _notify("wood_ready", "item.collected", {"type": "item_quantity_at_least", "target_id": "wood", "quantity": 3},
+                    "Enough %s for the beacon. Follow the light to it." % wood_name.lower()),
+        ]
+        stash_item, stash_qty = keep_id, 2
+        waypoint = ("lookout", "reach_lookout", "Reach the lookout marker")
     elif genre == "exploration":
         items = [_item("signal_part", "Signal component", 1.5, ["component"], 10)]
-        for n in range(4):
+        for n in range(5 + more // 2):          # one more than the chain needs
             entities.append(_entity("part_%02d" % (n + 1), "builtin.signal_part", "loot",
-                                    placer.place(16 + n * far * 0.18, 30 + n * far * 0.24, 12), "signal_part", 1))
-        entities.append(_entity("signal_tower", "builtin.beacon_tower", "marker", placer.place(far * 0.45, far * 0.7, 12)))
+                                    found(16 + n * far * 0.18, 30 + n * far * 0.24, 12), "signal_part", 1))
+        entities.append(_entity("signal_tower", "builtin.beacon_tower", "marker", placer.place(far * 0.45, far * 0.7, 12),
+                                requires_item="signal_part", use={"label": "Send the signal", "effect": "light"}))
         entities.append(_entity("rescue_point", "builtin.marker", "marker", placer.place(far * 0.7, far * 0.95, 14)))
         objectives = [
-            {"id": "collect_parts", "type": "collect", "target_id": "signal_part", "quantity": 4, "label": "Recover signal components"},
-            {"id": "reach_tower", "type": "reach", "target_id": "signal_tower", "quantity": 1, "label": "Bring them to the signal tower"},
-            {"id": "reach_rescue", "type": "reach", "target_id": "rescue_point", "quantity": 1, "label": "Reach the rescue point"},
+            _objective("collect_parts", "collect", "signal_part", 4, "Recover signal components"),
+            _objective("reach_tower", "reach", "signal_tower", 1, "Bring them to the signal tower"),
+            _objective("send_signal", "use", "signal_tower", 1, "Send the signal"),
+            _objective("reach_rescue", "reach", "rescue_point", 1, "Reach the rescue point"),
         ]
         rules = [
-            {"id": "parts_found", "event": "item.collected", "condition": {"type": "item_quantity_at_least", "target_id": "signal_part", "quantity": 4},
-             "action": {"type": "notify", "message": "All components recovered. Head for the signal tower."}, "frequency": "once_per_session"},
-            {"id": "signal_sent", "event": "objective.completed", "condition": {"type": "objective_is", "target_id": "reach_tower"},
-             "action": {"type": "notify", "message": "Signal sent. Rescue is inbound at the marked point."}, "frequency": "once_per_session"},
+            _notify("parts_found", "item.collected", {"type": "item_quantity_at_least", "target_id": "signal_part", "quantity": 4},
+                    "All components recovered. Head for the signal tower."),
+            _notify("signal_sent", "objective.completed", {"type": "objective_is", "target_id": "send_signal"},
+                    "Signal sent. Rescue is inbound at the marked point."),
         ]
         if extra_gathering:
             modules.append(_module("gathering"))
             items.append(_item("wood", "Wood", 0.5, ["resource"]))
-            for n in range(3):
-                entities.append(_entity("wood_%02d" % (n + 1), _WOOD_ASSET[biome], "resource", placer.place(10 + n * 7, 24 + n * 9), "wood", 2))
-            before("reach_tower", {"id": "gather_wood", "type": "collect", "target_id": "wood", "quantity": 4, "label": "Gather wood for the signal mast"})
+            for n in range(3 + more // 2):
+                entities.append(_entity("wood_%02d" % (n + 1), _WOOD_ASSET[biome], "resource",
+                                        placer.place((10 + n * 7) * k, (24 + n * 9) * k), "wood", 2))
+            before("reach_tower", _objective("gather_wood", "collect", "wood", 4, "Gather wood for the signal mast"))
         if extra_crafting:
             modules.append(_module("crafting"))
             items.append(_item("signal_array", "Signal array", 5.0, ["crafted"], 1))
             inputs = [{"item_id": "signal_part", "quantity": 4}] + ([{"item_id": "wood", "quantity": 2}] if extra_gathering else [])
             recipes.append({"id": "signal_array_recipe", "inputs": inputs, "output": {"item_id": "signal_array", "quantity": 1}})
-            before("reach_tower", {"id": "craft_array", "type": "craft", "target_id": "signal_array", "quantity": 1, "label": "Assemble the signal array"})
+            before("reach_tower", _objective("craft_array", "craft", "signal_array", 1, "Assemble the signal array"))
             next(o for o in objectives if o["id"] == "reach_tower")["label"] = "Carry the array to the signal tower"
+            next(e for e in entities if e["id"] == "signal_tower")["requires_item"] = "signal_array"
+        guard_points = ["signal_tower", "rescue_point"]
+        stash_item, stash_qty = ("wood", 2) if extra_gathering else ("signal_part", 1)
+        waypoint = ("lookout", "reach_lookout", "Reach the lookout marker")
+        limit_text = ("Dark in", "Night fell before rescue could find you.")
     else:  # scavenging
         modules += [_module("attributes", {"max_health": 100})]
         items = [_item("supplies", "Supplies", 1.0, ["resource"]), _item("access_card", "Access card", 0.1, ["key"], 1)]
         crate_assets = ["builtin.loot", "builtin.crate", "builtin.barrel"]
-        for n in range(5):
+        for n in range(5 + more // 2):
             entities.append(_entity("cache_%02d" % (n + 1), crate_assets[n % 3], "loot",
-                                    placer.place(12 + n * far * 0.12, 26 + n * far * 0.17, 8), "supplies", 2))
+                                    found(12 + n * far * 0.12, 26 + n * far * 0.17, 8), "supplies", 2))
         entities.append(_entity("card_locker", "builtin.loot", "loot", placer.place(far * 0.45, far * 0.7, 10), "access_card", 1))
-        entities.append(_entity("exit_gate", "builtin.marker", "marker", placer.place(far * 0.7, far * 0.95, 14)))
+        entities.append(_entity("exit_gate", "builtin.marker", "marker", placer.place(far * 0.7, far * 0.95, 14),
+                                requires_item="access_card", use={"label": "Open the exit gate", "effect": "none"}))
         objectives = [
-            {"id": "recover_supplies", "type": "collect", "target_id": "supplies", "quantity": 6, "label": "Recover supplies"},
-            {"id": "find_card", "type": "collect", "target_id": "access_card", "quantity": 1, "label": "Find the access card"},
-            {"id": "reach_exit", "type": "reach", "target_id": "exit_gate", "quantity": 1, "label": "Reach the exit gate"},
+            _objective("recover_supplies", "collect", "supplies", 6, "Recover supplies"),
+            _objective("find_card", "collect", "access_card", 1, "Find the access card"),
+            _objective("reach_exit", "reach", "exit_gate", 1, "Reach the exit gate"),
+            _objective("open_gate", "use", "exit_gate", 1, "Open the exit gate with the card"),
         ]
         rules = [
-            {"id": "card_found", "event": "item.collected", "condition": {"type": "item_quantity_at_least", "target_id": "access_card", "quantity": 1},
-             "action": {"type": "notify", "message": "Access card acquired. The exit gate is marked."}, "frequency": "once_per_session"},
+            _notify("card_found", "item.collected", {"type": "item_quantity_at_least", "target_id": "access_card", "quantity": 1},
+                    "Access card acquired. The exit gate is marked."),
         ]
         if extra_gathering:
             modules.append(_module("gathering"))
             items.append(_item("scrap", "Scrap metal", 0.6, ["resource"]))
-            for n in range(3):
-                entities.append(_entity("scrap_%02d" % (n + 1), "builtin.resource", "resource", placer.place(10 + n * 7, 24 + n * 9), "scrap", 2))
-            before("find_card", {"id": "gather_scrap", "type": "collect", "target_id": "scrap", "quantity": 4, "label": "Salvage scrap metal"})
+            for n in range(3 + more // 2):
+                entities.append(_entity("scrap_%02d" % (n + 1), "builtin.resource", "resource",
+                                        placer.place((10 + n * 7) * k, (24 + n * 9) * k), "scrap", 2))
+            before("find_card", _objective("gather_scrap", "collect", "scrap", 4, "Salvage scrap metal"))
         if extra_crafting:
             modules.append(_module("crafting"))
             items.append(_item("pry_bar", "Pry bar", 1.5, ["tool"], 1))
             inputs = [{"item_id": "supplies", "quantity": 2}] + ([{"item_id": "scrap", "quantity": 2}] if extra_gathering else [])
             recipes.append({"id": "pry_bar_recipe", "inputs": inputs, "output": {"item_id": "pry_bar", "quantity": 1}})
-            before("find_card", {"id": "craft_pry_bar", "type": "craft", "target_id": "pry_bar", "quantity": 1, "label": "Craft a pry bar for the locker"})
+            before("find_card", _objective("craft_pry_bar", "craft", "pry_bar", 1, "Craft a pry bar for the locker"))
+            # The pry bar is what opens the locker, wherever the game has one.
+            next(e for e in entities if e["id"] == "card_locker")["requires_item"] = "pry_bar"
+            next(o for o in objectives if o["id"] == "find_card")["label"] = "Pry open the locker for the access card"
+        guard_points = ["card_locker", "exit_gate"]
+        stash_item, stash_qty = "supplies", 3
+        waypoint = ("checkpoint", "reach_checkpoint", "Reach the checkpoint")
+        limit_text = ("Lockdown in", "The site locked down before you got out.") if biome == "industrial" \
+            else ("Dark in", "Night fell before you got out.")
+
+    def first_step_at(entity_id: str) -> str:
+        """The first objective done at an entity (reach, use or the item it gives)."""
+        ent = next(e for e in entities if e["id"] == entity_id)
+        return next(o["id"] for o in objectives
+                    if o["target_id"] == entity_id or (o["type"] == "collect" and o["target_id"] == ent.get("item_id")))
+
+    # A large map gets a halfway marker on the way to the first far point, so the walk has a middle.
+    if big and waypoint is not None:
+        entities.append(_entity(waypoint[0], "builtin.marker", "marker", placer.place(far * 0.3, far * 0.45, 12)))
+        anchor = guard_points[0] if guard_points else next(e["id"] for e in entities if e["kind"] == "marker" and "use" in e)
+        before(first_step_at(anchor), _objective(waypoint[1], "reach", waypoint[0], 1, waypoint[2]))
+        if genre == "survival":
+            guard_points.append(waypoint[0])
+
+    # Optional caches off the route: two on a small map, three on a large one.
+    for n in range(3 if big else 2):
+        entities.append(_entity("stash_%02d" % (n + 1), "builtin.crate", "loot",
+                                placer.place(far * (0.5 + 0.12 * n), far * (0.8 + 0.08 * n), 12), stash_item, stash_qty, optional=True))
+
     if hostile:
         if not any(m["id"] == "attributes" for m in modules):
             modules.append(_module("attributes", {"max_health": 100}))
         modules += [_module("combat", {"damage": 12}), _module("npc")]
-        guard_near = next((e for e in entities if e["id"] in ("card_locker", "signal_tower", "campsite")), entities[-1])
-        gx, gz = guard_near["position"][0], guard_near["position"][2]
-        spot = None
-        for dx, dz in ((5, 3), (-5, 3), (4, -5), (-4, -5), (7, 0), (0, 7), (-7, 0), (0, -7)):
-            if placer._ok(gx + dx, gz + dz, 3.0):
-                spot = [gx + dx, 0, gz + dz]
-                placer.taken.append((gx + dx, gz + dz))
-                break
-        entities.append(_entity("sentry_01", "builtin.sentry", "npc", spot or placer.place(far * 0.4, far * 0.6, 6)))
-        if loops is not None:
-            objectives.insert(len(objectives) - 1, {"id": "defeat_sentry", "type": "defeat", "target_id": "sentry_01", "quantity": 1,
-                                                    "label": "Disable the sentry drone"})
+        by_id = {e["id"]: e for e in entities}
+        for n, guarded in enumerate(guard_points[: 2 if big else 1]):
+            gx, gz = by_id[guarded]["position"][0], by_id[guarded]["position"][2]
+            spot = placer.place_near(gx, gz, 5.0, 8.0) or placer.place(far * 0.4, far * 0.6, 6)
+            sentry_id = "sentry_%02d" % (n + 1)
+            entities.append(_entity(sentry_id, "builtin.sentry", "npc", spot))
+            kit = placer.place_near(gx, gz, 14.0, 24.0, 6.0) or placer.place(far * 0.3, far * 0.5, 6)
+            entities.append(_entity("medkit_%02d" % (n + 1), "builtin.medkit", "loot", kit, heal=40))
+            if loops is not None:
+                before(first_step_at(guarded), _objective(
+                    "defeat_sentry" if n == 0 else "defeat_sentry_%02d" % (n + 1), "defeat", sentry_id, 1,
+                    "Disable the sentry drone" if n == 0 else "Disable the second sentry drone"))
     if loops is not None and "quests" not in loops:
         # No quest list: the game keeps its one goal. Rules that announce other steps go with them.
-        objectives = [o for o in objectives if o["id"] == _GOAL[genre]]
-        rules = [r for r in rules if r["condition"]["type"] != "objective_is" or r["condition"].get("target_id") == _GOAL[genre]]
+        goal = _GOAL[genre] if any(o["id"] == _GOAL[genre] for o in objectives) else objectives[-1]["id"]
+        objectives = [o for o in objectives if o["id"] == goal]
+        rules = [r for r in rules if r["condition"]["type"] != "objective_is" or r["condition"].get("target_id") == goal]
     spec = {
         "schema_version": SCHEMA_VERSION, "id": project_id, "revision": 1, "runtime_version": RUNTIME_VERSION,
         "title": title[:100], "genre": genre, "description": description[:2000],
@@ -621,12 +855,16 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
         "modules": modules, "items": items, "recipes": recipes, "entities": entities,
         "objectives": objectives, "rules": rules,
     }
+    # Dusk is a deadline: the game runs against a visible clock. A gentle walk never has one.
+    if lighting == "dusk" and not gentle:
+        spec["session"]["time_limit"] = _time_limit(spec, *limit_text)
     return spec
 
 
 def relayout(spec: dict, world_cfg: dict) -> dict:
     """Re-place every authored entity on a different generated world, keeping each one's distance band from
-    spawn. Items, recipes, objectives, rules and module settings are untouched. Deterministic for identical input."""
+    spawn and keeping on the shore what was on the shore. Items, recipes, objectives, rules and module settings are
+    untouched. A time limit grows with the map and is never shortened. Deterministic for identical input."""
     import copy
     import math
     world = generate_cached(world_cfg)
@@ -634,13 +872,26 @@ def relayout(spec: dict, world_cfg: dict) -> dict:
     scale = world_cfg["size_m"] / spec["world"]["size_m"]
     ox, oz = spec["world"]["spawn"][0], spec["world"]["spawn"][2]
     limit = 0.46 * world_cfg["size_m"]
+    was = None
+    if world.water_m() is not None:
+        try:
+            was = _Placer(generate_cached(spec["world"]), int(spec["world"]["seed"]))
+        except Exception:               # the old world settings no longer generate; place by distance only
+            was = None
     out = copy.deepcopy(spec)
     out["world"] = copy.deepcopy(world_cfg)
     for e in out["entities"]:
         d = math.hypot(e["position"][0] - ox, e["position"][2] - oz) * scale
         lo = min(max(6.0, d - 8.0), limit - 20.0)
         hi = min(max(lo + 10.0, d + 12.0), limit)
-        e["position"] = placer.place(lo, hi, 10.0 if e["kind"] == "marker" else 5.0)
+        spacing = 10.0 if e["kind"] == "marker" else 5.0
+        if was is not None and e["kind"] in ("resource", "loot") and was.on_shore(e["position"][0], e["position"][2]):
+            e["position"] = placer.place_shore(min(lo, 0.25 * world_cfg["size_m"]), hi, spacing)
+        else:
+            e["position"] = placer.place(lo, hi, spacing)
+    timer = out["session"].get("time_limit")
+    if timer is not None and scale > 1.0:
+        timer["seconds"] = int(min(14400, -(-timer["seconds"] * scale // 60) * 60))
     return out
 
 

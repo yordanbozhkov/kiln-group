@@ -2,10 +2,10 @@
   "schema_version": "0.1.0",
   "id": "sector_17",
   "revision": 1,
-  "runtime_version": "0.1.0",
+  "runtime_version": "0.1.1",
   "title": "Sector 17",
   "genre": "scavenging",
-  "description": "An abandoned freight yard under grey skies. Recover supplies, take the access card from the guarded locker and reach the exit gate.",
+  "description": "An abandoned freight yard under grey skies. Recover supplies, take the access card from the guarded locker and open the exit gate.",
   "world": {
     "seed": 408129,
     "generator_version": "0.1.0",
@@ -252,16 +252,67 @@
         1,
         1,
         1
-      ]
+      ],
+      "requires_item": "access_card",
+      "use": {
+        "label": "Open the exit gate",
+        "effect": "none"
+      }
+    },
+    {
+      "id": "stash_01",
+      "asset_id": "builtin.crate",
+      "kind": "loot",
+      "position": [
+        -57.0,
+        0,
+        33.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 3,
+      "optional": true
+    },
+    {
+      "id": "stash_02",
+      "asset_id": "builtin.crate",
+      "kind": "loot",
+      "position": [
+        26.0,
+        0,
+        -63.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "item_id": "supplies",
+      "quantity": 3,
+      "optional": true
     },
     {
       "id": "sentry_01",
       "asset_id": "builtin.sentry",
       "kind": "npc",
       "position": [
-        0.0,
+        1.0,
         0,
-        -57.0
+        -61.0
       ],
       "rotation_deg": [
         0,
@@ -273,6 +324,27 @@
         1,
         1
       ]
+    },
+    {
+      "id": "medkit_01",
+      "asset_id": "builtin.medkit",
+      "kind": "loot",
+      "position": [
+        13.0,
+        0,
+        -46.0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "heal": 40
     }
   ],
   "objectives": [
@@ -296,6 +368,13 @@
       "target_id": "exit_gate",
       "quantity": 1,
       "label": "Reach the exit gate"
+    },
+    {
+      "id": "open_gate",
+      "type": "use",
+      "target_id": "exit_gate",
+      "quantity": 1,
+      "label": "Open the exit gate with the card"
     }
   ],
   "rules": [

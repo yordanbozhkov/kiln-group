@@ -1,16 +1,15 @@
 {
   "schema_version": 1,
   "preset_id": "foundry-escape",
-  "preset_version": "1.1.0",
+  "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Foundry escape",
-  "pitch": "Recover supplies and an access card at dusk, get past the sentry and reach the exit.",
+  "pitch": "Recover supplies, get past the sentry for the access card and open the exit gate before the site locks down.",
   "cover": "covers/foundry-escape.png",
   "showcase_id": null,
   "camera": "first_person",
   "genre": "scavenging",
   "loops": [
-    "gathering",
     "combat",
     "quests"
   ],

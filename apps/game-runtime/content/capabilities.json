@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "registry_version": "0.2.0",
+  "registry_version": "0.3.0",
   "engines": {
     "godot": {
       "adapter_status": "active",
-      "runtime_version": "0.1.0"
+      "runtime_version": "0.1.1"
     },
     "unity": {
       "adapter_status": "planned",
@@ -129,7 +129,7 @@
           "status": "coming"
         }
       },
-      "description": "Gather, craft and make camp. Gathering and crafting are part of it."
+      "description": "Gather, craft an axe and a camp kit, then light a campfire. No hunger, thirst or building."
     },
     {
       "dimension": "genre",
@@ -149,7 +149,7 @@
           "status": "coming"
         }
       },
-      "description": "Find what's scattered across the world, then reach the way out."
+      "description": "Find what's scattered across the world, then reach the way out. With gathering only, a gentle collecting walk."
     },
     {
       "dimension": "genre",
@@ -181,7 +181,7 @@
       "support": {
         "godot": {
           "status": "coming",
-          "note": "Runs in the other Kiln runtime only. This build's game contract has no settlement genre."
+          "note": "Not built yet."
         },
         "unity": {
           "status": "coming"
@@ -319,7 +319,7 @@
           "status": "coming"
         }
       },
-      "description": "Turn what you collect into tools and kits."
+      "description": "Turn what you collect into tools and kits. A crafted tool opens what needs it."
     },
     {
       "dimension": "loop",
@@ -356,7 +356,7 @@
             "attributes",
             "npc"
           ],
-          "note": "Melee only. One hostile type today: a sentry drone."
+          "note": "Melee only. One hostile type today: a sentry drone, one on a 256 m map and two on a 512 m map, with first aid kits nearby."
         },
         "unity": {
           "status": "coming"
@@ -903,7 +903,8 @@
           "status": "ready",
           "maps_to": {
             "world.lighting": "dusk"
-          }
+          },
+          "note": "A dusk game runs against a visible time limit. The gentle collecting walk never has one."
         },
         "unity": {
           "status": "coming"

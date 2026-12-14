@@ -220,8 +220,9 @@ class Store:
         return fixed
 
     def delete_project(self, owner: str, project_id: str) -> dict:
-        """Soft delete. Releases, their packages and save state are intentionally retained. Builds of the project
-        that have not finished are cancelled, so nothing is built (or counted) for a project that is gone."""
+        """Soft delete. Releases, their packages and save state are intentionally retained, but the project's
+        versions are no longer listed in Discover while it is deleted. Builds of the project that have not finished
+        are cancelled, so nothing is built (or counted) for a project that is gone."""
         with self.tx() as db:
             self._project_row(owner, project_id)
             ts = now()
@@ -512,7 +513,9 @@ class Store:
     def list_releases(self, owner: str, listed_only: bool = True, project_id: str | None = None) -> list[dict]:
         sql, args = "SELECT * FROM releases WHERE owner = ?", [owner]
         if listed_only:
-            sql += " AND listed = 1"
+            # A deleted project's versions leave Discover with it and come back if the project is restored. The
+            # showcase games have no project row of their own kind to delete, so they are unaffected.
+            sql += " AND listed = 1 AND project_id NOT IN (SELECT id FROM projects WHERE deleted_at IS NOT NULL)"
         if project_id:
             sql += " AND project_id = ?"
             args.append(project_id)

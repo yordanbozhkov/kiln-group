@@ -14,13 +14,13 @@ from quanta_engine import director, semantic  # noqa: E402
 
 SHOWCASES = [
     ("afterlight", "Afterlight",
-     "The light is going and the forest is getting cold. Gather wood, stone and fibre, craft a camp kit and carry it to the clearing before dark.",
+     "The light is going and the forest is getting cold. Gather stone, fibre and wood, craft a camp kit, carry it to the clearing and light the campfire before dark.",
      {"biome": "forest", "genre": "survival", "lighting": "dusk", "seed": 408127, "vegetation_density": 0.6, "elevation_m": 12}),
     ("last_coast", "The Last Coast",
-     "A survey island with a dead transmitter. Recover four signal components, bring them to the tower and walk out to the rescue point.",
+     "A survey island with a dead transmitter. Recover four signal components along the shore, send the signal from the tower and walk out to the rescue point.",
      {"biome": "island", "genre": "exploration", "lighting": "day", "seed": 408128, "size_m": 512, "vegetation_density": 0.5, "elevation_m": 14}),
     ("sector_17", "Sector 17",
-     "An abandoned freight yard under grey skies. Recover supplies, take the access card from the guarded locker and reach the exit gate.",
+     "An abandoned freight yard under grey skies. Recover supplies, take the access card from the guarded locker and open the exit gate.",
      {"biome": "industrial", "genre": "scavenging", "lighting": "overcast", "seed": 408129, "hostile": True, "vegetation_density": 0.4, "elevation_m": 2}),
 ]
 

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "preset_id": "island-rescue",
-  "preset_version": "1.1.0",
+  "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Island rescue",
-  "pitch": "Explore an overcast island, rebuild the signal array and reach the rescue point.",
+  "pitch": "Find signal parts along a larger island's shore, build the signal array, send the signal and reach rescue.",
   "cover": "covers/island-rescue.png",
   "showcase_id": null,
   "camera": "first_person",

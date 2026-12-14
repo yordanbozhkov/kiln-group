@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "preset_id": "deep-woods-hunt",
-  "preset_version": "1.1.0",
+  "preset_version": "1.2.0",
   "origin": "kiln_gallery",
   "title": "Deep woods",
-  "pitch": "Gather and craft in a larger forest, then deal with the sentry at the clearing.",
+  "pitch": "Gather and craft across a larger forest, get past two sentries and light the campfire in the clearing.",
   "cover": "covers/deep-woods-hunt.png",
   "showcase_id": null,
   "camera": "first_person",

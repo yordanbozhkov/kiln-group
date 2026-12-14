@@ -192,7 +192,9 @@ func _run() -> void:
 	for id: String in session.entities.keys():
 		var ent: Dictionary = session.entities[id]
 		var kind: String = ent["def"]["kind"]
-		if bool(ent["alive"]) and (kind == "resource" or kind == "loot"):
+		# Something that gives an item straight away: not behind a tool requirement, not a health pickup.
+		if bool(ent["alive"]) and (kind == "resource" or kind == "loot") and ent["def"].has("item_id") \
+				and session.missing_requirement(id).is_empty():
 			var d := p.global_position.distance_to(ent["position"])
 			if d < best:
 				best = d

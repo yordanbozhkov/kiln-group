@@ -6,8 +6,8 @@ written afterwards and before it was run. Both are small and were written by the
 
 | Set | Cases | Strict hits | Strict rate | Expectations met |
 |---|---|---|---|---|
-| development | 17 | 17 | 100% | 47 of 47 (100%) |
-| fresh | 40 | 38 | 95% | 104 of 106 (98%) |
+| development | 17 | 17 | 100% | 58 of 58 (100%) |
+| fresh | 40 | 38 | 95% | 134 of 136 (98%) |
 
 ## Cases that were not strict hits
 

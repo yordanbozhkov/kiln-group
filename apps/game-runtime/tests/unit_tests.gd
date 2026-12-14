@@ -31,6 +31,9 @@ func run() -> Dictionary:
 		if String(m["name"]).begins_with("test_"):
 			names.append(m["name"])
 	names.sort()
+	# The scratch folder may not exist yet; a test that writes to it must not fail (or silently stop) for that.
+	if not tmp_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(tmp_dir)
 	var failed := 0
 	for test_name: String in names:
 		_current_failures = []
@@ -941,3 +944,549 @@ func test_studio_checks_package_refs_and_words_blocked_reasons() -> void:
 	eq(NewGame._reason_text({"reason": null}), NewGame.BLOCKED_REASON, "a null reason falls back")
 	eq(NewGame._reason_text({}), NewGame.BLOCKED_REASON, "a missing reason falls back")
 	eq(NewGame._reason_text(null), NewGame.BLOCKED_REASON, "a missing check falls back")
+
+
+# ---- runtime 0.1.1: tool requirements, use steps, health pickups, time limit, wind-up, sound, credits -------------
+
+const Credits = preload("res://core/credits.gd")
+const Sound = preload("res://audio/sound.gd")
+const Hud = preload("res://ui/hud.gd")
+const FAIL_STATE_BANNED_WORDS: Array[String] = ["fire", "burn", "flame", "ignite", "kiln", "blaze", "scorch"]
+
+
+## A session built from `_spec()` after `change` has edited it. `prefabs` supplies hostile stats where a test needs them.
+func _session_with(change: Callable, prefabs: Dictionary = {}, release := "r-unit") -> RefCounted:
+	var spec := _spec()
+	change.call(spec)
+	var s: RefCounted = Session.new()
+	_sessions.append(s)
+	var positions := POSITIONS.duplicate()
+	for e: Dictionary in spec["entities"]:
+		if not positions.has(e["id"]):
+			positions[e["id"]] = Vector3(0, 0, 3)
+	var err: String = s.assemble(spec, release, prefabs, positions)
+	check(err.is_empty(), "assemble failed: " + err)
+	s.event_emitted.connect(func(event_name: String, _payload: Dictionary) -> void: _events.append(event_name))
+	s.start()
+	s.begin()
+	return s
+
+
+func _entity_in(spec: Dictionary, id: String) -> Dictionary:
+	for e: Dictionary in spec["entities"]:
+		if e["id"] == id:
+			return e
+	return {}
+
+
+func test_tool_requirement_refuses_with_the_item_named_then_allows() -> void:
+	var s := _session_with(func(spec: Dictionary) -> void:
+		_entity_in(spec, "tree")["requires_item"] = "stone"
+		_entity_in(spec, "cache")["requires_item"] = "kit"
+		spec["items"].append({"id": "access_card", "name": "Access card", "weight_kg": 0.1, "max_stack": 1, "tags": ["key"]})
+		spec["items"][0]["tags"] = ["resource"])
+	eq(s.missing_requirement("tree"), "stone", "the tree needs stone")
+	var refused: Dictionary = s.op_interact("tree", Vector3.ZERO, "req-1")
+	eq(refused.get("code", ""), "interaction.requires_item", "gathering without the tool is refused")
+	eq(refused.get("item_id", ""), "stone", "the refusal names the item")
+	eq(s.inventory.count("wood"), 0, "nothing was gathered")
+	eq(int(s.entities["tree"]["remaining"]), 3, "the tree is untouched")
+	eq(s.op_interact("cache", Vector3.ZERO).get("code", ""), "interaction.requires_item", "loot can need a tool too")
+	eq(s.op_interact("tree", Vector3(50, 0, 0)).get("code", ""), "interaction.out_of_range", "range is still checked first")
+	check(s.op_interact("rock", Vector3.ZERO)["ok"], "the rock needs nothing")
+	eq(s.missing_requirement("tree"), "", "with stone carried nothing is missing")
+	_advance(s, 0.5)
+	check(s.op_interact("tree", Vector3.ZERO, "req-1")["ok"], "the same request succeeds once the tool is carried (a refusal is not remembered)")
+	eq(s.inventory.count("wood"), 1, "wood gathered with the tool")
+	eq(s.item_phrase("access_card"), "an access card", "an item that starts with a vowel takes 'an'")
+	eq(s.item_phrase("kit"), "a kit", "a countable item takes 'a'")
+	eq(s.item_phrase("wood"), "wood", "a resource takes no article")
+
+
+func test_bonus_tool_gives_more_per_harvest_and_never_more_than_is_left() -> void:
+	var s := _session_with(func(spec: Dictionary) -> void: _entity_in(spec, "tree")["bonus_item"] = "stone")
+	eq(int(s.op_interact("tree", Vector3.ZERO).get("quantity", 0)), 1, "one per harvest without the bonus tool")
+	_advance(s, 0.5)
+	check(s.op_interact("rock", Vector3.ZERO)["ok"], "pick up the bonus tool")
+	_advance(s, 0.5)
+	eq(int(s.op_interact("tree", Vector3.ZERO).get("quantity", 0)), 2, "two per harvest with it")
+	eq(int(s.entities["tree"]["remaining"]), 0, "the tree gave exactly what it held")
+	check(s.entity_destroyed("tree"), "and is used up")
+
+
+func test_use_step_needs_its_item_is_done_once_and_completes_its_objective() -> void:
+	var change := func(spec: Dictionary) -> void:
+		var goal := _entity_in(spec, "goal")
+		goal["use"] = {"label": "Light the campfire", "effect": "light"}
+		goal["requires_item"] = "kit"
+		spec["objectives"] = [{"id": "light", "type": "use", "target_id": "goal", "quantity": 1, "label": "Light the campfire"}]
+	var s := _session_with(change)
+	var at: Vector3 = POSITIONS["goal"]
+	eq(s.op_interact("goal", at).get("code", ""), "interaction.requires_item", "the use step needs its item")
+	check(not s.entity_used("goal"), "nothing is used yet")
+	s.inventory.transact([], [{"item_id": "kit", "quantity": 1}])
+	eq(s.op_interact("goal", Vector3.ZERO).get("code", ""), "interaction.out_of_range", "and the player has to be there")
+	var done: Dictionary = s.op_interact("goal", at)
+	check(done["ok"] and done.get("effect", "") == "light", "the use step is done with the item carried")
+	eq(_count("entity.used"), 1, "one use event")
+	check(s.completed, "the use objective is complete, and with it the game")
+	eq(s.op_interact("goal", at).get("code", ""), "use.already_done", "a use step is done once")
+	eq(_count("entity.used"), 1, "no second event")
+	# The used state is saved; a save written before use steps existed has no such key and loads as not used.
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(s.snapshot({})))
+	check(bool(snap["world"]["goal"].get("used", false)), "the snapshot records the use")
+	var again := _session_with(change)
+	eq(again.restore(snap), "", "restore accepted")
+	check(again.entity_used("goal") and again.completed, "used state and completion survive a reload")
+	var old: Dictionary = snap.duplicate(true)
+	old["world"]["goal"].erase("used")
+	old["modules"]["objectives"]["completed"] = []
+	var from_old := _session_with(change)
+	eq(from_old.restore(old), "", "a save without the key loads")
+	check(not from_old.entity_used("goal") and not from_old.completed, "and nothing counts as used")
+	# A marker without a use step is not something to interact with.
+	var plain := _session()
+	eq(plain.op_interact("goal", at).get("code", ""), "interaction.not_interactable", "a plain marker cannot be used")
+
+
+func test_health_pickup_restores_health_once_and_is_refused_at_full_health() -> void:
+	var s := _session_with(func(spec: Dictionary) -> void: spec["entities"].append(_entity("medkit", "loot", {"heal": 40})))
+	var at := Vector3(0, 0, 3)
+	eq(s.op_interact("medkit", at).get("code", ""), "heal.full_health", "refused at full health, so it is not wasted")
+	check(bool(s.entities["medkit"]["alive"]), "and it stays in the world")
+	s.damage_player(50.0, "test")
+	var res: Dictionary = s.op_interact("medkit", at, "heal-1")
+	check(res["ok"], "used when hurt")
+	eq(s.attributes.health("player"), 90.0, "40 health restored")
+	eq(_count("player.healed"), 1, "one heal event")
+	check(s.op_interact("medkit", at, "heal-1").get("replayed", false), "repeating the request does not heal twice")
+	eq(s.attributes.health("player"), 90.0, "health unchanged by the repeat")
+	eq(s.op_interact("medkit", at).get("code", ""), "loot.empty", "a used kit is gone")
+	eq(s.inventory.counts.size(), 0, "a health pickup gives no item")
+
+
+func _timed(spec: Dictionary) -> void:
+	spec["session"] = {"max_players": 1, "mode": "offline", "friendly_fire": false,
+		"time_limit": {"seconds": 60, "label": "Dark in", "message": "Night fell before the camp was ready."}}
+
+
+func test_time_limit_counts_down_warns_once_and_fails_the_session() -> void:
+	var s := _session_with(_timed)
+	eq(s.time_left(), 60.0, "the clock starts at the limit")
+	_advance(s, 40.0)
+	check(not s.failed and _count("timer.warning") == 0, "no warning with 20 seconds left (the warning comes at 15)")
+	_advance(s, 6.0)
+	eq(_count("timer.warning"), 1, "one warning near the end")
+	_advance(s, 5.0)
+	eq(_count("timer.warning"), 1, "the warning is given once")
+	check(s.can_save(), "saving is allowed while time remains")
+	_advance(s, 12.0)
+	check(s.failed and s.fail_reason == "time", "the session fails when time runs out")
+	eq(_count("session.timed_out"), 1, "one time-out event")
+	eq(s.time_left(), 0.0, "no time left")
+	check(not s.can_save(), "nothing is saved after time ran out")
+	eq(s.op_interact("cache", Vector3.ZERO).get("code", ""), "session.over", "nothing can be done after the end")
+	_advance(s, 5.0)
+	eq(_count("session.timed_out"), 1, "the failure is reported once")
+	for word: String in FAIL_STATE_BANNED_WORDS:
+		check(not s.time_limit_message.to_lower().contains(word), "the fail text avoids the word %s" % word)
+
+
+func test_time_limit_does_not_fail_a_finished_game_and_old_games_have_none() -> void:
+	var s := _session_with(func(spec: Dictionary) -> void:
+		_timed(spec)
+		spec["objectives"] = [{"id": "get_wood", "type": "collect", "target_id": "wood", "quantity": 2, "label": "Collect wood"}])
+	check(s.op_interact("cache", Vector3.ZERO)["ok"] and s.completed, "the game is finished in time")
+	_advance(s, 90.0)
+	check(not s.failed, "running past the limit after finishing is not a failure")
+	var plain := _session()
+	eq(plain.time_left(), -1.0, "a game without the field has no clock")
+	_advance(plain, 120.0)
+	check(not plain.failed and _count("timer.warning") == 0, "and never times out")
+
+
+func test_time_limit_survives_a_reload_and_a_timed_out_save_is_refused() -> void:
+	var s := _session_with(_timed)
+	_advance(s, 30.0)
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(s.snapshot({})))
+	var again := _session_with(_timed)
+	eq(again.restore(snap), "", "restore accepted")
+	check(absf(again.time_left() - 30.0) < 0.2, "the time left carries over (got %.2f)" % again.time_left())
+	var late: Dictionary = snap.duplicate(true)
+	late["clock"] = 75.0
+	var refused := _session_with(_timed)
+	check(not String(refused.restore(late)).is_empty(), "a save from after the time ran out is refused")
+	# The same old save in a game without a limit is fine: the clock is only a clock there.
+	var untimed := _session()
+	eq(untimed.restore(late), "", "without a limit any clock value loads")
+
+
+func test_saves_and_specs_from_before_0_1_1_load_unchanged() -> void:
+	# A spec with none of the new fields and no "session" time limit behaves as before.
+	var s := _progressed()
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(s.snapshot({"position": [1, 2, 3]})))
+	for id: String in snap["world"].keys():
+		check(not snap["world"][id].has("used"), "no new key is written for %s when nothing was used" % id)
+	check(not snap.has("fail_reason"), "the save layout has no new top-level key")
+	# The same save loads in a game whose spec now uses the new fields on other entities.
+	var newer := _session_with(func(spec: Dictionary) -> void:
+		_entity_in(spec, "tree")["requires_item"] = "stone"
+		_entity_in(spec, "goal")["use"] = {"label": "Open the gate", "effect": "none"})
+	eq(newer.restore(snap), "", "an older save loads into the newer game")
+	eq(newer.inventory.count("kit"), 1, "with its inventory")
+	check(not newer.entity_used("goal"), "and nothing marked as used")
+	var stats: Dictionary = newer.run_stats()
+	eq(int(stats["items_found"]), 3, "items found are counted from the saved world state (2 wood from the cache, 1 stone)")
+	eq(int(stats["optional_total"]), 0, "a game without optional caches reports none")
+
+
+func test_run_stats_count_optional_caches() -> void:
+	var s := _session_with(func(spec: Dictionary) -> void:
+		_entity_in(spec, "cache")["optional"] = true
+		spec["entities"].append(_entity("stash", "loot", {"item_id": "stone", "quantity": 1, "optional": true})))
+	eq(int(s.run_stats()["optional_total"]), 2, "two optional caches")
+	eq(int(s.run_stats()["optional_found"]), 0, "none found yet")
+	check(s.op_interact("cache", Vector3.ZERO)["ok"], "take one")
+	var stats: Dictionary = s.run_stats()
+	eq(int(stats["optional_found"]), 1, "one found")
+	eq(int(stats["items_found"]), 2, "two items taken from the world")
+
+
+func test_npc_winds_up_and_stepping_back_avoids_the_hit() -> void:
+	var prefabs := {"builtin.any": {"npc": {"max_health": 30, "speed": 2.5, "aggro_range_m": 10, "attack_range_m": 1.8,
+		"attack_damage": 10, "attack_cooldown_s": 1.0, "attack_windup_s": 0.5}}}
+	var s := _session_with(func(_spec_unused: Dictionary) -> void: pass, prefabs)
+	var drone: Vector3 = POSITIONS["drone"]
+	s.update_player_position(drone + Vector3(1.2, 0, 0))
+	s.tick(0.1)
+	eq(_count("npc.windup"), 1, "the hit is announced")
+	eq(_count("player.damaged"), 0, "and does not land at once")
+	check(s.npc.windup_progress("drone") > 0.0, "the wind-up can be shown")
+	var held: Vector3 = s.entities["drone"]["position"]
+	s.update_player_position(drone + Vector3(6.0, 0, 0))      # step back out of reach
+	_advance(s, 0.6)
+	eq(_count("player.damaged"), 0, "stepping back avoids the hit")
+	eq(_count("npc.missed"), 1, "the miss is reported")
+	eq(s.attributes.health("player"), 100.0, "no health lost")
+	eq(s.npc.windup_progress("drone"), 0.0, "the wind-up is over")
+	check(held.distance_to(s.entities["drone"]["position"]) < 2.0, "the hostile stood still while winding up")
+	# Standing still takes the hit after the wind-up.
+	s.update_player_position(s.entities["drone"]["position"] + Vector3(1.0, 0, 0))
+	_advance(s, 3.0)
+	check(_count("player.damaged") >= 1 and s.attributes.health("player") < 100.0, "staying in reach is hit after the wind-up")
+	# Without the stat (packages built before it existed) the hit is immediate, as before.
+	_events.clear()
+	var old := _session()
+	old.update_player_position(drone + Vector3(1.2, 0, 0))
+	old.tick(0.1)
+	eq(_count("npc.windup"), 0, "no wind-up without the stat")
+	eq(_count("player.damaged"), 1, "the hit lands at once")
+
+
+func _loader_for(game: Dictionary) -> RefCounted:
+	var loader: RefCounted = PackageLoader.new()
+	loader.game = game
+	loader.prefabs = {"builtin.any": {"parts": [{"shape": "box", "size": [1, 1, 1], "offset": [0, 0.5, 0], "color": "#888888"}]}}
+	return loader
+
+
+func _loadable(version: String = PackageLoader.RUNTIME_VERSION) -> Dictionary:
+	var game := _spec()
+	game["runtime_version"] = version
+	game["session"] = {"max_players": 1, "mode": "offline", "friendly_fire": false}
+	return game
+
+
+func test_loader_accepts_the_new_fields_and_refuses_bad_values() -> void:
+	eq(_loader_for(_loadable("0.1.0"))._check_game_semantics(), "", "a 0.1.0 game without new fields still loads")
+	var good := _loadable()
+	_entity_in(good, "tree")["requires_item"] = "stone"
+	_entity_in(good, "tree")["bonus_item"] = "stone"
+	_entity_in(good, "cache")["optional"] = true
+	_entity_in(good, "goal")["use"] = {"label": "Light the campfire", "effect": "light"}
+	_entity_in(good, "goal")["requires_item"] = "kit"
+	good["entities"].append(_entity("medkit", "loot", {"heal": 40}))
+	good["objectives"].append({"id": "light", "type": "use", "target_id": "goal", "quantity": 1, "label": "Light the campfire"})
+	good["session"]["time_limit"] = {"seconds": 600, "label": "Dark in", "message": "Night fell."}
+	eq(_loader_for(good)._check_game_semantics(), "", "a game that uses every new field loads")
+	var cases := {
+		"a requirement on an unknown item": func(g: Dictionary) -> void: _entity_in(g, "tree")["requires_item"] = "diamond",
+		"a requirement on the item the entity gives": func(g: Dictionary) -> void: _entity_in(g, "tree")["requires_item"] = "wood",
+		"a requirement on a prop": func(g: Dictionary) -> void: _entity_in(g, "barrel")["requires_item"] = "stone",
+		"a requirement on a marker without a use step": func(g: Dictionary) -> void:
+			_entity_in(g, "goal").erase("use")
+			g["objectives"].pop_back(),
+		"a requirement nothing can satisfy": func(g: Dictionary) -> void:
+			_entity_in(g, "tree")["requires_item"] = "kit"       # the kit needs wood, wood needs the kit
+			_entity_in(g, "cache")["requires_item"] = "kit",
+		"a bonus tool on loot": func(g: Dictionary) -> void: _entity_in(g, "cache")["bonus_item"] = "stone",
+		"an unknown bonus tool": func(g: Dictionary) -> void: _entity_in(g, "tree")["bonus_item"] = "diamond",
+		"optional on a marker": func(g: Dictionary) -> void: _entity_in(g, "goal")["optional"] = true,
+		"heal together with an item": func(g: Dictionary) -> void: _entity_in(g, "medkit")["item_id"] = "wood",
+		"heal on a resource": func(g: Dictionary) -> void: _entity_in(g, "rock")["heal"] = 10,
+		"a use step on loot": func(g: Dictionary) -> void: _entity_in(g, "cache")["use"] = {"label": "Open", "effect": "none"},
+		"a use objective on a marker without a use step": func(g: Dictionary) -> void: _entity_in(g, "goal").erase("use"),
+		"a use objective with quantity 2": func(g: Dictionary) -> void: g["objectives"][-1]["quantity"] = 2,
+		"an objective type the runtime does not know": func(g: Dictionary) -> void: g["objectives"][-1]["type"] = "dance",
+		"new fields under an older runtime version": func(g: Dictionary) -> void: g["runtime_version"] = "0.1.0",
+	}
+	for label: String in cases.keys():
+		var bad: Dictionary = good.duplicate(true)
+		(cases[label] as Callable).call(bad)
+		check(not String(_loader_for(bad)._check_game_semantics()).is_empty(), "%s must be refused" % label)
+	# A health pickup needs the attributes module.
+	var no_health := _loadable()
+	no_health["modules"] = no_health["modules"].filter(func(m: Dictionary) -> bool: return m["id"] not in ["attributes", "combat", "npc"])
+	no_health["entities"] = no_health["entities"].filter(func(e: Dictionary) -> bool: return e["kind"] != "npc")
+	eq(_loader_for(no_health)._check_game_semantics(), "", "the trimmed game loads")
+	no_health["entities"].append(_entity("medkit", "loot", {"heal": 40}))
+	check(not String(_loader_for(no_health)._check_game_semantics()).is_empty(), "a health pickup without attributes must be refused")
+	# Hostile stats in a prefab: plain numbers inside limits, known names only.
+	var stats_ok: RefCounted = _loader_for(_loadable())
+	stats_ok.prefabs["builtin.any"]["npc"] = {"max_health": 48, "attack_windup_s": 0.6}
+	eq(stats_ok._check_prefabs(), "", "known stats inside their limits load")
+	for bad_stats: Dictionary in [{"attack_windup_s": 60}, {"attack_windup_s": "long"}, {"run_script": 1}, {"max_health": -5}]:
+		var stats_bad: RefCounted = _loader_for(_loadable())
+		stats_bad.prefabs["builtin.any"]["npc"] = bad_stats
+		check(not String(stats_bad._check_prefabs()).is_empty(), "npc stats %s must be refused" % str(bad_stats))
+
+
+func test_schema_refuses_malformed_new_fields() -> void:
+	# The shapes come from game.schema.json; the schema interpreter is the one the loader uses.
+	var schema := Schema.new()
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://contracts/game.schema.json"))
+	check(typeof(doc) == TYPE_DICTIONARY, "the game schema is readable")
+	var session_schema: Dictionary = doc["properties"]["session"]
+	var entity_schema: Dictionary = doc["properties"]["entities"]["items"]
+	var base_session := {"max_players": 1, "mode": "offline", "friendly_fire": false}
+	eq(schema._check(session_schema, base_session, "session", 0), "", "a session without a time limit is valid")
+	var timed := base_session.duplicate()
+	timed["time_limit"] = {"seconds": 600, "label": "Dark in", "message": "Night fell."}
+	eq(schema._check(session_schema, timed, "session", 0), "", "a time limit is valid")
+	for bad_limit: Variant in [{"seconds": 5, "label": "x", "message": "y"}, {"seconds": 99999, "label": "x", "message": "y"},
+			{"seconds": 600.5, "label": "x", "message": "y"}, {"seconds": 600, "label": "", "message": "y"}, {"seconds": 600, "label": "x"},
+			{"seconds": 600, "label": "x", "message": "y", "script": "res://evil.gd"}, "soon", 600]:
+		var bad := base_session.duplicate()
+		bad["time_limit"] = bad_limit
+		check(not String(schema._check(session_schema, bad, "session", 0)).is_empty(), "time limit %s must be refused" % str(bad_limit))
+	var base_entity := _entity("gate", "marker")
+	eq(schema._check(entity_schema, base_entity, "entity", 0), "", "a plain entity is valid")
+	var fields := {
+		"use": [{"label": "Open", "effect": "explode"}, {"label": "Open"}, {"label": "", "effect": "none"}, "open", {"label": "Open", "effect": "none", "run": "x"}],
+		"requires_item": ["Not An Id", 7, ""],
+		"bonus_item": ["Not An Id", 7],
+		"optional": ["yes", 1],
+		"heal": [0, -5, 2.5, "lots", 100000],
+	}
+	for field: String in fields.keys():
+		for value: Variant in fields[field]:
+			var bad_entity := base_entity.duplicate()
+			bad_entity[field] = value
+			check(not String(schema._check(entity_schema, bad_entity, "entity", 0)).is_empty(), "%s = %s must be refused" % [field, str(value)])
+	var unknown := base_entity.duplicate()
+	unknown["script"] = "res://evil.gd"
+	check(not String(schema._check(entity_schema, unknown, "entity", 0)).is_empty(), "an unknown entity field must be refused")
+
+
+func test_settings_from_before_sound_load_and_volumes_persist() -> void:
+	var path := tmp_dir.path_join("settings_old.cfg")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	check(f != null, "the scratch folder is writable")
+	if f == null:
+		return
+	f.store_string("[controls]\n\nlook_sensitivity=1.5\ninvert_look=true\n\n[video]\n\nfov=80.0\n")
+	f.close()
+	var old := PlayerSettings.new(path)
+	eq(old.load_file(), "", "a settings file written before the volumes existed loads")
+	check(absf(old.look_sensitivity - 1.5) < 0.001 and old.invert_look and old.fov == 80.0, "with its values")
+	eq(old.volume("master"), float(PlayerSettings.VOLUME_DEFAULTS["master"]), "and the default volumes")
+	old.set_volume("music", 0.25)
+	old.set_volume("sfx", 7.0)
+	old.set_volume("nonsense", 0.1)
+	eq(old.volume("sfx"), 1.0, "a volume is clamped to 1")
+	eq(old.save_file(), "", "settings save")
+	var again := PlayerSettings.new(path)
+	eq(again.load_file(), "", "settings load")
+	check(absf(again.volume("music") - 0.25) < 0.001, "a volume survives a round trip")
+	check(absf(again.look_sensitivity - 1.5) < 0.001, "the older values are kept beside it")
+	again.reset()
+	eq(again.volume("music"), float(PlayerSettings.VOLUME_DEFAULTS["music"]), "reset restores the default volume")
+	var g := FileAccess.open(path, FileAccess.WRITE)
+	g.store_string("[audio]\n\nmaster=\"loud\"\nmusic=-3\nui=0.4\n")
+	g.close()
+	var odd := PlayerSettings.new(path)
+	eq(odd.load_file(), "", "a file with only the audio section loads")
+	eq(odd.volume("master"), float(PlayerSettings.VOLUME_DEFAULTS["master"]), "a non-number volume falls back to the default")
+	eq(odd.volume("music"), 0.0, "a negative volume is clamped to silent")
+	check(absf(odd.volume("ui") - 0.4) < 0.001, "a good value is read")
+
+
+func test_sounds_are_generated_small_and_the_same_every_time() -> void:
+	var names: Array[String] = Sound.SOUNDS.duplicate()
+	for biome: String in Sound.AMBIENCE.keys():
+		names.append(String(Sound.AMBIENCE[biome]))
+	for biome: String in PackageLoader.SUPPORTED_BIOMES:
+		check(Sound.AMBIENCE.has(biome), "biome %s has an ambience" % biome)
+	var total := 0
+	for sound_name: String in names:
+		var data: PackedByteArray = Sound.pcm(sound_name)
+		total += data.size()
+		check(data.size() > 200 and data.size() % 2 == 0, "%s has samples" % sound_name)
+		var loudest := 0
+		for i in range(0, data.size(), 2):
+			loudest = maxi(loudest, absi(data.decode_s16(i)))
+		check(loudest > 1000, "%s is not silent (peak %d)" % [sound_name, loudest])
+		check(loudest < 32767, "%s does not clip (peak %d)" % [sound_name, loudest])
+	check(total < 1024 * 1024, "all sounds together stay under 1 MiB of samples (%d bytes)" % total)
+	eq(Sound.pcm("pickup"), Sound.pcm("pickup"), "the same sound is the same bytes every time")
+	eq(Sound.pcm("ambience_forest"), Sound.pcm("ambience_forest"), "ambience too")
+	eq(Sound.pcm("no_such_sound").size(), 0, "an unknown name gives nothing")
+	check(Sound.make_stream("no_such_sound") == null, "and no stream")
+	var loop: AudioStreamWAV = Sound.make_stream("ambience_island")
+	check(loop != null and loop.loop_mode == AudioStreamWAV.LOOP_FORWARD, "ambience loops")
+	var one_shot: AudioStreamWAV = Sound.make_stream("hit")
+	check(one_shot != null and one_shot.loop_mode == AudioStreamWAV.LOOP_DISABLED, "effects do not loop")
+	# Buses exist (from the layout file or added in code) and take a volume. This needs no audio device.
+	Sound.ensure_buses()
+	for bus: StringName in [&"Master", &"Music", &"SFX", &"UI"]:
+		check(AudioServer.get_bus_index(bus) >= 0, "bus %s exists" % bus)
+	Sound.apply_volumes(0.5, 0.0, 1.0, 2.0)
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "volume 0 mutes the bus")
+	check(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"UI"))) < 0.01, "a volume above 1 is clamped to full")
+	check(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Master")) - linear_to_db(0.5)) < 0.01, "half volume is about -6 dB")
+	Sound.apply_volumes(1.0, 1.0, 1.0, 1.0)
+	check(Sound.CREDIT.contains("generated"), "the credit line says the sounds are generated")
+
+
+func test_licence_text_is_the_engines_own_and_the_mode_is_known() -> void:
+	var text: String = Credits.licence_text()
+	check(text.begins_with("Godot Engine " + String(Engine.get_version_info()["string"])), "the first line names the engine and its version")
+	var first_licence_line := Engine.get_license_text().strip_edges().split("\n")[0].strip_edges()
+	check(not first_licence_line.is_empty() and text.contains(first_licence_line), "the engine licence heading is there")
+	check(text.contains(Credits.HEADING_COMPONENTS), "the third-party section is there")
+	var components: Array = Engine.get_copyright_info()
+	check(components.size() > 1, "the engine lists third-party components")
+	if components.size() > 1:
+		check(text.contains(String(components[1]["name"])), "a third-party component is named")
+	for id: Variant in Engine.get_license_info().keys():
+		check(text.contains("\n" + String(id) + "\n"), "licence %s has its text" % String(id))
+		break
+	check(not text.contains("\r"), "LF line ends only")
+	check(Hud.credits_content().begins_with(Sound.CREDIT), "the Credits screen starts with the line about the sounds")
+	check(Hud.credits_content().ends_with(text), "and shows the same licence text")
+	var main_script := load("res://main.gd") as GDScript
+	var modes: Array = main_script.get_script_constant_map().get("MODES", [])
+	check(modes.has("licences"), "main.gd lists the licences mode")
+	for known: String in ["play", "playtest", "test", "validate", "capture", "unit", "inputtest", "edit", "newgame"]:
+		check(modes.has(known), "main.gd lists the %s mode" % known)
+	# Where the file may be written.
+	check(not Credits.out_path_problem("").is_empty(), "an empty path is refused")
+	check(not Credits.out_path_problem("licences.txt").is_empty(), "a relative path is refused")
+	check(not Credits.out_path_problem("res://licences.txt").is_empty(), "a project path is refused")
+	if tmp_dir.is_empty():
+		return
+	check(not Credits.out_path_problem(tmp_dir).is_empty(), "a folder is refused")
+	check(not Credits.out_path_problem(tmp_dir.path_join("no-such-folder/licences.txt")).is_empty(), "a missing parent folder is refused")
+	var out := tmp_dir.path_join("licences.txt")
+	eq(Credits.write_licence_file(out), "", "the file is written")
+	eq(FileAccess.get_file_as_string(out), text, "with exactly the licence text")
+	check(DirAccess.dir_exists_absolute(tmp_dir), "the folder is still a folder")
+
+
+func _timed_scene_package() -> RefCounted:
+	var pkg := _scene_package(POSITIONS)
+	_timed(pkg.game)
+	_entity_in(pkg.game, "tree")["requires_item"] = "stone"
+	_entity_in(pkg.game, "cache")["optional"] = true
+	_entity_in(pkg.game, "goal")["use"] = {"label": "Light the campfire", "effect": "light"}
+	pkg.game["items"][1]["name"] = "Stone axe"
+	return pkg
+
+
+func test_scene_prompt_names_the_requirement_and_the_hud_shows_the_clock() -> void:
+	var game := _scene(_timed_scene_package(), "")
+	await _frames(4)
+	var hud: CanvasLayer = game.hud
+	check(hud.timer_label != null and hud.timer_text().begins_with("Dark in"), "the HUD shows the countdown with the game's label")
+	check(hud.timer_text().contains("1:00") or hud.timer_text().contains("0:59"), "as minutes and seconds (got %s)" % hud.timer_text())
+	check(String(game._prompt_for("tree")).contains("needs a stone axe"), "the prompt names the missing tool (got %s)" % game._prompt_for("tree"))
+	eq(game.refusal_text({"ok": false, "code": "interaction.requires_item", "item_id": "stone"}), "You need a stone axe", "the hint names the tool")
+	game.session.inventory.transact([], [{"item_id": "stone", "quantity": 1}])
+	check(not String(game._prompt_for("tree")).contains("needs"), "with the tool carried the prompt is the plain one")
+	eq(String(game._prompt_for("goal")), "E|Light the campfire", "a use step shows its label")
+	# The use step is picked by the same aim as anything else, and done with the interact action.
+	var p: CharacterBody3D = game.player
+	p.global_position = POSITIONS["goal"] + Vector3(-1.5, 0.05, 0)
+	p.aim_at(POSITIONS["goal"] + Vector3(0, 0.6, 0))
+	await _frames(1)
+	eq(game.find_target(), "goal", "a marker with a use step can be aimed at")
+	check(game.interact_with_target()["ok"], "and used")
+	await _frames(2)
+	eq(game.find_target(), "", "once used it is no longer a target")
+	check(game.world.entity_nodes["goal"].get_node_or_null("UseLight") != null, "the light effect is shown at the marker")
+	# End panel words: what the session recorded, and nothing invented.
+	var done: Dictionary = hud.end_texts("completed")
+	check(String(done["stats"]).contains("Time taken") and String(done["stats"]).contains("Items found"), "the end panel shows time taken and items found")
+	check(String(done["stats"]).contains("Optional caches found  0 of 1"), "and optional caches out of how many (got %s)" % String(done["stats"]))
+	check(String(done["body"]).contains("build again"), "it says a different layout needs a rebuild in Kiln")
+	eq(String(done["restart"]), "Play again", "with a clear Play again")
+	check(not String(done["stats"]).to_lower().contains("score"), "there is no score")
+	game.session.failed = true
+	game.session.fail_reason = "time"
+	var lost: Dictionary = hud.end_texts("failed")
+	eq(String(lost["title"]), "Out of time", "the fail panel says what happened")
+	check(String(lost["body"]).contains("Night fell"), "with the game's own message")
+	for word: String in FAIL_STATE_BANNED_WORDS:
+		check(not (String(lost["title"]) + " " + String(lost["body"])).to_lower().contains(word), "the fail panel avoids the word %s" % word)
+	check(hud.credits_button != null and hud.credits_box != null, "the pause menu has a Credits entry")
+	hud._show_credits(true)
+	check(hud.credits_text.text.contains("Godot Engine") and hud.credits_text.text.contains(Sound.CREDIT), "Credits shows the engine licence and the line about the sounds")
+	hud._show_credits(false)
+	_drop(game)
+
+
+func test_scene_health_bar_is_hidden_when_nothing_can_harm_the_player() -> void:
+	var with_hostile := _scene(_scene_package(POSITIONS), "")
+	await _frames(2)
+	check(with_hostile.hud.health_bar != null, "a game with a hostile shows health")
+	_drop(with_hostile)
+	var pkg := _scene_package(POSITIONS)
+	pkg.game["entities"] = pkg.game["entities"].filter(func(e: Dictionary) -> bool: return e["kind"] != "npc")
+	var peaceful := _scene(pkg, "")
+	await _frames(2)
+	check(peaceful.session.attributes != null, "the attributes module is still on")
+	check(peaceful.hud.health_bar == null, "but a bar nothing can lower is not shown")
+	check(peaceful.hud.timer_label == null, "and a game without a time limit shows no clock")
+	_drop(peaceful)
+
+
+func test_scene_time_out_shows_the_fail_state_and_never_overwrites_the_save() -> void:
+	if tmp_dir.is_empty():
+		return
+	var dir := tmp_dir.path_join("timeout")
+	var game := _scene(_timed_scene_package(), dir)
+	await _frames(3)
+	check(game.save_game(false), "a save while time remains")
+	var saved_clock := float(_read_save(dir).get("clock", -1.0))
+	game.session.clock = 59.9
+	await _frames(12)
+	check(game.session.failed and game.session.fail_reason == "time", "time ran out")
+	check(not game.save_game(false), "saving is refused after the time ran out")
+	eq(float(_read_save(dir).get("clock", -1.0)), saved_clock, "the last good save is untouched")
+	_drop(game)
+	# The next start loads that save and plays on with the time it had.
+	var again := _scene(_timed_scene_package(), dir)
+	await _frames(2)
+	check(not again.session.failed and again.session.time_left() > 50.0, "retry from the save has the time the save had")
+	_drop(again)
+	# "Start again" does not load the save at all.
+	var tree := Engine.get_main_loop() as SceneTree
+	var hud: CanvasLayer = load("res://ui/hud.gd").new()
+	tree.root.add_child(hud)
+	var fresh: Node3D = load("res://modes/game.gd").new()
+	fresh.skip_load = true
+	tree.root.add_child(fresh)
+	eq(fresh.setup(_timed_scene_package(), hud, dir, false, "low"), "", "a new run starts")
+	check(fresh.load_message.is_empty() and fresh.session.clock < 1.0, "from the beginning, without loading the save")
+	check(FileAccess.file_exists(dir.path_join("save.json")), "and the save file is still there until the next save replaces it")
+	_drop(fresh)

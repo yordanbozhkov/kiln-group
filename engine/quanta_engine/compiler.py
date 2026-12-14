@@ -72,7 +72,7 @@ def resolve_assets(spec: dict, world: World | None = None) -> tuple[list[dict], 
 
 def release_id_for(spec: dict, world: World) -> str:
     digest = canonical_hash({"project": spec["id"], "revision": spec["revision"], "game": canonical_hash(spec),
-                             "world": world.world_sha256, "runtime": RUNTIME_VERSION})
+                             "world": world.world_sha256, "runtime": spec["runtime_version"]})
     return "r-" + digest[:24]
 
 

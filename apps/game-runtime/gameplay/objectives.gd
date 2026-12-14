@@ -1,5 +1,5 @@
 extends "res://gameplay/module_base.gd"
-## Sequential objective chain with generic, data-defined handlers: collect, craft, reach, defeat.
+## Sequential objective chain with generic, data-defined handlers: collect, craft, reach, defeat, use.
 ## Progress is derived from session state, so it cannot be advanced by replaying an event.
 
 var completed: Dictionary = {}     # objective id -> true
@@ -32,6 +32,8 @@ func progress(o: Dictionary) -> int:
 			value = 1 if inside_markers.has(o["target_id"]) else 0
 		"defeat":
 			value = 1 if session.entity_destroyed(o["target_id"]) else 0
+		"use":
+			value = 1 if session.entity_used(o["target_id"]) else 0
 	return mini(value, int(o["quantity"]))
 
 

@@ -31,6 +31,8 @@ var _attack_flash := 0.0
 var _attack_down := false          # the attack action is held (a trigger reports many events while held)
 var _write_rotates_backup := true  # false while save.json holds a save that was refused on load
 var settings: RefCounted = null     # player preferences; set by main.gd for play and playtest only
+var sound: Node = null              # audio/sound.gd; set by main.gd for play and playtest where there is an audio device
+var skip_load := false              # true for "Play again" / "Start again": begin a new run instead of loading the save
 
 
 func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactive: bool, quality: String) -> String:
@@ -64,7 +66,8 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 
 	if not save_dir.is_empty():
 		saves = SaveStore.new(save_dir)
-		_try_load()
+		if not skip_load:
+			_try_load()
 	session.begin()
 	session.event_emitted.connect(_on_event)
 	hud.bind(session)
@@ -74,6 +77,12 @@ func setup(p_pkg: RefCounted, p_hud: CanvasLayer, save_dir: String, p_interactiv
 		save_game(false)   # refused while the session is failed: the last good save stays in place
 		quit_requested.emit(0))
 	hud.retry_requested.connect(_retry)
+	hud.restart_requested.connect(func() -> void: quit_requested.emit(-3))   # the entry point starts a new run
+	hud.can_retry = saves != null and saves.exists()
+	if sound != null:
+		player.stepped.connect(sound.footstep)
+		hud.ui_clicked.connect(sound.play_ui)
+		hud.volume_changed.connect(func() -> void: sound.apply_settings(settings))
 	hud.craft_requested.connect(func(recipe_id: String) -> void: craft(recipe_id))
 	if settings != null:
 		hud.bind_settings(settings)
@@ -170,6 +179,8 @@ func attack(entity_id: String) -> Dictionary:
 
 func _reason(code: String) -> String:
 	match code:
+		"heal.full_health": return "You are at full health"
+		"use.already_done": return "Already done"
 		"inventory.over_capacity": return "Too heavy to carry"
 		"inventory.stack_full": return "Stack is full"
 		"inventory.insufficient": return "Missing ingredients"
@@ -191,7 +202,8 @@ func find_target() -> String:
 	for id: String in session.entities.keys():
 		var ent: Dictionary = session.entities[id]
 		var kind: String = ent["def"]["kind"]
-		if not bool(ent["alive"]) or not (kind == "resource" or kind == "loot" or kind == "npc"):
+		var usable: bool = kind == "marker" and ent["def"].has("use") and not bool(ent.get("used", false))
+		if not bool(ent["alive"]) or not (kind == "resource" or kind == "loot" or kind == "npc" or usable):
 			continue
 		var pos: Vector3 = ent["position"]
 		if not session.interaction.in_range(player.global_position, pos):
@@ -227,11 +239,18 @@ func interact_with_target() -> Dictionary:
 	if id.is_empty():
 		return {"ok": false, "code": "interaction.no_target"}
 	var kind: String = session.entities[id]["def"]["kind"]
-	if kind != "resource" and kind != "loot":
+	if kind != "resource" and kind != "loot" and kind != "marker":
 		return {"ok": false, "code": "interaction.not_interactable", "target_id": id}
 	var res := interact(id)
 	res["target_id"] = id
 	return res
+
+
+## What to tell the player when an interaction is refused. A missing tool is named: "You need a pry bar".
+func refusal_text(res: Dictionary) -> String:
+	if res.get("code", "") == "interaction.requires_item":
+		return "You need " + session.item_phrase(String(res.get("item_id", "")))
+	return _reason(String(res.get("code", "")))
 
 
 ## Attacks what the player is aiming at, exactly as the attack button does.
@@ -285,11 +304,19 @@ func _prompt_for(id: String) -> String:
 	if id.is_empty():
 		return ""
 	var ent: Dictionary = session.entities[id]
+	# The requirement is part of the prompt, so the player sees what is needed before trying.
+	var missing: String = session.missing_requirement(id)
+	var needs := "" if missing.is_empty() else "  (needs %s)" % session.item_phrase(missing)
 	match ent["def"]["kind"]:
 		"resource":
-			return "E|Gather %s  (%d left)" % [session.items[ent["def"]["item_id"]]["name"], int(ent["remaining"])]
+			return "E|Gather %s  (%d left)%s" % [session.items[ent["def"]["item_id"]]["name"], int(ent["remaining"]), needs]
 		"loot":
-			return "E|Take %d %s" % [int(ent["remaining"]), session.items[ent["def"]["item_id"]]["name"]]
+			if ent["def"].has("heal"):
+				return "E|Use first aid kit  (+%d health)" % int(ent["def"]["heal"])
+			return "E|Take %d %s%s" % [int(ent["remaining"]), session.items[ent["def"]["item_id"]]["name"], needs]
+		"marker":
+			if ent["def"].has("use"):
+				return "E|%s%s" % [String(ent["def"]["use"]["label"]), needs]
 		"npc":
 			if session.combat != null:
 				return "Left click|Attack  (%d health)" % int(session.attributes.health(id))
@@ -346,7 +373,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(InputActions.INTERACT) and not _paused and player.input_enabled:
 		var res := interact_with_target()
 		if not res["ok"] and res["code"] not in ["gathering.cooldown", "interaction.no_target", "interaction.not_interactable"]:
-			hud.toast(_reason(res["code"]), hud.T.WARNING)
+			hud.toast(refusal_text(res), hud.T.WARNING)
+			_play("deny")
 	elif event.is_action_pressed(InputActions.SAVE) and not _paused:
 		save_game(true)
 
@@ -392,6 +420,33 @@ func _retry() -> void:
 	quit_requested.emit(-2)   # the entry point reloads the scene from the last save
 
 
-func _on_event(event_name: String, _payload: Dictionary) -> void:
-	if event_name == "objective.completed":
-		save_game(false)
+func _play(sound_name: String) -> void:
+	if sound != null:
+		sound.play(sound_name)
+
+
+func _on_event(event_name: String, payload: Dictionary) -> void:
+	match event_name:
+		"objective.completed":
+			save_game(false)
+			_play("objective")
+		"item.collected":
+			_play("craft" if String(payload.get("source", "")).begins_with("recipe:") else "pickup")
+		"combat.hit":
+			world.flash_entity(String(payload["entity_id"]), session.clock)
+			_play("hit")
+		"player.damaged":
+			hud.flash_damage()
+			_play("hurt")
+		"player.healed":
+			_play("heal")
+		"entity.used":
+			_play("use")
+		"npc.windup":
+			_play("alert")
+		"timer.warning":
+			_play("warn")
+		"session.completed":
+			_play("win")
+		"player.died", "session.timed_out":
+			_play("fail")

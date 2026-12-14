@@ -7,6 +7,7 @@ signal finished(result: Dictionary)
 
 const STEP_LIMIT_M := 1.3
 const OBJECTIVE_TIMEOUT_S := 300.0
+const MAX_OBTAIN_DEPTH := 6        # a tool that needs a tool that needs a tool ... stops here
 
 var game: Node3D
 var shots_dir := ""
@@ -55,7 +56,8 @@ func _aim(id: String) -> bool:
 		return true
 	if picked.is_empty() or not ent["def"].has("item_id"):
 		return false
-	return s.entities[picked]["def"].get("item_id", "") == ent["def"]["item_id"]
+	# Another source of the same item will do, as long as it is not behind a tool the player does not carry.
+	return s.entities[picked]["def"].get("item_id", "") == ent["def"]["item_id"] and s.missing_requirement(picked).is_empty()
 
 
 ## Walks round a target to find a spot with a clear view of it: tries closer, then to each side.
@@ -201,7 +203,7 @@ func _travel(goal: Vector3, stop_distance: float, timeout_s: float) -> bool:
 	var deadline: float = game.session.clock + timeout_s
 	_stuck_time = 0.0
 	_last_pos = p.global_position
-	while game.session.clock < deadline:
+	while game.session.clock < deadline and not game.session.failed:
 		var flat := Vector2(goal.x - p.global_position.x, goal.z - p.global_position.z)
 		if flat.length() <= stop_distance:
 			p.intent_move = Vector2.ZERO
@@ -231,7 +233,8 @@ func _travel(goal: Vector3, stop_distance: float, timeout_s: float) -> bool:
 		else:
 			_stuck_time = maxf(0.0, _stuck_time - 0.5 / 60.0)
 	p.intent_move = Vector2.ZERO
-	result["errors"].append("timed out travelling to %s" % str(goal))
+	if not game.session.failed:      # a failed session is reported once, by _run
+		result["errors"].append("timed out travelling to %s" % str(goal))
 	return false
 
 
@@ -253,18 +256,65 @@ func _sources(item_id: String) -> Array[String]:
 	return ids
 
 
-## Gathers until the inventory holds `quantity` of the item. Returns false if the world cannot supply it.
-func _acquire(item_id: String, quantity: int) -> bool:
+func _recipe_for(item_id: String) -> Dictionary:
+	for r: Dictionary in game.session.spec["recipes"]:
+		if r["output"]["item_id"] == item_id:
+			return r
+	return {}
+
+
+## Crafts one batch of a recipe, first obtaining whatever inputs are missing. Getting one input can use up another
+## (a tool crafted on the way), so the inputs are checked again until all are held.
+func _craft(recipe: Dictionary, depth: int) -> bool:
 	var s: RefCounted = game.session
+	for attempt in 4:
+		var complete := true
+		for inp: Dictionary in recipe["inputs"]:
+			if s.inventory.count(inp["item_id"]) < int(inp["quantity"]):
+				complete = false
+				if not await _obtain(inp["item_id"], int(inp["quantity"]), depth + 1):
+					return false
+		if complete:
+			break
+	var res: Dictionary = game.craft(recipe["id"])
+	if not res["ok"]:
+		result["errors"].append("craft failed: %s" % res["code"])
+	return res["ok"]
+
+
+## Gets the inventory to hold `quantity` of the item, the way a person has to: from a source that needs no tool or
+## whose tool is already carried; otherwise by first getting the tool a source needs; otherwise by crafting the
+## item. Returns false if the game cannot supply it.
+func _obtain(item_id: String, quantity: int, depth: int = 0) -> bool:
+	var s: RefCounted = game.session
+	if depth > MAX_OBTAIN_DEPTH:
+		result["errors"].append("%s needs a chain of tools that is too long" % item_id)
+		return false
 	var reach: float = maxf(1.2, s.interaction.range_m() - 0.4)
 	var guard := 0
-	while s.inventory.count(item_id) < quantity and guard < 60:
+	while s.inventory.count(item_id) < quantity and guard < 60 and not s.failed:
 		guard += 1
-		var ids := _sources(item_id)
-		if ids.is_empty():
-			result["errors"].append("no remaining source for %s" % item_id)
-			return false
-		var id: String = ids[0]
+		var open: Array[String] = []
+		var gated: Array[String] = []
+		for source: String in _sources(item_id):
+			if s.missing_requirement(source).is_empty():
+				open.append(source)
+			else:
+				gated.append(source)
+		if open.is_empty():
+			if not gated.is_empty():
+				# Every remaining source needs a tool: get the tool, then look again.
+				if not await _obtain(s.missing_requirement(gated[0]), 1, depth + 1):
+					return false
+				continue
+			var recipe := _recipe_for(item_id)
+			if recipe.is_empty():
+				result["errors"].append("no remaining source for %s" % item_id)
+				return false
+			if not await _craft(recipe, depth):
+				return false
+			continue
+		var id: String = open[0]
 		if not await _travel(s.entities[id]["position"], reach, 240.0):
 			return false
 		var tries := 0
@@ -282,6 +332,26 @@ func _acquire(item_id: String, quantity: int) -> bool:
 				return false
 			await _wait(0.12)
 	return s.inventory.count(item_id) >= quantity
+
+
+## Walks to a marker with a use step, gets the item it needs if that is missing, and uses it with the interact key.
+func _use(entity_id: String) -> bool:
+	var s: RefCounted = game.session
+	var need: String = s.missing_requirement(entity_id)
+	if not need.is_empty() and not await _obtain(need, 1):
+		return false
+	var reach: float = maxf(1.2, s.interaction.range_m() - 0.4)
+	if not await _travel(s.entities[entity_id]["position"], reach, OBJECTIVE_TIMEOUT_S):
+		return false
+	if not _aim(entity_id) and not await _find_view(entity_id, reach):
+		result["errors"].append("no clear view of %s" % entity_id)
+		return false
+	var res: Dictionary = game.interact_with_target()
+	if not res["ok"]:
+		result["errors"].append("use %s failed: %s" % [entity_id, res["code"]])
+		return false
+	_interactions += 1
+	return true
 
 
 func _shot(label: String) -> void:
@@ -304,23 +374,16 @@ func _run() -> void:
 		if not s.objectives.completed.has(o["id"]):
 			match o["type"]:
 				"collect":
-					ok = await _acquire(o["target_id"], int(o["quantity"]))
+					ok = await _obtain(o["target_id"], int(o["quantity"]))
 				"craft":
-					var recipe: Dictionary = {}
-					for r: Dictionary in s.spec["recipes"]:
-						if r["output"]["item_id"] == o["target_id"]:
-							recipe = r
-							break
+					var recipe := _recipe_for(o["target_id"])
 					var batches := ceili(float(o["quantity"]) / float(recipe["output"]["quantity"]))
 					for b in batches:
-						for inp: Dictionary in recipe["inputs"]:
-							if ok and s.inventory.count(inp["item_id"]) < int(inp["quantity"]):
-								ok = await _acquire(inp["item_id"], int(inp["quantity"]))
 						if ok:
-							var res: Dictionary = game.craft(recipe["id"])
-							ok = res["ok"]
-							if not ok:
-								result["errors"].append("craft failed: %s" % res["code"])
+							ok = await _craft(recipe, 0)
+				"use":
+					ok = await _use(o["target_id"])
+					await _wait(0.2)
 				"reach":
 					ok = await _travel(s.entities[o["target_id"]]["position"], 1.5, OBJECTIVE_TIMEOUT_S)
 					await _wait(0.2)
@@ -341,10 +404,21 @@ func _run() -> void:
 		if not done or not ok:
 			result["errors"].append("objective %s not completed" % o["id"])
 			break
+	if s.failed:
+		result["errors"].append("the session failed: %s" % ("the time limit ran out" if s.fail_reason == "time" else "the player was defeated"))
 	result["ok"] = s.objectives.all_complete() and result["errors"].is_empty()
 	result["sim_seconds"] = snappedf(s.clock, 0.01)
 	result["completed"] = s.completed
 	result["ended"] = s.ended
+	# Fail state and time limit (new in runtime 0.1.1): a run that is defeated or runs out of time is not ok.
+	result["failed"] = s.failed
+	result["fail_reason"] = s.fail_reason
+	result["time_limit_s"] = s.time_limit_s if s.time_limit_s > 0.0 else null
+	result["time_left_s"] = snappedf(s.time_left(), 0.01) if s.time_limit_s > 0.0 else null
+	var run: Dictionary = s.run_stats()
+	result["items_found"] = int(run["items_found"])
+	result["optional_found"] = int(run["optional_found"])
+	result["optional_total"] = int(run["optional_total"])
 	result["inventory"] = s.inventory.counts.duplicate() if s.inventory != null else {}
 	result["player_position"] = [game.player.global_position.x, game.player.global_position.y, game.player.global_position.z]
 	result["event_count"] = s.event_log.size()

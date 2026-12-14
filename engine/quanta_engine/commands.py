@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 
 from .contracts import schema_errors
+from .semantic import required_runtime
 
 MUTATING = ("entity.transform", "entity.create", "entity.delete", "world.configure", "module.configure",
             "module.enable", "module.disable", "rule.create", "rule.delete", "game.describe", "content.replace")
@@ -62,6 +63,60 @@ def summarise(command: dict) -> str:
     return name
 
 
+_WORLD_WORDS = {"seed": "seed", "size_m": "size", "biome": "biome", "elevation_m": "elevation", "vegetation_density": "vegetation",
+                "lighting": "lighting"}
+_LIST_WORDS = {"objectives": "objective", "items": "item", "recipes": "recipe", "rules": "rule", "entities": "thing"}
+
+
+def _short(value: object) -> str:
+    text = str(value)
+    return text if len(text) <= 24 else text[:23] + "\u2026"
+
+
+def describe_change(before: dict, after: dict, command: dict) -> str:
+    """What one edit changed, for the revision history: names and values, not only the kind of edit. Falls back to
+    `summarise` when nothing more exact can be said. At most 200 characters."""
+    name, p = command["command"], command["parameters"]
+    parts: list[str] = []
+    if name == "world.configure":
+        parts = ["%s %s to %s" % (_WORLD_WORDS[k], _short(before["world"].get(k)), _short(after["world"].get(k)))
+                 for k in _WORLD_WORDS if before["world"].get(k) != after["world"].get(k)]
+        text = "World: " + ", ".join(parts) if parts else ""
+    elif name == "module.configure":
+        old = next((m["config"] for m in before["modules"] if m["id"] == p["id"]), {})
+        new = next((m["config"] for m in after["modules"] if m["id"] == p["id"]), {})
+        parts = ["%s %s to %s" % (k.replace("_", " "), _short(old.get(k)), _short(new.get(k))) for k in sorted(set(old) | set(new))
+                 if old.get(k) != new.get(k)]
+        text = "%s: %s" % (p["id"].capitalize(), ", ".join(parts)) if parts else ""
+    elif name == "game.describe":
+        if before.get("title") != after.get("title"):
+            parts.append("title \"%s\" to \"%s\"" % (_short(before.get("title")), _short(after.get("title"))))
+        if before.get("description") != after.get("description"):
+            parts.append("description edited")
+        text = "Game details: " + ", ".join(parts) if parts else ""
+    elif name == "content.replace":
+        for key in sorted(p):
+            word = _LIST_WORDS.get(key, key)
+            old = {row["id"]: row for row in before.get(key, [])}
+            new = {row["id"]: row for row in after.get(key, [])}
+            added, removed = [i for i in new if i not in old], [i for i in old if i not in new]
+            changed = [i for i in new if i in old and new[i] != old[i]]
+            reordered = not (added or removed or changed) and list(new) != list(old)
+            bits = [label + " " + ", ".join(ids[:3]) + (" and %d more" % (len(ids) - 3) if len(ids) > 3 else "")
+                    for label, ids in (("added", added), ("removed", removed), ("changed", changed)) if ids]
+            if reordered:
+                bits.append("order changed")
+            if bits:
+                parts.append("%ss: %s" % (word.capitalize(), "; ".join(bits)))
+        text = ". ".join(parts)
+    elif name == "entity.transform":
+        old = next((e for e in before["entities"] if e["id"] == p["entity_id"]), None)
+        text = "Moved %s to %s, %s" % (p["entity_id"], _short(p["position"][0]), _short(p["position"][2])) if old else ""
+    else:
+        text = ""
+    return (text or summarise(command))[:200]
+
+
 def apply(spec: dict, command: dict) -> dict:
     """Apply a schema-valid mutating command. Raises CommandError for semantic rejections."""
     name, p = command["command"], command["parameters"]
@@ -83,7 +138,7 @@ def apply(spec: dict, command: dict) -> dict:
         i = _index(out["entities"], "id", p["entity_id"])
         if i < 0:
             raise CommandError("entity.unknown", "Entity %s does not exist" % p["entity_id"], "/parameters/entity_id")
-        refs = [o["id"] for o in out["objectives"] if o["type"] in ("reach", "defeat") and o["target_id"] == p["entity_id"]]
+        refs = [o["id"] for o in out["objectives"] if o["type"] in ("reach", "defeat", "use") and o["target_id"] == p["entity_id"]]
         if refs:
             raise CommandError("entity.referenced", "Entity %s is the target of objective %s; change the objective first"
                                % (p["entity_id"], ", ".join(refs)), "/parameters/entity_id")
@@ -118,4 +173,12 @@ def apply(spec: dict, command: dict) -> dict:
     elif name == "content.replace":
         for key, value in p.items():
             out[key] = copy.deepcopy(value)
+    # A change that starts using newer game data (a tool requirement, a use step, a time limit) raises the runtime
+    # version the game declares, so an older player refuses it instead of misreading it. It is never lowered.
+    try:
+        need = required_runtime(out)
+        if tuple(int(x) for x in str(out["runtime_version"]).split(".")) < tuple(int(x) for x in need.split(".")):
+            out["runtime_version"] = need
+    except (KeyError, TypeError, ValueError, AttributeError):
+        pass    # a malformed spec is reported by validation, which runs on the result
     return out

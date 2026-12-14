@@ -9,9 +9,16 @@ signal retry_requested
 signal craft_requested(recipe_id: String)
 signal settings_changed
 signal settings_closed
+signal restart_requested          # "Play again" / "Start again": a new run, without loading the save
+signal ui_clicked                 # a menu button was pressed (the play scene plays the menu sound)
+signal volume_changed             # a volume slider moved (the play scene applies it to the audio buses)
 
 const T = preload("res://ui/quanta_theme.gd")
 const Firing = preload("res://ui/firing.gd")
+const PackageLoader = preload("res://core/package_loader.gd")
+const Credits = preload("res://core/credits.gd")
+const Sound = preload("res://audio/sound.gd")
+const VOLUME_ROWS := [["master", "Overall volume"], ["music", "Ambience volume"], ["sfx", "Effects volume"], ["ui", "Menu volume"]]
 
 var session: RefCounted
 var root: Control
@@ -50,6 +57,17 @@ var loading_title: Label
 var loading_firing: Control
 var status_label: Label
 var status_chip: PanelContainer
+var timer_label: Label            # countdown, only when the game has a time limit
+var end_stats: Label
+var end_restart: Button
+var can_retry := true             # false when there is no save to retry from (playtest)
+var credits_box: VBoxContainer
+var credits_text: TextEdit
+var credits_button: Button
+var volume_sliders: Dictionary = {}   # bus name -> HSlider
+var volume_values: Dictionary = {}    # bus name -> Label
+var damage_flash: ColorRect
+var _timer_shown := -1
 var _dirty := true
 
 
@@ -131,6 +149,11 @@ func _build_game_ui() -> void:
 	var obj_v := VBoxContainer.new()
 	obj_v.add_theme_constant_override("separation", 8)
 	obj_v.add_child(T.heading(String(session.spec["title"]), 16))
+	if session.time_limit_s > 0.0:
+		# The game's time limit (data: session.time_limit), counted down where the quest list is.
+		timer_label = T.label("", 17, T.SNOW, 700)
+		obj_v.add_child(timer_label)
+		_refresh_timer()
 	obj_v.add_child(T.label("Quest", 12, T.HAZE, 600))
 	objective_box = VBoxContainer.new()
 	objective_box.add_theme_constant_override("separation", 4)
@@ -160,8 +183,8 @@ func _build_game_ui() -> void:
 	prompt_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	prompt_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
-	# Health (bottom-left) only when the attributes module is enabled
-	if session.attributes != null:
+	# Health (bottom-left) only when something in this game can lower it: a bar nothing can move is not shown.
+	if session.attributes != null and session.can_be_harmed():
 		var hp := _panel(Control.PRESET_BOTTOM_LEFT, Vector2(240, 0), Vector2.ZERO)
 		hp.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		var hv := VBoxContainer.new()
@@ -219,6 +242,13 @@ func _build_game_ui() -> void:
 	status_chip.visible = false
 	root.add_child(status_chip)
 
+	# A short red wash over the view when the player is hit.
+	damage_flash = ColorRect.new()
+	damage_flash.color = Color(T.ROSE, 0.0)
+	damage_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(damage_flash)
+
 	dim = ColorRect.new()
 	dim.color = Color(T.NIGHT_WELL, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -268,6 +298,7 @@ func _menu_button(text: String, primary: bool, handler: Callable) -> Button:
 	if primary:
 		T.make_primary(b)
 	b.pressed.connect(handler)
+	b.pressed.connect(func() -> void: ui_clicked.emit())
 	return b
 
 
@@ -282,13 +313,15 @@ func _build_pause() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	v.add_child(T.heading("Paused", 30, T.SNOW, 800))
-	v.add_child(T.label("%s · revision %d\nRelease %s · Kiln runtime 0.1.0" % [session.spec["title"], int(session.spec["revision"]), session.release_id], 13, T.HAZE))
+	v.add_child(T.label("%s · revision %d\nRelease %s · Kiln runtime %s" % [session.spec["title"], int(session.spec["revision"]), session.release_id, PackageLoader.RUNTIME_VERSION], 13, T.HAZE))
 	pause_resume = _menu_button("Resume", true, func() -> void: resume_requested.emit())
 	v.add_child(pause_resume)
 	v.add_child(_menu_button("Save game", false, func() -> void: save_requested.emit()))
 	settings_button = _menu_button("Settings", false, func() -> void: _show_settings(true))
 	settings_button.visible = false
 	v.add_child(settings_button)
+	credits_button = _menu_button("Credits", false, func() -> void: _show_credits(true))
+	v.add_child(credits_button)
 	v.add_child(_menu_button("Save and quit to Kiln", false, func() -> void: quit_requested.emit()))
 	v.add_child(T.key_hint(["Esc"], "Resume", T.HAZE))
 	pause_menu = v
@@ -297,6 +330,9 @@ func _build_pause() -> void:
 	settings_box = _build_settings()
 	settings_box.visible = false
 	outer.add_child(settings_box)
+	credits_box = _build_credits()
+	credits_box.visible = false
+	outer.add_child(credits_box)
 	pause_panel.add_child(outer)
 	root.add_child(pause_panel)
 
@@ -314,11 +350,16 @@ func _build_end() -> void:
 	end_title = T.heading("", 30, T.SNOW, 800)
 	end_body = T.label("", 15, T.MIST)
 	end_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	end_body.custom_minimum_size = Vector2(380, 0)
+	end_stats = T.label("", 15, T.SNOW, 600)
 	v.add_child(end_title)
 	v.add_child(end_body)
+	v.add_child(end_stats)
 	end_continue = _menu_button("Keep exploring", false, func() -> void: resume_requested.emit())
 	end_retry = _menu_button("Retry from last save", true, func() -> void: retry_requested.emit())
+	end_restart = _menu_button("Play again", false, func() -> void: restart_requested.emit())
 	v.add_child(end_retry)
+	v.add_child(end_restart)
 	v.add_child(end_continue)
 	end_quit = _menu_button("Quit to Kiln", false, func() -> void: quit_requested.emit())
 	v.add_child(end_quit)
@@ -330,22 +371,51 @@ func show_end(kind: String) -> void:
 	end_panel.visible = true
 	dim.visible = true
 	pause_panel.visible = false
+	var texts := end_texts(kind)
+	end_title.text = texts["title"]
+	end_body.text = texts["body"]
+	end_stats.text = texts["stats"]
+	end_stats.visible = not String(texts["stats"]).is_empty()
+	end_restart.text = texts["restart"]
+	end_restart.visible = true
 	if kind == "failed":
-		end_title.text = "You were defeated"
-		end_body.text = "Your progress up to the last save is kept."
-		end_retry.visible = true
+		end_retry.visible = can_retry
 		end_continue.visible = false
-		end_retry.grab_focus()
+		(end_retry if can_retry else end_restart).grab_focus()
 	else:
-		end_title.text = "Quest complete"
-		end_body.text = "Every objective in %s is done. Your save has been updated." % session.spec["title"]
 		end_retry.visible = false
 		end_continue.visible = kind == "completed"
-		(end_continue if end_continue.visible else end_quit).grab_focus()
+		end_restart.grab_focus()
+
+
+static func clock_text(seconds: float) -> String:
+	var whole := maxi(0, int(ceil(seconds)))
+	return "%d:%02d" % [whole / 60, whole % 60]
+
+
+## The words on the end panel. Only what the session recorded is shown: time taken, items taken from the world and
+## optional caches found. There is no score. A fail state says what happened and what is kept.
+func end_texts(kind: String) -> Dictionary:
+	var stats: Dictionary = session.run_stats()
+	if kind == "failed":
+		var timed_out: bool = session.fail_reason == "time"
+		var kept := "Your progress up to the last save is kept." if can_retry else "Nothing was saved in this session."
+		return {"title": "Out of time" if timed_out else "You were defeated",
+			"body": ((session.time_limit_message + "\n") if timed_out else "") + kept,
+			"stats": "", "restart": "Start again"}
+	var lines := PackedStringArray()
+	lines.append("Time taken  %s" % clock_text(float(stats["seconds"])))
+	lines.append("Items found  %d" % int(stats["items_found"]))
+	if int(stats["optional_total"]) > 0:
+		lines.append("Optional caches found  %d of %d" % [int(stats["optional_found"]), int(stats["optional_total"])])
+	return {"title": "Quest complete",
+		"body": "Every objective in %s is done. Your save has been updated.\nThe layout is the same every run. For a different layout, change the world seed in Kiln and build again." % session.spec["title"],
+		"stats": "\n".join(lines), "restart": "Play again"}
 
 
 func hide_overlays() -> void:
 	_show_settings(false)
+	_show_credits(false)
 	pause_panel.visible = false
 	dim.visible = false
 	end_panel.visible = false
@@ -355,6 +425,7 @@ func hide_overlays() -> void:
 
 func show_pause() -> void:
 	_show_settings(false)
+	_show_credits(false)
 	pause_panel.visible = true
 	dim.visible = true
 	pause_resume.grab_focus()
@@ -419,15 +490,42 @@ func _on_event(event_name: String, payload: Dictionary) -> void:
 			toast(String(payload["message"]), T.INFORMATION)
 		"player.damaged":
 			toast("-%d health" % int(payload["amount"]), T.ERROR)
+		"player.healed":
+			toast("+%d health" % int(round(float(payload["amount"]))), T.SUCCESS)
+		"timer.warning":
+			toast("%s left" % clock_text(float(payload["seconds_left"])), T.WARNING)
 		"entity.destroyed":
 			if payload.get("cause", "") == "defeated":
 				toast("Hostile defeated", T.SUCCESS)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if damage_flash != null and damage_flash.color.a > 0.0:
+		damage_flash.color.a = maxf(0.0, damage_flash.color.a - delta * 0.9)
+	if session != null and timer_label != null:
+		_refresh_timer()
 	if session != null and _dirty:
 		_dirty = false
 		refresh()
+
+
+## Called by the play scene when the player is hit.
+func flash_damage() -> void:
+	if damage_flash != null:
+		damage_flash.color.a = 0.32
+
+
+func timer_text() -> String:
+	return "%s  %s" % [session.time_limit_label, clock_text(session.time_left())]
+
+
+func _refresh_timer() -> void:
+	var left := int(ceil(session.time_left()))
+	if left == _timer_shown:
+		return
+	_timer_shown = left
+	timer_label.text = timer_text()
+	timer_label.add_theme_color_override("font_color", T.WARNING if left <= int(session.time_warning_at()) else T.SNOW)
 
 
 func refresh() -> void:
@@ -572,12 +670,43 @@ func _build_settings() -> VBoxContainer:
 		settings_changed.emit())
 	v.add_child(fov_slider)
 
+	# Sound: one slider per audio bus. The sounds are simple generated tones and noise (audio/sound.gd).
+	for row: Array in VOLUME_ROWS:
+		var bus: String = row[0]
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		var bus_name := T.label(String(row[1]), 15, T.SNOW, 500)
+		bus_name.custom_minimum_size = Vector2(140, 0)
+		var slider := HSlider.new()
+		slider.min_value = 0
+		slider.max_value = 100
+		slider.step = 5
+		slider.custom_minimum_size = Vector2(110, 24)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.accessibility_name = String(row[1])
+		var shown := T.label("", 15, T.MIST, 500)
+		shown.custom_minimum_size = Vector2(44, 0)
+		shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		slider.value_changed.connect(func(value: float) -> void:
+			if settings == null:
+				return
+			settings.set_volume(bus, value / 100.0)
+			_sync_labels()
+			volume_changed.emit())
+		line.add_child(bus_name)
+		line.add_child(slider)
+		line.add_child(shown)
+		v.add_child(line)
+		volume_sliders[bus] = slider
+		volume_values[bus] = shown
+
 	v.add_child(_menu_button("Reset to defaults", false, func() -> void:
 		if settings == null:
 			return
 		settings.reset()
 		_sync_settings()
-		settings_changed.emit()))
+		settings_changed.emit()
+		volume_changed.emit()))
 	v.add_child(_menu_button("Back", true, func() -> void: _show_settings(false)))
 	return v
 
@@ -603,10 +732,54 @@ func _sync_settings() -> void:
 	sens_slider.set_value_no_signal(settings.look_sensitivity)
 	invert_check.set_pressed_no_signal(settings.invert_look)
 	fov_slider.set_value_no_signal(settings.fov)
+	for bus: String in volume_sliders.keys():
+		(volume_sliders[bus] as HSlider).set_value_no_signal(roundf(settings.volume(bus) * 100.0))
 	_sync_labels()
 
 
 func _sync_labels() -> void:
 	sens_value.text = "%.2f×" % settings.look_sensitivity
 	fov_value.text = "%d°" % int(round(settings.fov))
+	for bus: String in volume_values.keys():
+		(volume_values[bus] as Label).text = "%d%%" % int(round(settings.volume(bus) * 100.0))
+
+
+# ---------------------------------------------------------------- credits (pause > Credits)
+
+## What the Credits screen shows: one line about the sounds, then the engine's own licence text, which is the same
+## text `--mode=licences` writes to a file.
+static func credits_content() -> String:
+	return Sound.CREDIT + "\n\n" + Credits.licence_text()
+
+
+func _build_credits() -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(T.heading("Credits", 30, T.SNOW, 800))
+	v.add_child(T.label("Kiln games run on the Godot Engine. Its licence and the licences of the parts it includes:", 13, T.HAZE))
+	credits_text = TextEdit.new()
+	credits_text.editable = false
+	credits_text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	credits_text.custom_minimum_size = Vector2(560, 380)
+	credits_text.accessibility_name = "Credits and licences"
+	v.add_child(credits_text)
+	v.add_child(_menu_button("Back", true, func() -> void: _show_credits(false)))
+	return v
+
+
+func _show_credits(open: bool) -> void:
+	if credits_box == null:
+		return
+	var was_open := credits_box.visible
+	credits_box.visible = open
+	if open:
+		settings_box.visible = false
+		pause_menu.visible = false
+		if credits_text.text.is_empty():
+			credits_text.text = credits_content()    # built on first use: it is long
+		credits_text.grab_focus()
+	elif was_open:
+		pause_menu.visible = true
+		if pause_panel.visible:
+			credits_button.grab_focus()
 

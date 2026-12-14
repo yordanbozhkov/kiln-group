@@ -5,7 +5,7 @@ A spec is releasable only when no error diagnostics remain.
 """
 from __future__ import annotations
 
-from . import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, runtime_accepts
+from . import BASE_RUNTIME_VERSION, CATALOGUE_VERSION, FEATURE_RUNTIME_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, runtime_accepts
 from . import catalogue
 from .contracts import schema_errors
 from .worldgen import World, generate_cached as generate
@@ -32,6 +32,40 @@ def enabled_modules(spec: dict) -> dict[str, dict]:
     return {m["id"]: m for m in spec.get("modules", [])}
 
 
+# Game data added in runtime 0.1.1. Everything here is optional; a spec without any of it plays as it did on 0.1.0.
+NEW_ENTITY_FIELDS = ("requires_item", "bonus_item", "optional", "heal", "use")
+
+
+def required_runtime(spec: dict) -> str:
+    """The lowest runtime version that understands everything this spec uses."""
+    uses_new = "time_limit" in spec.get("session", {}) \
+        or any(k in e for e in spec.get("entities", []) for k in NEW_ENTITY_FIELDS) \
+        or any(o.get("type") == "use" for o in spec.get("objectives", []))
+    return FEATURE_RUNTIME_VERSION if uses_new else BASE_RUNTIME_VERSION
+
+
+def obtainable_items(spec: dict) -> set[str]:
+    """Items the player can end up holding: found without a tool, found with a tool that is itself obtainable,
+    crafted from obtainable inputs, or granted by a rule. Used to refuse a requirement nothing can satisfy."""
+    have: set[str] = {r["action"]["target_id"] for r in spec.get("rules", [])
+                      if r["action"]["type"] == "grant_item" and "target_id" in r["action"]}
+    changed = True
+    while changed:
+        changed = False
+        for e in spec.get("entities", []):
+            item = e.get("item_id")
+            if item is not None and item not in have and e["kind"] in ("resource", "loot") \
+                    and ("requires_item" not in e or e["requires_item"] in have):
+                have.add(item)
+                changed = True
+        for r in spec.get("recipes", []):
+            out_item = r["output"]["item_id"]
+            if out_item not in have and all(i["item_id"] in have for i in r["inputs"]):
+                have.add(out_item)
+                changed = True
+    return have
+
+
 def validate_spec(spec: dict) -> list[dict]:
     """Schema + semantic checks that do not need generated terrain."""
     out = schema_errors("game", spec)
@@ -44,6 +78,10 @@ def validate_spec(spec: dict) -> list[dict]:
     if not runtime_accepts(spec["runtime_version"]):
         out.append(_d("version.runtime", "runtime_version %s is not supported; this build targets %s"
                       % (spec["runtime_version"], RUNTIME_VERSION), "/runtime_version"))
+    elif _version_tuple(spec["runtime_version"]) < _version_tuple(required_runtime(spec)):
+        out.append(_d("version.feature", "This game uses data added in runtime %s (a time limit, a tool requirement, a "
+                      "use step, a health pickup or an optional cache) but declares runtime %s"
+                      % (required_runtime(spec), spec["runtime_version"]), "/runtime_version"))
     w = spec["world"]
     if w["generator_version"] != GENERATOR_VERSION:
         out.append(_d("version.generator", "generator_version must be %s" % GENERATOR_VERSION, "/world/generator_version"))
@@ -124,6 +162,7 @@ def validate_spec(spec: dict) -> list[dict]:
 
     # entities ------------------------------------------------------------------------------------
     half = w["size_m"] / 2.0
+    obtainable = obtainable_items(spec)
     for i, e in enumerate(spec["entities"]):
         path = "/entities/%d" % i
         asset = assets.get(e["asset_id"])
@@ -136,7 +175,13 @@ def validate_spec(spec: dict) -> list[dict]:
             out.append(_d("entity.bounds", "Entity %s is outside the %dm world" % (e["id"], w["size_m"]), path + "/position"))
         if abs(y) > MAX_Y_OFFSET_M:
             out.append(_d("entity.offset", "Entity %s height offset exceeds %dm" % (e["id"], MAX_Y_OFFSET_M), path + "/position"))
-        if e["kind"] in ("resource", "loot"):
+        if "heal" in e:
+            # A health pickup: loot that restores health instead of giving an item.
+            if e["kind"] != "loot" or "item_id" in e or "quantity" in e:
+                out.append(_d("entity.fields", "Entity %s: heal belongs on a loot entity without item_id or quantity" % e["id"], path + "/heal"))
+            if "attributes" not in mods:
+                out.append(_d("module.missing", "Health pickup %s needs the attributes module" % e["id"], path))
+        elif e["kind"] in ("resource", "loot"):
             if "item_id" not in e or "quantity" not in e:
                 out.append(_d("entity.fields", "%s entity %s needs item_id and quantity" % (e["kind"], e["id"]), path))
             elif e["item_id"] not in items:
@@ -151,6 +196,27 @@ def validate_spec(spec: dict) -> list[dict]:
             for needed in ("npc", "attributes"):
                 if needed not in mods:
                     out.append(_d("module.missing", "NPC entity %s needs the %s module" % (e["id"], needed), path))
+        if "use" in e and e["kind"] != "marker":
+            out.append(_d("entity.fields", "Entity %s: only a marker can have a use step" % e["id"], path + "/use"))
+        if "optional" in e and e["kind"] not in ("resource", "loot"):
+            out.append(_d("entity.fields", "Entity %s: only resource and loot entities can be optional" % e["id"], path + "/optional"))
+        if "bonus_item" in e:
+            if e["kind"] != "resource":
+                out.append(_d("entity.fields", "Entity %s: only a resource can have a bonus tool" % e["id"], path + "/bonus_item"))
+            elif e["bonus_item"] not in items:
+                out.append(_d("ref.item", "Entity %s names unknown bonus tool %s" % (e["id"], e["bonus_item"]), path + "/bonus_item"))
+        if "requires_item" in e:
+            need = e["requires_item"]
+            if not (e["kind"] in ("resource", "loot") or (e["kind"] == "marker" and "use" in e)):
+                out.append(_d("entity.fields", "Entity %s: only resources, loot and markers with a use step can require an item"
+                              % e["id"], path + "/requires_item"))
+            elif need not in items:
+                out.append(_d("ref.item", "Entity %s requires unknown item %s" % (e["id"], need), path + "/requires_item"))
+            elif need == e.get("item_id"):
+                out.append(_d("requires.self", "Entity %s requires the item it gives" % e["id"], path + "/requires_item"))
+            elif need not in obtainable:
+                out.append(_d("requires.unobtainable", "Entity %s requires %s, which nothing in the game provides without it"
+                              % (e["id"], need), path + "/requires_item"))
     if abs(w["spawn"][0]) > half - 4 or abs(w["spawn"][2]) > half - 4:
         out.append(_d("world.spawn_bounds", "Spawn must be at least 4m inside the world edge", "/world/spawn"))
 
@@ -194,6 +260,12 @@ def validate_spec(spec: dict) -> list[dict]:
                 out.append(_d("ref.marker", "Objective %s must target a marker entity" % o["id"], path + "/target_id"))
             if o["quantity"] != 1:
                 out.append(_d("objective.quantity", "Reach objectives use quantity 1", path + "/quantity"))
+        elif t == "use":
+            ent = entities.get(target)
+            if ent is None or ent["kind"] != "marker" or "use" not in ent:
+                out.append(_d("ref.usable", "Objective %s must target a marker entity that has a use step" % o["id"], path + "/target_id"))
+            if o["quantity"] != 1:
+                out.append(_d("objective.quantity", "Use objectives use quantity 1", path + "/quantity"))
         elif t == "defeat":
             ent = entities.get(target)
             if ent is None or ent["kind"] != "npc":
@@ -274,7 +346,7 @@ def validate_world(spec: dict, world: World) -> list[dict]:
         out.append(_d("world.spawn_blocked", "Spawn is inside a generated structure", "/world/spawn"))
     mods = enabled_modules(spec)
     reach_range = float(mods.get("interaction", {}).get("config", {}).get("range_m", 2.0))
-    needed = {o["target_id"] for o in spec["objectives"] if o["type"] in ("reach", "defeat")}
+    needed = {o["target_id"] for o in spec["objectives"] if o["type"] in ("reach", "defeat", "use")}
     needed_items = {o["target_id"] for o in spec["objectives"] if o["type"] == "collect"}
     for r in spec["recipes"]:
         if any(o["type"] == "craft" and o["target_id"] == r["output"]["item_id"] for o in spec["objectives"]):

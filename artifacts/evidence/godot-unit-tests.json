@@ -37,6 +37,11 @@
     },
     {
       "failures": [],
+      "name": "test_defeated_session_cannot_save_and_a_defeated_save_is_refused",
+      "ok": true
+    },
+    {
+      "failures": [],
       "name": "test_duplicate_craft_request_is_idempotent",
       "ok": true
     },
@@ -62,6 +67,11 @@
     },
     {
       "failures": [],
+      "name": "test_input_actions_keep_keyboard_defaults_and_add_gamepad",
+      "ok": true
+    },
+    {
+      "failures": [],
       "name": "test_interaction_requires_range_and_a_valid_target",
       "ok": true
     },
@@ -83,6 +93,16 @@
     {
       "failures": [],
       "name": "test_npc_chases_and_damages_the_player",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_npc_does_not_walk_through_solid_objects",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_npc_needs_line_of_sight_to_notice_and_to_attack",
       "ok": true
     },
     {
@@ -117,6 +137,11 @@
     },
     {
       "failures": [],
+      "name": "test_props_are_chunked_with_ranges_and_shadows_by_size",
+      "ok": true
+    },
+    {
+      "failures": [],
       "name": "test_reach_requires_entering_the_marker",
       "ok": true
     },
@@ -137,6 +162,11 @@
     },
     {
       "failures": [],
+      "name": "test_runtime_version_accepts_same_minor_and_older_patch",
+      "ok": true
+    },
+    {
+      "failures": [],
       "name": "test_save_from_another_release_is_never_applied",
       "ok": true
     },
@@ -148,6 +178,31 @@
     {
       "failures": [],
       "name": "test_save_store_atomic_write_and_backup",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_save_store_replaces_a_refused_primary_without_losing_the_backup",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_scene_defeat_never_overwrites_the_last_good_save",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_scene_inventory_pauses_the_game",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_scene_recovers_from_a_dead_save_already_on_disk",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_scene_targeting_and_hostile_sight_respect_walls",
       "ok": true
     },
     {
@@ -164,9 +219,19 @@
       "failures": [],
       "name": "test_simultaneous_pickup_has_one_winner",
       "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_studio_checks_package_refs_and_words_blocked_reasons",
+      "ok": true
+    },
+    {
+      "failures": [],
+      "name": "test_world_look_values_match_the_builder_and_the_contract",
+      "ok": true
     }
   ],
   "failed": 0,
   "ok": true,
-  "passed": 33
+  "passed": 46
 }

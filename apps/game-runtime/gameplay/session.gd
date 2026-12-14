@@ -53,7 +53,13 @@ var clock := 0.0
 var player_position := Vector3.ZERO
 var completed := false      # every objective done
 var ended := false          # a rule ended the session
-var failed := false         # player died
+var failed := false         # the player was defeated or the time limit ran out
+var fail_reason := ""       # "defeated" or "time" once failed
+## Optional time limit from the game data (session.time_limit); 0 means the game has none.
+var time_limit_s := 0.0
+var time_limit_label := ""
+var time_limit_message := ""
+var _time_warned := false
 var terrain_height_fn: Callable
 ## Optional world queries supplied by the play scene (none in unit tests, where the world is open):
 ## line_of_sight_fn(from: Vector3, to: Vector3, entity_id: String) -> bool   true when nothing solid is between
@@ -89,7 +95,13 @@ func assemble(p_spec: Dictionary, p_release_id: String, p_prefabs: Dictionary, p
 		if not err.is_empty():
 			return err
 	for e: Dictionary in spec["entities"]:
-		entities[e["id"]] = {"def": e, "position": positions[e["id"]], "remaining": int(e.get("quantity", 0)), "alive": true}
+		entities[e["id"]] = {"def": e, "position": positions[e["id"]], "remaining": int(e.get("quantity", 0)), "alive": true,
+			"used": false}
+	var limit: Variant = spec["session"].get("time_limit") if spec.has("session") else null
+	if typeof(limit) == TYPE_DICTIONARY:
+		time_limit_s = clampf(float(limit.get("seconds", 0)), 0.0, 14400.0)
+		time_limit_label = String(limit.get("label", "Time left"))
+		time_limit_message = String(limit.get("message", "Time ran out."))
 	for id: String in module_order:
 		var instance: RefCounted = (_capabilities[id][0] as GDScript).new()
 		instance.setup(self, configs[id])
@@ -135,6 +147,83 @@ func tick(delta: float) -> void:
 	clock += delta
 	for id: String in module_order:
 		modules[id].tick(delta)
+	_tick_time_limit()
+
+
+## Seconds left on the game's time limit (0 when it has run out); -1 when the game has no limit.
+func time_left() -> float:
+	return maxf(0.0, time_limit_s - clock) if time_limit_s > 0.0 else -1.0
+
+
+## When the warning is given: a minute before the end, or a quarter of the limit if that is shorter.
+func time_warning_at() -> float:
+	return minf(60.0, time_limit_s / 4.0)
+
+
+func _tick_time_limit() -> void:
+	if time_limit_s <= 0.0 or failed or completed or ended:
+		return
+	var left := time_limit_s - clock
+	if left <= 0.0:
+		failed = true
+		fail_reason = "time"
+		emit("session.timed_out", {"seconds": time_limit_s})
+	elif not _time_warned and left <= time_warning_at():
+		_time_warned = true
+		emit("timer.warning", {"seconds_left": int(ceil(left))})
+
+
+## True when something in this game can lower the player's health (a hostile). The HUD shows health only then.
+func can_be_harmed() -> bool:
+	if attributes == null or npc == null:
+		return false
+	for id: String in entities.keys():
+		if entities[id]["def"]["kind"] == "npc":
+			return true
+	return false
+
+
+## "a pry bar", "an access card", "wood": how a required item is named in a hint. Items tagged `resource` are
+## uncountable (wood, stone); everything else takes an article.
+func item_phrase(item_id: String) -> String:
+	var def: Dictionary = items.get(item_id, {})
+	var item_name := String(def.get("name", item_id)).to_lower()
+	if def.get("tags", []).has("resource") or item_name.is_empty():
+		return item_name
+	return ("an " if "aeiou".contains(item_name.substr(0, 1)) else "a ") + item_name
+
+
+## The item an entity needs that the player does not hold ("" when nothing is missing).
+func missing_requirement(entity_id: String) -> String:
+	if not entities.has(entity_id):
+		return ""
+	var need := String(entities[entity_id]["def"].get("requires_item", ""))
+	if need.is_empty() or (inventory != null and inventory.count(need) > 0):
+		return ""
+	return need
+
+
+func entity_used(entity_id: String) -> bool:
+	return entities.has(entity_id) and bool(entities[entity_id].get("used", false))
+
+
+## Run summary for the end panel, derived from saved state so it is right after loading a save.
+## items_found counts what was taken from the world (not crafted items); optional caches are entities marked optional.
+func run_stats() -> Dictionary:
+	var found := 0
+	var optional_total := 0
+	var optional_found := 0
+	for id: String in entities.keys():
+		var ent: Dictionary = entities[id]
+		var def: Dictionary = ent["def"]
+		var taken := int(def.get("quantity", 0)) - int(ent["remaining"])
+		if def.has("item_id"):
+			found += maxi(0, taken)
+		if bool(def.get("optional", false)):
+			optional_total += 1
+			if taken > 0 or not bool(ent["alive"]):
+				optional_found += 1
+	return {"seconds": clock, "items_found": found, "optional_found": optional_found, "optional_total": optional_total}
 
 
 func stop() -> void:
@@ -218,13 +307,44 @@ func op_interact(entity_id: String, actor: Vector3, request_id: String = "") -> 
 	var ent: Dictionary = entities[entity_id]
 	if not interaction.in_range(actor, ent["position"]):
 		return {"ok": false, "code": "interaction.out_of_range"}   # not remembered: the player may walk closer and retry
+	# A tool or key the entity needs (data: requires_item). Not remembered: the player may come back with it.
+	var need := missing_requirement(entity_id)
+	if not need.is_empty():
+		return {"ok": false, "code": "interaction.requires_item", "item_id": need}
 	match ent["def"]["kind"]:
 		"resource":
 			if gathering == null:
 				return {"ok": false, "code": "module.disabled"}
 			var res: Dictionary = gathering.harvest(entity_id, actor)
 			return _remember(request_id, res) if res["ok"] else res
+		"marker":
+			# A use step (data: use): done once, then the "use" objective that targets it is complete.
+			if not ent["def"].has("use"):
+				return {"ok": false, "code": "interaction.not_interactable"}
+			if bool(ent.get("used", false)):
+				return {"ok": false, "code": "use.already_done"}
+			ent["used"] = true
+			var effect := String(ent["def"]["use"].get("effect", "none"))
+			var used_result := _remember(request_id, {"ok": true, "used": true, "effect": effect})
+			emit("entity.used", {"entity_id": entity_id, "effect": effect})
+			return used_result
 		"loot":
+			if ent["def"].has("heal"):
+				# A health pickup: restores health and is gone. Refused at full health so it is not wasted.
+				if attributes == null:
+					return {"ok": false, "code": "module.disabled"}
+				if not bool(ent["alive"]):
+					return {"ok": false, "code": "loot.empty"}
+				var health_before: float = attributes.health("player")
+				if health_before >= attributes.max_health("player") - 0.001:
+					return {"ok": false, "code": "heal.full_health"}
+				attributes.change("player", absf(float(ent["def"]["heal"])))
+				var gained: float = attributes.health("player") - health_before
+				ent["alive"] = false
+				var heal_result := _remember(request_id, {"ok": true, "healed": gained})
+				emit("player.healed", {"amount": gained, "health": attributes.health("player"), "source": entity_id})
+				emit("entity.destroyed", {"entity_id": entity_id, "cause": "used"})
+				return heal_result
 			if inventory == null:
 				return {"ok": false, "code": "module.disabled"}
 			if int(ent["remaining"]) <= 0:
@@ -287,6 +407,7 @@ func damage_player(amount: float, source: String) -> void:
 	emit("player.damaged", {"amount": absf(amount), "source": source, "health": attributes.health("player")})
 	if died:
 		failed = true
+		fail_reason = "defeated"
 		emit("player.died", {"source": source})
 
 
@@ -298,6 +419,8 @@ func snapshot(player_state: Dictionary) -> Dictionary:
 		var ent: Dictionary = entities[id]
 		world_state[id] = {"remaining": int(ent["remaining"]), "alive": bool(ent["alive"]),
 			"position": [ent["position"].x, ent["position"].y, ent["position"].z]}
+		if bool(ent.get("used", false)):
+			world_state[id]["used"] = true
 	var module_state: Dictionary = {}
 	for id: String in module_order:
 		var s: Dictionary = modules[id].snapshot()
@@ -330,6 +453,8 @@ func restore(state: Dictionary) -> String:
 			return "Save has an out-of-range entity quantity"
 		ent["remaining"] = remaining
 		ent["alive"] = bool(s.get("alive", true))
+		# Saves written before use steps existed have no "used" key: nothing has been used yet.
+		ent["used"] = ent["def"].has("use") and s.get("used", false) is bool and bool(s.get("used", false))
 		var p: Variant = s.get("position")
 		if ent["def"]["kind"] == "npc" and typeof(p) == TYPE_ARRAY and p.size() == 3 and is_finite(float(p[0]) + float(p[1]) + float(p[2])):
 			ent["position"] = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -344,9 +469,15 @@ func restore(state: Dictionary) -> String:
 	# fresh start. (Saves are no longer written while the session is failed; this also recovers older files.)
 	if attributes != null and attributes.is_dead("player"):
 		return "Save was made after the player was defeated"
-	clock = maxf(0.0, float(state.get("clock", 0.0)))
+	var saved_clock := maxf(0.0, float(state.get("clock", 0.0)))
+	# A save taken after the time limit ran out is never resumed either (none is written; this covers edited files).
+	if time_limit_s > 0.0 and saved_clock >= time_limit_s and not completed:
+		return "Save was made after time ran out"
+	clock = saved_clock
 	ended = bool(state.get("ended", false))
 	failed = false
+	fail_reason = ""
+	_time_warned = time_limit_s > 0.0 and time_limit_s - clock <= time_warning_at()
 	return ""
 
 

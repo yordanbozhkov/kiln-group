@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "preset_id": "frontier-shooter",
-  "preset_version": "1.0.0",
+  "preset_version": "1.0.1",
   "origin": "kiln_gallery",
   "title": "Frontier shooter",
-  "pitch": "A realistic frontier town under siege. Built for Unreal in v2.",
+  "pitch": "A realistic frontier town under siege. Not built yet.",
   "cover": "covers/frontier-shooter.png",
   "showcase_id": null,
   "camera": "first_person",

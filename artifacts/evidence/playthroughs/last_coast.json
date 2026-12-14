@@ -29,7 +29,7 @@
     "signal_part": 2
   },
   "load_message": "",
-  "load_ms": 348,
+  "load_ms": 385,
   "objectives": [
     {
       "completed": true,
@@ -50,11 +50,27 @@
     11.3771629333496,
     14.4116201400757
   ],
+  "prop_chunks": {
+    "chunks": 57,
+    "instances": 120,
+    "large_chunk_m": 64.0,
+    "max_instances_per_chunk": 9,
+    "shadow_casting_chunks": 12,
+    "small_chunk_m": 32.0,
+    "small_instances": 74,
+    "small_visibility_end_m": 130.0
+  },
   "release_id": "r-1bf7ce23108394c71bbd4798",
   "replans": 0,
   "rule_guards": {
     "budget_exceeded": 0,
     "depth_hits": 0
   },
-  "sim_seconds": 5.35
+  "sim_seconds": 5.35,
+  "stats": {
+    "attacks": 0,
+    "distance_m": 29.4,
+    "interactions": 2,
+    "min_health": null
+  }
 }

@@ -336,6 +336,16 @@ _SETTERS = {"genre": lambda p, v: p.__setitem__("genre", v), "biome": lambda p, 
 _STARTING_LOOPS = {"survival": ["gathering", "crafting", "quests"], "exploration": ["quests"], "scavenging": ["quests"]}
 
 
+def asked_fields(interpreted: list[dict]) -> set[str]:
+    """The parameters a description really asked for, for `match`. A value filled in as a default is not a request,
+    with one exception: the setting and the kind of game go together, so when the words fix one of them the usual
+    partner for it (a scavenging game for an industrial yard) steers the match too. Daylight never does."""
+    asked = {i["field"] for i in interpreted if i.get("source") != "default"}
+    if asked & {"biome", "genre"}:
+        asked |= {"biome", "genre"}
+    return asked
+
+
 def match(params: dict, engine: str = DEFAULT_ENGINE, asked: set[str] | None = None) -> dict:
     """The starting point for a typed description: the buildable gallery preset with the same genre and biome, or
     the blank preset adjusted to what the description fixed. `params` are interpreted blueprint parameters.

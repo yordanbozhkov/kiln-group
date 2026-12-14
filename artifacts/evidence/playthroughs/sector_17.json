@@ -29,7 +29,7 @@
     "supplies": 5
   },
   "load_message": "",
-  "load_ms": 520,
+  "load_ms": 554,
   "objectives": [
     {
       "completed": true,
@@ -50,11 +50,27 @@
     1.27921545505524,
     11.55686378479
   ],
+  "prop_chunks": {
+    "chunks": 140,
+    "instances": 217,
+    "large_chunk_m": 64.0,
+    "max_instances_per_chunk": 5,
+    "shadow_casting_chunks": 14,
+    "small_chunk_m": 32.0,
+    "small_instances": 186,
+    "small_visibility_end_m": 130.0
+  },
   "release_id": "r-31f7aa2918bc868a8595798f",
   "replans": 0,
   "rule_guards": {
     "budget_exceeded": 0,
     "depth_hits": 0
   },
-  "sim_seconds": 5.12
+  "sim_seconds": 5.12,
+  "stats": {
+    "attacks": 0,
+    "distance_m": 27.8,
+    "interactions": 2,
+    "min_health": 100.0
+  }
 }

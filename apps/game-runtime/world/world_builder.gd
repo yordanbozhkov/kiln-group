@@ -42,6 +42,11 @@ var sun: DirectionalLight3D
 var environment: Environment
 var _prefabs: Dictionary = {}
 var _mesh_cache: Dictionary = {}
+var _flash_until: Dictionary = {}     # entity id -> session clock at which its hit flash ends
+var _overlays: Dictionary = {}        # "hit" / "windup" -> material drawn over a hostile's mesh
+
+const HIT_FLASH_S := 0.12
+const HEALTH_BAR_WIDTH_M := 0.9
 
 
 func height(x: float, z: float) -> float:
@@ -409,7 +414,95 @@ func _build_entity(e: Dictionary, pos: Vector3) -> void:
 	entity_nodes[e["id"]] = node
 
 
-## Hides consumed entities and moves NPCs to their authoritative positions.
+## A hostile that was just hit flashes white for a moment (called by the play scene on combat.hit).
+func flash_entity(id: String, clock: float) -> void:
+	_flash_until[id] = clock + HIT_FLASH_S
+
+
+func _overlay(kind: String) -> StandardMaterial3D:
+	if not _overlays.has(kind):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(1, 1, 1, 0.75) if kind == "hit" else Color(1.0, 0.25, 0.2, 0.55)
+		_overlays[kind] = mat
+	return _overlays[kind]
+
+
+func _flat_material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.no_depth_test = true
+	return mat
+
+
+## A small bar over a hostile that has been damaged: dark backing, light fill as wide as the health that is left.
+func _sync_health_bar(node: Node3D, fraction: float) -> void:
+	var bar := node.get_node_or_null("HealthBar") as Node3D
+	if fraction >= 0.999 or fraction <= 0.0:
+		if bar != null:
+			bar.visible = false
+		return
+	if bar == null:
+		bar = Node3D.new()
+		bar.name = "HealthBar"
+		bar.position = Vector3(0, 1.95, 0)
+		for layer: Array in [["Back", Color(0.05, 0.06, 0.08), 0.11, 0], ["Fill", Color(0.94, 0.38, 0.42), 0.07, 1]]:
+			var quad := QuadMesh.new()
+			quad.size = Vector2(HEALTH_BAR_WIDTH_M, float(layer[2]))
+			var mi := MeshInstance3D.new()
+			mi.name = String(layer[0])
+			mi.mesh = quad
+			var mat := _flat_material(layer[1])
+			mat.render_priority = int(layer[3])
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bar.add_child(mi)
+		node.add_child(bar)
+	bar.visible = true
+	(bar.get_node("Fill") as MeshInstance3D).scale = Vector3(clampf(fraction, 0.02, 1.0), 1, 1)
+
+
+## Shows that a use step is done (data: use.effect). "light" adds a warm light and a small flame shape at the
+## marker; any effect dims the marker's beam, since there is nothing left to do there.
+func _show_used(node: Node3D, effect: String) -> void:
+	var beam := node.get_node_or_null("Beam") as MeshInstance3D
+	if beam != null and beam.material_override is StandardMaterial3D:
+		var dimmed := (beam.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+		dimmed.albedo_color.a = 0.1
+		beam.material_override = dimmed
+	if effect != "light":
+		return
+	var lamp := OmniLight3D.new()
+	lamp.name = "UseLight"
+	lamp.position = Vector3(0, 1.4, 0)
+	lamp.light_color = Color("#ffb86b")
+	lamp.light_energy = 2.6
+	lamp.omni_range = 16.0
+	lamp.shadow_enabled = false
+	node.add_child(lamp)
+	var flame := CylinderMesh.new()
+	flame.top_radius = 0.0
+	flame.bottom_radius = 0.26
+	flame.height = 0.8
+	flame.radial_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("#ffb347")
+	var fi := MeshInstance3D.new()
+	fi.name = "UseFlame"
+	fi.mesh = flame
+	fi.material_override = mat
+	fi.position = Vector3(0, 0.7, 0)
+	fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(fi)
+
+
+## Hides consumed entities, moves NPCs to their authoritative positions and shows their state: a hit flash, the
+## wind-up before a hit (a red wash and a swell), a health bar once damaged, and the light of a finished use step.
 func sync_entities(session: RefCounted) -> void:
 	for id: String in entity_nodes.keys():
 		var node: Node3D = entity_nodes[id]
@@ -421,5 +514,21 @@ func sync_entities(session: RefCounted) -> void:
 			var body := node.get_node_or_null("Body") as StaticBody3D
 			if body != null:
 				body.process_mode = Node.PROCESS_MODE_INHERIT if visible else Node.PROCESS_MODE_DISABLED
+		if kind == "marker" and bool(ent.get("used", false)) and not node.has_meta("used_shown"):
+			node.set_meta("used_shown", true)
+			_show_used(node, String(ent["def"].get("use", {}).get("effect", "none")))
 		if kind == "npc" and visible:
 			node.position = ent["position"]
+			var mesh := node.get_node_or_null("Mesh") as MeshInstance3D
+			var windup: float = session.npc.windup_progress(id) if session.npc != null else 0.0
+			var overlay: Material = null
+			if float(_flash_until.get(id, -1.0)) > session.clock:
+				overlay = _overlay("hit")
+			elif windup > 0.0:
+				overlay = _overlay("windup")
+			if mesh != null:
+				if mesh.material_overlay != overlay:
+					mesh.material_overlay = overlay
+				mesh.scale = Vector3.ONE * (1.0 + 0.22 * windup)
+			if session.attributes != null and session.attributes.pools.has(id):
+				_sync_health_bar(node, session.attributes.health(id) / session.attributes.max_health(id))
