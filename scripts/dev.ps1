@@ -51,7 +51,9 @@ $marker = Read-QuantaSetupMarker $SetupMarker
 if (-not $marker) {
     Write-Warning 'No completed setup is recorded (.tools\setup-complete.json is missing). If Kiln does not start, run scripts\setup.ps1.'
 } elseif (-not $SkipUpdate) {
-    $drift = @(Get-QuantaSetupDrift $marker (Get-QuantaSetupFingerprint))
+    # The function returns its list as one object (leading comma); a cast keeps it a flat list of names, so two or more
+    # changed steps reach setup.ps1 -Only as separate values, not as one "tools web" string.
+    [string[]]$drift = Get-QuantaSetupDrift $marker (Get-QuantaSetupFingerprint)
     if ((Test-QuantaVenvMoved $RepoRoot) -and ($drift -notcontains 'python')) {
         Write-Step 'This folder was moved or renamed since setup: the Python environment points at the old place and has to be rebuilt.'
         $drift += 'python'
