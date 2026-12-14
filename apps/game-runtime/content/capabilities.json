@@ -129,7 +129,7 @@
           "status": "coming"
         }
       },
-      "description": "Gather, craft an axe and a camp kit, then light a campfire. No hunger, thirst or building."
+      "description": "Gather, craft an axe and a camp kit, then light a campfire. Ask for hunger and cold to add them (experimental). No thirst or building."
     },
     {
       "dimension": "genre",
@@ -356,7 +356,7 @@
             "attributes",
             "npc"
           ],
-          "note": "Melee only. One hostile type today: a sentry drone, one on a 256 m map and two on a 512 m map, with first aid kits nearby."
+          "note": "Melee only. Sentry drones patrol their post; big scavenging maps add a turret that fires from range after a wind-up."
         },
         "unity": {
           "status": "coming"

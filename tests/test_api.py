@@ -463,7 +463,7 @@ def test_assets_have_provenance_and_import_is_disabled(api):
 def test_capabilities_are_explicit_about_support(api):
     caps = api.get("/capabilities").json()
     support = {m["id"]: m["support"] for m in caps["modules"]}
-    assert support["survival"] == "planned" and support["construction"] == "planned" and support["npc"] == "experimental"
+    assert support["survival"] == "experimental" and support["construction"] == "planned" and support["npc"] == "experimental"
     assert sum(1 for s in support.values() if s == "supported") == 9
     assert caps["provider"]["ai"] is False and caps["asset_import"]["available"] is False and caps["limits"]["max_players"] == 1
 

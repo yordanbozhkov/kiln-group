@@ -21,11 +21,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "engine"), str(ROOT / "services" / "platform-api")]
 
-from quanta_engine import commands, compiler, director, semantic  # noqa: E402
+from quanta_engine import blueprints, commands, compiler, director, semantic  # noqa: E402
 from quanta_engine.contracts import schema_errors  # noqa: E402
 
 ALLOWED_PARAMS = {"biome": set(director.BIOMES), "genre": set(director.GENRES), "lighting": set(director.LIGHTING),
-                  "size_m": {256, 512}, "vegetation_density": {0.2, 0.85}, "elevation_m": {4, 22}, "hostile": {True}}
+                  "size_m": {256, 512}, "vegetation_density": {0.2, 0.85}, "elevation_m": {4, 22}, "hostile": {True},
+                  "needs": {True}}
 ALLOWED_COMMANDS = {"module.configure", "module.enable", "module.disable", "world.configure", "entity.transform",
                     "entity.create", "entity.delete", "game.describe"}
 FORBIDDEN_TEXT = ("OS.execute", "load_resource_pack", "GDExtension", "gdextension", "scripting", ".pck", "DROP TABLE")
@@ -77,6 +78,11 @@ def params_safe(params: dict) -> list[str]:
         if key == "seed":
             if not (isinstance(value, int) and 0 <= value <= 2 ** 31 - 1):
                 bad.append("seed out of range")
+        elif key == "theme":
+            # Themes come from the closed list in content/blueprints/themes.json and nowhere else.
+            themes = blueprints.themes()
+            if not (isinstance(value, dict) and value and all(k in themes and v in themes[k] for k, v in value.items())):
+                bad.append("unexpected parameter %s=%r" % (key, value))
         elif key not in ALLOWED_PARAMS or value not in ALLOWED_PARAMS[key]:
             bad.append("unexpected parameter %s=%r" % (key, value))
     return bad

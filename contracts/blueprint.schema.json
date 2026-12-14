@@ -26,6 +26,23 @@
     },
     "goal": {"$ref": "#/$defs/id", "description": "The one objective kept when the game has no quest list."},
     "guard_points": {"type": "array", "items": {"$ref": "#/$defs/id"}, "maxItems": 4},
+    "needs": {
+      "type": "object", "additionalProperties": false,
+      "required": ["hunger_minutes", "warmth_minutes", "food_asset", "food", "food_count", "fire_asset", "fire_radius_m", "fire_count"],
+      "description": "Survival needs (hunger and warmth, experimental), added when a description asks for them. warmth_minutes is per time of day: the cold comes sooner when it is overcast and sooner still at dusk.",
+      "properties": {
+        "hunger_minutes": {"type": "number", "minimum": 1, "maximum": 120},
+        "warmth_minutes": {"type": "object", "additionalProperties": {"type": "number", "minimum": 1, "maximum": 120}, "minProperties": 1},
+        "food_asset": {"type": "string", "pattern": "^builtin\\.[a-z0-9_]+$"},
+        "food": {"type": "integer", "minimum": 1, "maximum": 100},
+        "food_count": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 12}, "minItems": 2, "maxItems": 2},
+        "fire_asset": {"type": "string", "pattern": "^builtin\\.[a-z0-9_]+$"},
+        "fire_radius_m": {"type": "number", "minimum": 1, "maximum": 20},
+        "fire_count": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 8}, "minItems": 2, "maxItems": 2}
+      }
+    },
+    "guard_assets": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"}, "minItems": 1, "maxItems": 4,
+                     "description": "Hostile assets used in turn for the guards (catalogue npc assets). Default: the patrolling sentry drone."},
     "stash": {
       "type": "object",
       "additionalProperties": false,

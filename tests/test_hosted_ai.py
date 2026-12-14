@@ -31,7 +31,8 @@ class FakeClient:
 
 def answer(**over):
     base = {"biome": "forest", "genre": "survival", "lighting": "dusk", "size": "unspecified", "vegetation": "unspecified",
-            "terrain": "unspecified", "hostiles": False, "conflicts": [], "unsupported": []}
+            "terrain": "unspecified", "hostiles": False, "needs": False, "collect_theme": "unspecified", "guard_theme": "unspecified",
+            "conflicts": [], "unsupported": []}
     base.update(over)
     return base
 

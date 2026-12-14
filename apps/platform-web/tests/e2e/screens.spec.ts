@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { WEB, connect, expectNoHorizontalOverflow, shot, watchConsole } from "./helpers";
 
 // Visits every route at this project's viewport, asserts it rendered real content without errors,
@@ -49,6 +49,14 @@ async function targets(page: import("@playwright/test").Page): Promise<Target[]>
   ];
 }
 
+/** Waits for one-off entry animations (a step fading in, a drawer sliding in) to end, so contrast is measured on the
+ *  page as it is read, not halfway through a fade. Endless ones (spinners) are left running. */
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)))
+    .map((a) => a.finished.catch(() => undefined))));
+}
+
 test("every route renders, is accessible, and is captured", async ({ page }, testInfo) => {
   const group = testInfo.project.name.replace("screens-", "");
   const problems = watchConsole(page);
@@ -61,6 +69,7 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
       await expect(page.getByRole("heading", { name: target.ready }).first()).toBeVisible();
       await expect(page.locator(".skeleton")).toHaveCount(0);             // real data has replaced every loading placeholder
       await expectNoHorizontalOverflow(page);
+      await settled(page);
       const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       for (const v of axe.violations.filter((x) => x.impact === "serious" || x.impact === "critical")) {
         violations.push(`${target.path}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}`);
@@ -77,6 +86,7 @@ test("every route renders, is accessible, and is captured", async ({ page }, tes
     await drawer.getByLabel("What should change?").fill("set walk speed to 6");
     await drawer.getByRole("button", { name: "Propose change" }).click();
     await expect(drawer.getByTestId("quest-offer")).toBeVisible();
+    await settled(page);
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     for (const v of axe.violations.filter((x) => x.impact === "serious" || x.impact === "critical")) {
       violations.push(`kiln-director: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}`);

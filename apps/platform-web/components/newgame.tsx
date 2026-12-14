@@ -402,7 +402,7 @@ export function DescriptionReading({ reading, registry, preset, onSwitch, next, 
             <ul data-testid="reading-negated">
               {negated.map((n) => (
                 <li key={`${n.field}:${n.value}`}>
-                  <strong>{n.field === "hostile" ? "Enemies" : `${FIELD_LABELS[n.field] ?? n.field} ${readValue(n.field, n.value)}`}:</strong> left out because you said no “{n.matched}”.
+                  <strong>{n.field === "hostile" ? "Enemies" : n.field === "needs" ? "Hunger and cold" : `${FIELD_LABELS[n.field] ?? n.field} ${readValue(n.field, n.value)}`}:</strong> left out because you said no “{n.matched}”.
                 </li>
               ))}
             </ul>

@@ -202,6 +202,7 @@ func attack(entity_id: String) -> Dictionary:
 func _reason(code: String) -> String:
 	match code:
 		"heal.full_health": return "You are at full health"
+		"food.not_hungry": return "You are not hungry yet"
 		"use.already_done": return "Already done"
 		"inventory.over_capacity": return "Too heavy to carry"
 		"inventory.stack_full": return "Stack is full"
@@ -333,6 +334,8 @@ func _prompt_for(id: String) -> String:
 		"resource":
 			return "E|Gather %s  (%d left)%s" % [session.items[ent["def"]["item_id"]]["name"], int(ent["remaining"]), needs]
 		"loot":
+			if ent["def"].has("food"):
+				return "E|Eat  (+%d food)" % int(ent["def"]["food"])
 			if ent["def"].has("heal"):
 				return "E|Use first aid kit  (+%d health)" % int(ent["def"]["heal"])
 			return "E|Take %d %s%s" % [int(ent["remaining"]), session.items[ent["def"]["item_id"]]["name"], needs]
@@ -465,8 +468,10 @@ func _on_event(event_name: String, payload: Dictionary) -> void:
 		"player.damaged":
 			hud.flash_damage()
 			_play("hurt")
-		"player.healed":
+		"player.healed", "player.ate":
 			_play("heal")
+		"needs.low":
+			_play("warn")
 		"entity.used":
 			_play("use")
 		"npc.windup":

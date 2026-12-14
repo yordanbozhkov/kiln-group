@@ -221,6 +221,36 @@
         { "shape": "sphere", "size": [0.14], "offset": [0, 1.12, 0.4], "color": "#ef626b", "emissive": 3.0 },
         { "shape": "cylinder", "size": [0.06, 0.7], "offset": [0, 0.45, 0], "color": "#23262c" }
       ] }
+    },
+    {
+      "id": "builtin.sentry_patrol", "name": "Sentry drone", "category": "gameplay", "kinds": ["npc"], "tags": ["hostile", "npc", "patrol"],
+      "prefab": { "footprint_m": 0.6, "npc": { "max_health": 48, "speed": 2.6, "aggro_range_m": 12, "attack_range_m": 1.8, "attack_damage": 10, "attack_cooldown_s": 1.0, "attack_windup_s": 0.6, "patrol_radius_m": 6 }, "parts": [
+        { "shape": "sphere", "size": [0.45], "offset": [0, 1.1, 0], "color": "#3a3f47" },
+        { "shape": "cylinder", "size": [0.5, 0.08], "offset": [0, 1.1, 0], "color": "#23262c" },
+        { "shape": "sphere", "size": [0.14], "offset": [0, 1.12, 0.4], "color": "#ef626b", "emissive": 3.0 },
+        { "shape": "cylinder", "size": [0.06, 0.7], "offset": [0, 0.45, 0], "color": "#23262c" }
+      ] }
+    },
+    {
+      "id": "builtin.sentry_turret", "name": "Sentry turret", "category": "gameplay", "kinds": ["npc"], "tags": ["hostile", "npc"],
+      "prefab": { "footprint_m": 0.9, "npc": { "max_health": 40, "speed": 0, "aggro_range_m": 16, "attack_range_m": 14, "attack_damage": 8, "attack_cooldown_s": 1.6, "attack_windup_s": 0.9 }, "parts": [
+        { "shape": "cylinder", "size": [0.45, 0.3], "offset": [0, 0.15, 0], "color": "#23262c" },
+        { "shape": "cylinder", "size": [0.12, 0.7], "offset": [0, 0.65, 0], "color": "#3a3f47" },
+        { "shape": "box", "size": [0.6, 0.35, 0.5], "offset": [0, 1.15, 0], "color": "#3a3f47" },
+        { "shape": "cylinder", "size": [0.05, 0.6], "offset": [0, 1.15, 0.45], "rot": [90, 0, 0], "color": "#23262c" },
+        { "shape": "sphere", "size": [0.1], "offset": [0.18, 1.22, 0.26], "color": "#ef626b", "emissive": 3.0 }
+      ] }
+    },
+    {
+      "id": "builtin.berry_bush", "name": "Berry bush", "category": "gameplay", "kinds": ["loot", "prop"], "tags": ["pickup", "food"],
+      "prefab": { "footprint_m": 0.6, "parts": [
+        { "shape": "sphere", "size": [0.45], "offset": [0, 0.4, 0], "color": "#3f5e34" },
+        { "shape": "sphere", "size": [0.32], "offset": [0.25, 0.32, 0.12], "color": "#4a6b3c" },
+        { "shape": "sphere", "size": [0.07], "offset": [0.2, 0.6, 0.3], "color": "#b8304a", "emissive": 0.6 },
+        { "shape": "sphere", "size": [0.07], "offset": [-0.22, 0.52, 0.28], "color": "#b8304a", "emissive": 0.6 },
+        { "shape": "sphere", "size": [0.07], "offset": [0.05, 0.75, -0.2], "color": "#b8304a", "emissive": 0.6 },
+        { "shape": "sphere", "size": [0.07], "offset": [0.38, 0.4, -0.12], "color": "#b8304a", "emissive": 0.6 }
+      ] }
     }
   ],
   "worldgen": {

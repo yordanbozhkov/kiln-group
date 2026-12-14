@@ -60,8 +60,13 @@ def test_module_dependency_missing(survival):
 
 
 def test_planned_modules_are_explicitly_unsupported(survival):
-    survival["modules"].append({"id": "survival", "version": "1.0.0", "config": {"hunger_enabled": True, "thirst_enabled": True}})
+    survival["modules"].append({"id": "construction", "version": "1.0.0", "config": {}})
     assert "unsupported.module" in codes(survival)
+
+
+def test_survival_needs_are_experimental_but_thirst_is_refused(survival):
+    survival["modules"].append({"id": "survival", "version": "1.0.0", "config": {"hunger_enabled": True, "thirst_enabled": True}})
+    assert "unsupported.thirst" in codes(survival) and "unsupported.module" not in codes(survival)
 
 
 def test_incompatible_module_version(survival):

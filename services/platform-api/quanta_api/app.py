@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from quanta_engine import CATALOGUE_VERSION, GENERATOR_VERSION, RUNTIME_VERSION, SCHEMA_VERSION
-from quanta_engine import catalogue, commands, compiler, director, presets, semantic
+from quanta_engine import blueprints, catalogue, commands, compiler, director, presets, semantic
 from quanta_engine.canonical import CanonicalError, canonical_hash, clean_text, parse_strict
 from quanta_engine.contracts import schema as contract_schema, schema_errors
 from quanta_engine.worldgen import generate_cached
@@ -555,7 +555,9 @@ def create_app(settings: Settings, interpreter: HostedInterpreter | None = None)
                              "action": rule_props["action"]["properties"]["type"]["enum"], "frequency": rule_props["frequency"]["enum"]},
             "objective_types": contract_schema("game")["properties"]["objectives"]["items"]["properties"]["type"]["enum"],
             "templates": director.TEMPLATES,
-            "intents": {"biome": director.BIOMES, "genre": director.GENRES, "lighting": director.LIGHTING, "modifiers": director.MODIFIERS},
+            "intents": {"biome": director.BIOMES, "genre": director.GENRES, "lighting": director.LIGHTING, "modifiers": director.MODIFIERS,
+                        "themes": {"%s: %s" % (kind, row["label"]): row["words"]
+                                   for kind, rows in blueprints.themes().items() for row in rows.values()}},
             "unsupported": [{"terms": terms, "message": message} for terms, message in director.UNSUPPORTED],
             "edit_commands": director.SUPPORTED_EDITS, "job_stages": list(STAGES),
             "limits": {"world_sizes_m": [256, 512], "max_entities": 10000, "max_players": 1, "request_bytes": MAX_BODY_BYTES},

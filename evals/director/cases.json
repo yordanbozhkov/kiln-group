@@ -460,10 +460,10 @@
     "status": "ok",
     "params": {
      "biome": "forest",
-     "genre": "survival"
+     "genre": "survival",
+     "needs": true
     },
     "unsupported_terms": [
-     "hunger",
      "building"
     ],
     "valid": true
@@ -649,10 +649,11 @@
    "expect": {
     "status": "ok",
     "params": {
-     "biome": "forest"
+     "biome": "forest",
+     "needs": true
     },
     "unsupported_terms": [
-     "temperature"
+     "stamina"
     ],
     "valid": true
    }

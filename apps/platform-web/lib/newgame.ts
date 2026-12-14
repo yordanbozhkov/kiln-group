@@ -367,6 +367,7 @@ export function provenanceOf(registry: Registry, state: NewGameState, dimension:
 export const FIELD_LABELS: Record<string, string> = {
   biome: "Biome", genre: "Genre", lighting: "Time of day", size_m: "World size", loops: "Combat", hostile: "Enemies",
   vegetation_density: "Plants and trees", elevation_m: "Terrain", template: "Starting point",
+  theme_collect: "Theme", theme_guard: "Guards", needs: "Survival needs",
 };
 const WORLD_SIZE_NAMES: Record<number, string> = { 256: "Small", 512: "Medium" };
 /** "Medium, 512 m": the New game name and the measured size together, so the two never look like different things. */

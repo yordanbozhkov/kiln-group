@@ -28,6 +28,7 @@ var prompt_label: Label
 var prompt_key: PanelContainer
 var health_bar: ProgressBar
 var health_label: Label
+var needs_bars: Dictionary = {}     # "hunger" / "warmth" -> [Label, ProgressBar], only when the game has them
 var toast_box: VBoxContainer
 var inventory_panel: PanelContainer
 var inventory_list: VBoxContainer
@@ -194,6 +195,18 @@ func _build_game_ui() -> void:
 		health_bar.custom_minimum_size = Vector2(0, 10)
 		hv.add_child(health_label)
 		hv.add_child(health_bar)
+		# Survival needs (runtime 0.1.2): a bar for each need the game turns on, under health.
+		if session.survival != null:
+			for need: String in ["hunger", "warmth"]:
+				if session.survival.call(need + "_on"):
+					var nl := T.label("", 13, T.MIST, 600)
+					var nb := ProgressBar.new()
+					nb.show_percentage = false
+					nb.max_value = 100.0
+					nb.custom_minimum_size = Vector2(0, 8)
+					hv.add_child(nl)
+					hv.add_child(nb)
+					needs_bars[need] = [nl, nb]
 		hp.add_child(hv)
 
 	# Controls hint (bottom-right): keycaps for the controls this game really has
@@ -401,7 +414,8 @@ func end_texts(kind: String) -> Dictionary:
 		var timed_out: bool = session.fail_reason == "time"
 		var by_rule: bool = session.fail_reason == "rule"
 		var kept := "Your progress up to the last save is kept." if can_retry else "Nothing was saved in this session."
-		var why: String = (session.time_limit_message + "\n") if timed_out else (session.fail_message + "\n") if by_rule else ""
+		var by_need: bool = session.fail_reason == "defeated" and not session.fail_message.is_empty()
+		var why: String = (session.time_limit_message + "\n") if timed_out else (session.fail_message + "\n") if by_rule or by_need else ""
 		return {"title": "Out of time" if timed_out else "Game over" if by_rule else "You were defeated",
 			"body": why + kept, "stats": "", "restart": "Start again"}
 	var lines := PackedStringArray()
@@ -506,6 +520,11 @@ func _on_event(event_name: String, payload: Dictionary) -> void:
 			toast("-%d health" % int(payload["amount"]), T.ERROR)
 		"player.healed":
 			toast("+%d health" % int(round(float(payload["amount"]))), T.SUCCESS)
+		"player.ate":
+			toast("+%d food" % int(round(float(payload["amount"]))), T.SUCCESS)
+		"needs.low":
+			toast("You are getting hungry. Find something to eat." if payload.get("need", "") == "hunger"
+				else "You are getting cold. Stand by a fire to warm up.", T.WARNING)
 		"timer.warning":
 			toast("%s left" % clock_text(float(payload["seconds_left"])), T.WARNING)
 		"entity.destroyed":
@@ -518,6 +537,8 @@ func _process(delta: float) -> void:
 		damage_flash.color.a = maxf(0.0, damage_flash.color.a - delta * 0.9)
 	if session != null and timer_label != null:
 		_refresh_timer()
+	if session != null and not needs_bars.is_empty():
+		_refresh_needs()
 	if session != null and _dirty:
 		_dirty = false
 		refresh()
@@ -576,8 +597,18 @@ func refresh() -> void:
 		health_bar.max_value = session.attributes.max_health("player")
 		health_bar.value = session.attributes.health("player")
 		health_label.text = "Health %d / %d" % [int(health_bar.value), int(health_bar.max_value)]
+	_refresh_needs()
 	if inventory_panel != null and inventory_panel.visible:
 		_refresh_inventory()
+
+
+## The food and warmth bars move every frame, so they are kept up to date outside refresh().
+func _refresh_needs() -> void:
+	for need: String in needs_bars.keys():
+		var value: float = session.survival.get(need)
+		var near: bool = need == "warmth" and session.survival.near_fire and value < 100.0
+		needs_bars[need][0].text = "%s %d%s" % ["Food" if need == "hunger" else "Warmth", int(ceil(value)), "  (warming up)" if near else ""]
+		needs_bars[need][1].value = value
 
 
 func _refresh_inventory() -> void:

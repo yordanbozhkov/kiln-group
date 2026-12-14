@@ -116,7 +116,7 @@ publishing in the current build.
 | `apps/platform-web/` | Next.js 16, React 19, TypeScript | Home, New game, Review, studios, Director drawer, Discover, Library, Profile, Options, Docs, legal pages. Talks only to its own relay (`proxy.ts`), never to the API directly. Browser tests in `tests/e2e/` (Playwright) |
 | `services/platform-api/quanta_api/` | Python 3.13, FastAPI, SQLite | `app.py` routes and security checks; `store.py` persistence (owner filter on every query, append-only revisions, idempotency); `jobs.py` the staged build pipeline; `bridge.py` safe launch of Godot (argument list, timeout, output cap, no shell); `exporter.py` standalone export; `progress.py` builder XP/levels/badges counted from recorded events; `hosted_ai.py` optional Claude interpreter |
 | `engine/quanta_engine/` | Pure Python | `reading.py` words, plurals, misspellings, negation; `director.py` the keyword interpreter and blueprint builder; `blueprints.py` loads the genre and biome tables in `content/blueprints/` (items, recipes, placement, quest steps, goals; schema-checked, cross-references checked); `presets.py` presets + capability registry; `commands.py` typed authoring commands as pure functions; `semantic.py` validation beyond schema (references, module graph, rule loops, supply, reachability); `worldgen.py` deterministic seeded terrain/props; `compiler.py` immutable package writer; `canonical.py` canonical JSON + SHA-256 |
-| `apps/game-runtime/` | Godot 4.7.2, typed GDScript | `core/` package loader (re-validates every package), settings, input actions; `gameplay/` session, objectives, modules (gathering, crafting, combat, inventory…); `world/` world and prefab builders; `modes/` game, autopilot (Kiln Check), input probe; `studio/` Kiln Studio and native New game; `ui/` HUD and theme; `audio/` procedural sound; `save/` saves |
+| `apps/game-runtime/` | Godot 4.7.2, typed GDScript | `core/` package loader (re-validates every package), settings, input actions; `gameplay/` session, objectives, modules (gathering, crafting, combat, inventory, survival needs…); `world/` world and prefab builders; `modes/` game, autopilot (Kiln Check), input probe; `studio/` Kiln Studio and native New game; `ui/` HUD and theme; `audio/` procedural sound; `save/` saves |
 | `contracts/` | JSON Schema 2020-12 | `game`, `world`, `module`, `asset`, `authoring-command`, `preset`, `capability-registry`, `release-manifest`. Copied into the runtime by `scripts/sync_contracts.py` |
 | `content/` | JSON data | `capabilities.json` (the single source of Ready/Preview/Coming), `catalogue.json` (assets), `modules.json`, `presets/`, `showcases/` (Afterlight, The Last Coast, Sector 17) |
 | `assets/` | SVG/PNG/fonts | Brand, icons, placeholder art (always tagged "Concept art"), fonts. Synced into web and runtime by `scripts/sync_assets.py` |
@@ -190,8 +190,10 @@ folder.
 
 Known limits (the honest list):
 
-- Understanding is keyword matching; words rarely change *content* (items, objectives, rules come from templates).
-- Content is thin: the presets reduce to a handful of quest chains; few ways to lose; one simple hostile type.
+- Understanding is keyword matching; words change *content* only through short fixed lists (themes, survival needs);
+  items, objectives and rules come from the genre tables.
+- Content is thin: the presets reduce to a handful of quest chains; few ways to lose; two simple hostile types (a
+  patrolling drone and a turret). Survival needs are hunger and warmth only, with no day/night cycle.
 - No installer and no signed player; Kiln runs from a source tree via scripts. Exported folders have never been run
   on a second computer.
 - Windows only, English only, single local owner assumed throughout (config, schema, job queue).

@@ -45,6 +45,35 @@ def table(name: str) -> dict:
     return data
 
 
+@lru_cache(maxsize=1)
+def themes() -> dict[str, dict]:
+    """The closed theme list (improvement plan 3.2): {"collect": {...}, "guard": {...}}. Assets must be in the
+    catalogue (guards must be hostiles), and no word may name two themes of one kind."""
+    data = _read("themes", "blueprint-themes")
+    assets = catalogue.assets()
+    for kind in ("collect", "guard"):
+        seen: dict[str, str] = {}
+        for tid, theme in data[kind].items():
+            for word in theme["words"]:
+                if word in seen:
+                    raise BlueprintError("content/blueprints/themes.json: %s names both %s and %s" % (word, seen[word], tid))
+                seen[word] = tid
+            for asset in theme.get("assets", []) + ([theme["keepsake"]["keep_asset"]] if "keepsake" in theme else []):
+                if asset not in assets or (kind == "guard" and "npc" not in assets[asset]["kinds"]):
+                    raise BlueprintError("content/blueprints/themes.json: theme %s uses %s, which is not a %s in the catalogue"
+                                         % (tid, asset, "hostile" if kind == "guard" else "known asset"))
+    return {"collect": data["collect"], "guard": data["guard"]}
+
+
+def theme_vars(biome: str, theme: dict | None) -> dict[str, str]:
+    """The biome's keepsake row, with a chosen collect theme in place of the biome's own keepsake."""
+    values = biome_vars(biome)
+    chosen = themes()["collect"].get((theme or {}).get("collect", ""))
+    if chosen:
+        values.update(chosen["keepsake"])
+    return values
+
+
 def biome_vars(biome: str) -> dict[str, str]:
     row = biomes()[biome]["keepsake"]
     return dict(row, wood_lower=row["wood_name"].lower())
@@ -69,6 +98,9 @@ def _check(name: str, t: dict, biome: str) -> None:
     items = {i["id"] for p in parts for i in p.get("items", [])}
     known_assets = set(catalogue.assets()) | {"@wood_asset"}
     entity_ids, objective_ids = set(), {o["id"] for o in t["objectives"]}
+    for asset in t.get("guard_assets", []):
+        if "npc" not in catalogue.assets().get(asset, {}).get("kinds", []):
+            raise BlueprintError("%s: guard asset %s is not a hostile in the catalogue" % (where, asset))
     for p in parts:
         for e in p.get("entities", []):
             for asset in (e["asset"] if isinstance(e["asset"], list) else [e["asset"]]):

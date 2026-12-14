@@ -2,7 +2,7 @@
   "schema_version": "0.1.0",
   "id": "sector_17",
   "revision": 1,
-  "runtime_version": "0.1.1",
+  "runtime_version": "0.1.2",
   "title": "Sector 17",
   "genre": "scavenging",
   "description": "An abandoned freight yard under grey skies. Recover supplies, take the access card from the guarded locker and open the exit gate.",
@@ -307,7 +307,7 @@
     },
     {
       "id": "sentry_01",
-      "asset_id": "builtin.sentry",
+      "asset_id": "builtin.sentry_patrol",
       "kind": "npc",
       "position": [
         1.0,

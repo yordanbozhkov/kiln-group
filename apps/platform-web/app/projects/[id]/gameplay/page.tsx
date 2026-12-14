@@ -79,7 +79,7 @@ function ModuleCard({ info, enabled }: { info: ModuleInfo; enabled: ModuleRef | 
       <p className="small muted">Requires: {info.dependencies.length > 0 ? info.dependencies.map((d) => titleCase(d.id)).join(", ") : "nothing"}</p>
       {!enabled && info.support === "planned" ? <p className="small muted">That mechanic isn&apos;t ready for the kiln yet, so it can&apos;t be enabled.</p> : null}
       {!enabled && info.support !== "planned" && missing.length > 0 ? <Notice kind="warning">Enable {missing.map((d) => titleCase(d.id)).join(" and ")} first.</Notice> : null}
-      {info.support === "experimental" && enabled ? <Notice kind="warning">Experimental: one sentry drone type with straight-line movement. Behaviour may change.</Notice> : null}
+      {info.support === "experimental" && enabled ? <Notice kind="warning">Experimental: sentry drones that patrol and chase in straight lines, and a sentry turret that fires from range. Behaviour may change.</Notice> : null}
       {enabled && fields.length > 0 ? (
         <form className="stack-sm" onSubmit={(e) => { e.preventDefault(); if (dirty) void command("module.configure", { id: info.id, version: enabled.version, config }); }}>
           <div className="form-grid">

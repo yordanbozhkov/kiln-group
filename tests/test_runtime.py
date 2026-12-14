@@ -339,6 +339,50 @@ def test_a_game_without_quests_ends_on_the_step_that_needs_the_items(tmp_path, g
     assert result["items_found"] > 0                     # the goal could not be met by walking to a marker
 
 
+def test_a_big_scavenging_game_with_a_patrolling_drone_and_a_turret_is_playable(tmp_path):
+    """3.6: the second guard of a 512 m scavenging map is a turret; Kiln Check still wins with margin."""
+    from quanta_engine import RULES_RUNTIME_VERSION, director
+    spec = director.build_blueprint("p-turret", "Turret", {"biome": "industrial", "genre": "scavenging", "seed": 3,
+                                                          "size_m": 512, "loops": ["gathering", "crafting", "combat", "quests"]})
+    assets = sorted(e["asset_id"] for e in spec["entities"] if e["kind"] == "npc")
+    assert assets == ["builtin.sentry_patrol", "builtin.sentry_turret"] and spec["runtime_version"] == RULES_RUNTIME_VERSION
+    path = compiler.compile_spec(spec, tmp_path / "pkg")["path"]
+    code, result, out = run_runtime("test", tmp_path, path)
+    assert result is not None, out
+    assert code == 0 and result["ok"] and result["completed"], (result["errors"], out[-2000:])
+
+
+def test_a_survival_game_with_hunger_and_cold_is_playable(tmp_path):
+    """3.9: food along the way, fires off the route, the cold sooner at dusk; Kiln Check still wins."""
+    from quanta_engine import RULES_RUNTIME_VERSION, director
+    spec = director.build_blueprint("p-needs", "Needs", {"biome": "forest", "genre": "survival", "seed": 3,
+                                                        "lighting": "dusk", "needs": True})
+    assert any(m["id"] == "survival" for m in spec["modules"]) and spec["runtime_version"] == RULES_RUNTIME_VERSION
+    path = compiler.compile_spec(spec, tmp_path / "pkg")["path"]
+    code, result, out = run_runtime("test", tmp_path, path)
+    assert result is not None, out
+    assert code == 0 and result["ok"] and result["completed"], (result["errors"], out[-2000:])
+
+
+def test_survival_needs_behind_an_older_declared_runtime_are_refused(tmp_path):
+    from quanta_engine import director
+    spec = director.build_blueprint("p-needs", "Needs", {"biome": "forest", "genre": "survival", "seed": 3, "needs": True})
+    package = compiler.compile_spec(spec, tmp_path / "pkg")["path"]
+    reseal(Path(package), mutate_game=lambda g: g.update(runtime_version="0.1.1"))
+    code, result, out = run_runtime("validate", tmp_path, package)
+    assert "survival needs added in runtime 0.1.2" in json.dumps(result), result
+
+
+def test_new_hostile_stats_behind_an_older_declared_runtime_are_refused(tmp_path):
+    from quanta_engine import director
+    spec = director.build_blueprint("p-patrol", "Patrol", {"biome": "forest", "genre": "survival", "seed": 3, "hostile": True})
+    package = compiler.compile_spec(spec, tmp_path / "pkg")["path"]
+    reseal(Path(package), mutate_game=lambda g: g.update(runtime_version="0.1.1"))
+    expect_rejected(tmp_path, package, "package.prefabs")
+    code, result, out = run_runtime("validate", tmp_path, package)
+    assert "hostile stats added in runtime 0.1.2" in json.dumps(result), result
+
+
 def test_kiln_check_refuses_a_game_finished_with_seconds_to_spare(tmp_path, packages):
     """RT-12: a scripted run that only just beats the clock is not called playable."""
     package = tmp_path / "pkg"

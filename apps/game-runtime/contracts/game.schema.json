@@ -401,6 +401,19 @@
                   },
                   "thirst_enabled": {
                     "type": "boolean"
+                  },
+                  "warmth_enabled": {
+                    "type": "boolean"
+                  },
+                  "hunger_minutes": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "warmth_minutes": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 120
                   }
                 },
                 "required": [
@@ -660,6 +673,16 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 10000
+          },
+          "food": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "warmth_radius_m": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20
           },
           "use": {
             "type": "object",

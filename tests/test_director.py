@@ -37,7 +37,7 @@ def test_modifiers_are_reported():
     ("island exploration with boats", "Vehicles"),
     ("forest survival at night with zombies", "Night lighting"),
     ("forest survival with base building", "Construction"),
-    ("forest survival with hunger and thirst", "Survival needs"),
+    ("forest survival with hunger and thirst", "Thirst and stamina"),
 ])
 def test_unsupported_mechanics_are_called_out(prompt, needle):
     out = director.interpret(prompt)

@@ -410,6 +410,8 @@ func _build_entity(e: Dictionary, pos: Vector3) -> void:
 		bi.position = Vector3(0, 30.0, 0)
 		bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(bi)
+	if e.has("warmth_radius_m"):
+		_show_used(node, "light")      # a warming fire (survival needs) burns from the start
 	root.add_child(node)
 	entity_nodes[e["id"]] = node
 

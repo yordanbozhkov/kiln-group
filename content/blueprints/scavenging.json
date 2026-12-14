@@ -57,6 +57,7 @@
   },
   "goal": "open_gate",
   "guard_points": ["card_locker", "exit_gate"],
+  "guard_assets": ["builtin.sentry_patrol", "builtin.sentry_turret"],
   "stash": {"item": "supplies", "quantity": 3},
   "waypoint": {"id": "checkpoint", "objective": "reach_checkpoint", "label": "Reach the checkpoint"},
   "time_limit": {"label": "Dark in", "message": "Night fell before you got out.",

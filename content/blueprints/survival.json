@@ -58,5 +58,8 @@
   "guard_points": ["campsite"],
   "stash": {"item": "wood", "quantity": 3},
   "waypoint": {"id": "trail_marker", "objective": "reach_trail", "label": "Reach the trail marker", "guarded": true},
-  "time_limit": {"label": "Dark in", "message": "Night fell before the camp was ready."}
+  "time_limit": {"label": "Dark in", "message": "Night fell before the camp was ready."},
+  "needs": {"hunger_minutes": 10, "warmth_minutes": {"day": 12, "overcast": 9, "dusk": 6},
+            "food_asset": "builtin.berry_bush", "food": 50, "food_count": [4, 6],
+            "fire_asset": "builtin.campfire", "fire_radius_m": 6, "fire_count": [2, 3]}
 }

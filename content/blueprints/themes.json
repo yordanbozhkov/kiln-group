@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "collect": {
+    "shells": {"label": "sea shells", "words": ["shell", "shells", "seashell", "seashells"],
+               "keepsake": {"keep_id": "shell", "keep_name": "Sea shell", "keep_asset": "builtin.shells", "keep_label": "Collect sea shells"}},
+    "flowers": {"label": "wildflowers", "words": ["flower", "flowers", "wildflower", "wildflowers"],
+                "keepsake": {"keep_id": "flower", "keep_name": "Wildflower", "keep_asset": "builtin.flowers", "keep_label": "Pick wildflowers"}},
+    "offcuts": {"label": "metal offcuts", "words": ["offcut", "offcuts", "scrap metal"],
+                "keepsake": {"keep_id": "offcut", "keep_name": "Metal offcut", "keep_asset": "builtin.resource", "keep_label": "Collect metal offcuts"}}
+  },
+  "guard": {
+    "drones": {"label": "sentry drones", "words": ["drone", "drones"], "assets": ["builtin.sentry_patrol"]},
+    "turrets": {"label": "sentry turrets", "words": ["turret", "turrets"], "assets": ["builtin.sentry_turret"]}
+  }
+}

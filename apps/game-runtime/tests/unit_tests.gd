@@ -426,6 +426,47 @@ func test_timers_resume_from_a_save_without_firing_twice() -> void:
 	eq(fresh.inventory.count("stone"), 2, "the repeating timer comes back at 8 s, not again at 4 s")
 
 
+# ---- runtime 0.1.2: patrols and the turret --------------------------------------------------------------------
+
+func _hostile(stats: Dictionary) -> RefCounted:
+	return _session_with(func(_spec: Dictionary) -> void: pass, {"builtin.any": {"parts": [], "npc": stats}})
+
+
+func test_an_idle_hostile_with_a_patrol_walks_a_loop_round_its_post() -> void:
+	var s := _hostile({"speed": 2.0, "aggro_range_m": 5.0, "patrol_radius_m": 4.0})
+	var home: Vector3 = s.entities["drone"]["position"]
+	var furthest := 0.0
+	for i in 200:
+		s.tick(0.1)
+		furthest = maxf(furthest, (s.entities["drone"]["position"] as Vector3).distance_to(home))
+	check(furthest > 3.0, "it walked out to its patrol (%.1f m)" % furthest)
+	check(furthest < 4.6, "and stayed round its post (%.1f m)" % furthest)
+	check(int(s.npc.brains["drone"]["leg"]) >= 2, "it went on to the next corners")
+
+
+func test_a_hostile_without_a_patrol_stands_still_as_before() -> void:
+	var s := _hostile({"speed": 2.0, "aggro_range_m": 5.0})
+	var home: Vector3 = s.entities["drone"]["position"]
+	_advance(s, 5.0)
+	check((s.entities["drone"]["position"] as Vector3).is_equal_approx(home), "no patrol stat, no patrol")
+
+
+func test_a_turret_fires_from_range_after_its_wind_up_and_cover_in_time_avoids_the_hit() -> void:
+	var s := _hostile({"speed": 0.0, "aggro_range_m": 16.0, "attack_range_m": 14.0, "attack_damage": 8.0,
+		"attack_cooldown_s": 1.6, "attack_windup_s": 0.9})
+	var home: Vector3 = s.entities["drone"]["position"]
+	s.update_player_position(Vector3(30, 0, 0))          # 10 m away: far beyond melee, inside its reach
+	_advance(s, 1.2)
+	eq(s.attributes.health("player"), 92.0, "hit once from 10 m")
+	check((s.entities["drone"]["position"] as Vector3).is_equal_approx(home), "a turret does not move")
+	_advance(s, 1.7)                                       # the next wind-up has started
+	check(s.npc.windup_progress("drone") > 0.0, "winding up again")
+	s.update_player_position(Vector3(0, 0, 0))           # out of reach before it ends
+	_advance(s, 1.0)
+	eq(s.attributes.health("player"), 92.0, "the hit missed")
+	check(_count("npc.missed") >= 1, "announced as a miss")
+
+
 # ---- attributes, combat, npc -----------------------------------------------------------------------------------
 
 func test_health_is_clamped_and_death_happens_once() -> void:
@@ -1564,6 +1605,25 @@ func test_scene_health_bar_is_hidden_when_nothing_can_harm_the_player() -> void:
 	_drop(peaceful)
 
 
+func test_scene_shows_food_and_warmth_and_a_fire_burns() -> void:
+	var pkg := _scene_package(POSITIONS)
+	pkg.game["entities"] = pkg.game["entities"].filter(func(e: Dictionary) -> bool: return e["kind"] != "npc")
+	pkg.game["modules"].append(_module("survival", {"hunger_enabled": true, "thirst_enabled": false, "warmth_enabled": true}))
+	pkg.game["entities"].append(_entity("fire", "prop", {"warmth_radius_m": 6.0}))
+	pkg.game["entities"].append(_entity("berries", "loot", {"food": 40}))
+	var positions := POSITIONS.duplicate()
+	positions["fire"] = Vector3(10, 0, 10)
+	positions["berries"] = Vector3(-10, 0, 10)
+	pkg.entity_positions = positions
+	var game := _scene(pkg, "")
+	await _frames(3)
+	check(game.hud.health_bar != null, "hunger and cold can harm, so health is shown")
+	eq(game.hud.needs_bars.keys(), ["hunger", "warmth"], "a bar for each need")
+	check(String(game.hud.needs_bars["hunger"][0].text).begins_with("Food "), "labelled Food: " + String(game.hud.needs_bars["hunger"][0].text))
+	check(game.world.entity_nodes["fire"].get_node_or_null("UseFlame") != null, "the warming fire burns from the start")
+	_drop(game)
+
+
 func test_scene_autosaves_during_play() -> void:
 	if tmp_dir.is_empty():
 		return
@@ -1664,3 +1724,106 @@ func test_save_rotation_keeps_the_last_good_backup_and_leaves_nothing_behind() -
 	eq(int(store.read_candidates()[1]["n"]), 2, "the one before is the backup")
 	check(not FileAccess.file_exists(tmp_dir.path_join("rotate/save.json.bak.old")), "no old backup left behind")
 	check(not FileAccess.file_exists(tmp_dir.path_join("rotate/save.json.tmp")), "no temporary file left behind")
+
+
+# ---- survival needs (improvement plan 3.9, runtime 0.1.2) ------------------------------------------------------
+
+func _needs_session(config: Dictionary, extra_entities: Array = []) -> RefCounted:
+	return _session_with(func(spec: Dictionary) -> void:
+		spec["modules"].append(_module("survival", config))
+		spec["entities"].append_array(extra_entities))
+
+
+func test_hunger_runs_down_food_refills_it_and_an_empty_stomach_hurts_until_you_eat() -> void:
+	var s := _needs_session({"hunger_enabled": true, "thirst_enabled": false, "hunger_minutes": 1},
+		[_entity("berries", "loot", {"food": 60}), _entity("more_berries", "loot", {"food": 60})])
+	var at := Vector3(0, 0, 3)
+	check(s.can_be_harmed(), "hunger can harm, so health is shown")
+	eq(s.op_interact("berries", at).get("code", ""), "food.not_hungry", "food is refused when full, so it is not wasted")
+	_advance(s, 30.0)
+	check(absf(s.survival.hunger - 50.0) < 1.0, "half gone after half the minutes: %f" % s.survival.hunger)
+	_advance(s, 15.0)
+	eq(_count("needs.low"), 1, "one warning when it gets low")
+	_advance(s, 25.0)
+	eq(s.survival.hunger, 0.0, "empty after the full minute")
+	check(s.attributes.health("player") < 100.0, "an empty stomach costs health")
+	var res: Dictionary = s.op_interact("berries", at, "eat-1")
+	check(res["ok"], "eaten when hungry")
+	eq(s.survival.hunger, 60.0, "60 food restored")
+	eq(_count("player.ate"), 1, "one eat event")
+	check(s.op_interact("berries", at, "eat-1").get("replayed", false), "repeating the request does not eat twice")
+	eq(s.op_interact("berries", at).get("code", ""), "loot.empty", "eaten food is gone")
+	var health: float = s.attributes.health("player")
+	_advance(s, 8.0)
+	eq(s.attributes.health("player"), health, "no more harm once fed")
+
+
+func test_starving_to_death_says_so_on_the_end_screen() -> void:
+	var s := _needs_session({"hunger_enabled": true, "thirst_enabled": false, "hunger_minutes": 1})
+	s.damage_player(95.0, "test")
+	_advance(s, 70.0)
+	check(s.failed and s.fail_reason == "defeated", "the player was defeated")
+	eq(s.fail_message, "You starved.", "and is told why")
+
+
+func test_warmth_drops_away_from_fire_and_comes_back_beside_one() -> void:
+	var fire := _entity("fire", "prop", {"warmth_radius_m": 5.0})
+	var s := _needs_session({"hunger_enabled": false, "thirst_enabled": false, "warmth_enabled": true, "warmth_minutes": 1}, [fire])
+	s.entities["fire"]["position"] = Vector3(30, 0, 0)
+	s.update_player_position(Vector3(0, 0, 0))
+	_advance(s, 60.5)
+	eq(s.survival.warmth, 0.0, "cold after a minute away from fire")
+	_advance(s, 8.5)
+	check(s.attributes.health("player") < 100.0, "the cold costs health")
+	s.update_player_position(Vector3(28, 0, 0))
+	_advance(s, 3.0)
+	check(s.survival.near_fire and s.survival.warmth > 25.0, "warming up beside the fire: %f" % s.survival.warmth)
+	var health: float = s.attributes.health("player")
+	_advance(s, 8.0)
+	eq(s.attributes.health("player"), health, "no harm while warm")
+
+
+func test_a_campfire_the_player_lit_warms_too() -> void:
+	var s := _needs_session({"hunger_enabled": false, "thirst_enabled": false, "warmth_enabled": true, "warmth_minutes": 1})
+	s.entities["goal"]["def"] = s.entities["goal"]["def"].duplicate()
+	s.entities["goal"]["def"]["use"] = {"label": "Light the campfire", "effect": "light"}
+	check(not s.survival.is_near_fire(Vector3(20, 0, 0)), "an unlit campfire gives no warmth")
+	s.entities["goal"]["used"] = true
+	check(s.survival.is_near_fire(Vector3(22, 0, 0)), "a lit one does")
+	check(not s.survival.is_near_fire(Vector3(30, 0, 0)), "but only close by")
+
+
+func test_survival_needs_are_saved_and_restored() -> void:
+	var config := {"hunger_enabled": true, "thirst_enabled": false, "warmth_enabled": true, "hunger_minutes": 2, "warmth_minutes": 2}
+	var s := _needs_session(config)
+	s.update_player_position(Vector3(0, 0, 0))
+	_advance(s, 30.0)
+	var saved: Dictionary = s.snapshot({})
+	var r := _needs_session(config)
+	eq(r.restore(saved), "", "restores")
+	check(absf(r.survival.hunger - s.survival.hunger) < 0.01 and absf(r.survival.warmth - s.survival.warmth) < 0.01, "both needs come back")
+	saved["modules"]["survival"]["hunger"] = 500
+	eq(_needs_session(config).restore(saved), "Save has an out-of-range hunger", "an edited value is refused")
+
+
+func test_loader_checks_survival_needs() -> void:
+	var good := _loadable()
+	good["modules"].append(_module("survival", {"hunger_enabled": true, "thirst_enabled": false, "warmth_enabled": true}))
+	good["entities"].append(_entity("berries", "loot", {"food": 40}))
+	good["entities"].append(_entity("fire", "prop", {"warmth_radius_m": 6.0}))
+	eq(_loader_for(good)._check_game_semantics(), "", "a game with hunger, warmth, food and a fire loads")
+	var older := good.duplicate(true)
+	older["runtime_version"] = "0.1.1"
+	check(_loader_for(older)._check_game_semantics().contains("survival needs added in runtime 0.1.2"), "an older declared runtime is refused")
+	var cases := {
+		"thirst": func(g: Dictionary) -> void: g["modules"][-1]["config"]["thirst_enabled"] = true,
+		"food without hunger": func(g: Dictionary) -> void: g["modules"][-1]["config"]["hunger_enabled"] = false,
+		"a fire without warmth": func(g: Dictionary) -> void: g["modules"][-1]["config"]["warmth_enabled"] = false,
+		"food on a prop": func(g: Dictionary) -> void: _entity_in(g, "barrel")["food"] = 10,
+		"food out of range": func(g: Dictionary) -> void: _entity_in(g, "berries")["food"] = 500,
+		"a fire on loot": func(g: Dictionary) -> void: _entity_in(g, "cache")["warmth_radius_m"] = 4.0,
+	}
+	for name: String in cases.keys():
+		var g := good.duplicate(true)
+		cases[name].call(g)
+		check(not _loader_for(g)._check_game_semantics().is_empty(), "refused: " + name)

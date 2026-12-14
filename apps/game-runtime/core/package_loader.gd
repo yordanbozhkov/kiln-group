@@ -12,9 +12,11 @@ const FEATURE_VERSION := "0.1.1"
 ## fail_session actions. A game that uses any of them must declare at least this version.
 const RULES_VERSION := "0.1.2"
 const ENTITY_KINDS: Array[String] = ["resource", "loot", "marker", "npc", "prop"]
+## Hostile stats added in 0.1.2: a patrol, and a reach beyond melee (the turret). Older runtimes refuse them.
+const MELEE_REACH_LIMIT := 4.0
 const NEW_ENTITY_FIELDS: Array[String] = ["requires_item", "bonus_item", "optional", "heal", "use"]
 const NPC_STAT_LIMITS := {"max_health": [1.0, 10000.0], "speed": [0.0, 8.0], "aggro_range_m": [0.0, 40.0],
-	"attack_range_m": [0.5, 4.0], "attack_damage": [0.0, 100.0], "attack_cooldown_s": [0.3, 10.0], "attack_windup_s": [0.0, 5.0]}
+	"attack_range_m": [0.5, 20.0], "patrol_radius_m": [0.0, 30.0], "attack_damage": [0.0, 100.0], "attack_cooldown_s": [0.3, 10.0], "attack_windup_s": [0.0, 5.0]}
 ## World look values this runtime can draw (world/world_builder.gd PALETTES and LIGHTING; the same values the
 ## world contract allows). Anything else is refused rather than silently drawn as something different.
 const SUPPORTED_BIOMES: Array[String] = ["forest", "island", "industrial"]
@@ -35,7 +37,11 @@ const MODULE_DEPENDENCIES := {
 	"movement": [], "interaction": ["movement"], "attributes": [], "inventory": ["interaction"],
 	"gathering": ["inventory"], "crafting": ["inventory"], "combat": ["attributes", "interaction"],
 	"objectives": ["interaction"], "rules": ["objectives"], "npc": ["movement", "attributes"],
+	"survival": ["attributes"],
 }
+## Survival needs (runtime 0.1.2, experimental): food pickups and warming fires.
+const FOOD_LIMITS := [1, 100]
+const WARMTH_RADIUS_LIMITS := [1.0, 20.0]
 
 var error_code := ""
 var error_message := ""
@@ -228,6 +234,10 @@ func _check_prefabs() -> String:
 		if p.has("npc"):
 			if typeof(p["npc"]) != TYPE_DICTIONARY:
 				return "prefab %s has malformed npc stats" % asset_id
+			if p["npc"].has("patrol_radius_m") or float(p["npc"].get("attack_range_m", 0.0)) > MELEE_REACH_LIMIT:
+				var declared := _semver(String(game["runtime_version"]))
+				if declared.is_empty() or declared[2] < _semver(RULES_VERSION)[2]:
+					return "prefab %s uses hostile stats added in runtime %s but the game declares %s" % [asset_id, RULES_VERSION, game["runtime_version"]]
 			for stat: Variant in p["npc"].keys():
 				var value: Variant = p["npc"][stat]
 				if not NPC_STAT_LIMITS.has(stat) or not (typeof(value) == TYPE_FLOAT or typeof(value) == TYPE_INT) or not is_finite(value) \
@@ -300,6 +310,9 @@ func _check_game_semantics() -> String:
 			return "recipe %s references unknown item" % r["id"]
 		craftable[r["output"]["item_id"]] = true
 	var uses_new: bool = game["session"].has("time_limit")
+	var uses_needs: bool = modules.has("survival")
+	if uses_needs and bool(modules["survival"]["config"].get("thirst_enabled", false)):
+		return "thirst is not supported by runtime %s" % RUNTIME_VERSION
 	var obtainable := _obtainable_items()
 	var entities: Dictionary = {}
 	for e: Dictionary in game["entities"]:
@@ -323,7 +336,19 @@ func _check_game_semantics() -> String:
 				return "entity %s requires an unknown item or the item it gives" % e["id"]
 			if not obtainable.has(e["requires_item"]):
 				return "entity %s requires an item nothing in the game provides" % e["id"]
-		if e.has("heal"):
+		if e.has("food") or e.has("warmth_radius_m"):
+			uses_needs = true
+		if e.has("warmth_radius_m"):
+			var r := float(e["warmth_radius_m"])
+			if not (e["kind"] == "prop" or e["kind"] == "marker") or not (r >= WARMTH_RADIUS_LIMITS[0] and r <= WARMTH_RADIUS_LIMITS[1]) \
+					or not modules.has("survival") or not bool(modules["survival"]["config"].get("warmth_enabled", false)):
+				return "entity %s has an invalid warmth_radius_m" % e["id"]
+		if e.has("food"):
+			if e["kind"] != "loot" or e.has("item_id") or e.has("quantity") or e.has("heal") \
+					or int(e["food"]) < FOOD_LIMITS[0] or int(e["food"]) > FOOD_LIMITS[1] \
+					or not modules.has("survival") or not bool(modules["survival"]["config"].get("hunger_enabled", false)):
+				return "entity %s has an invalid food" % e["id"]
+		elif e.has("heal"):
 			if e["kind"] != "loot" or e.has("item_id") or e.has("quantity") or not modules.has("attributes"):
 				return "entity %s has an invalid heal" % e["id"]
 		elif e["kind"] == "resource" or e["kind"] == "loot":
@@ -395,6 +420,10 @@ func _check_game_semantics() -> String:
 			return "rule %s has an invalid action" % r["id"]
 		if a["type"] == "notify" and not a.has("message"):
 			return "rule %s has an invalid action" % r["id"]
+	if uses_needs:
+		var declared := _semver(String(game["runtime_version"]))
+		if declared.is_empty() or declared[2] < _semver(RULES_VERSION)[2]:
+			return "the game uses survival needs added in runtime %s but declares runtime %s" % [RULES_VERSION, game["runtime_version"]]
 	if uses_rules_v2:
 		var declared := _semver(String(game["runtime_version"]))
 		if declared.is_empty() or declared[2] < _semver(RULES_VERSION)[2]:

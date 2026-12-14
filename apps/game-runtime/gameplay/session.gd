@@ -10,6 +10,7 @@ const Inventory = preload("res://gameplay/inventory.gd")
 const Attributes = preload("res://gameplay/attributes.gd")
 const Objectives = preload("res://gameplay/objectives.gd")
 const Rules = preload("res://gameplay/rules.gd")
+const Survival = preload("res://gameplay/survival.gd")
 
 const SAVE_SCHEMA_VERSION := 1
 const MAX_EVENT_DEPTH := 8
@@ -28,6 +29,7 @@ var _capabilities: Dictionary = {
 	"objectives": [Objectives, ["interaction"]],
 	"rules": [Rules, ["objectives"]],
 	"npc": [SimpleModules.Npc, ["movement", "attributes"]],
+	"survival": [Survival, ["attributes"]],
 }
 
 var spec: Dictionary = {}
@@ -48,6 +50,7 @@ var combat: RefCounted
 var objectives: RefCounted
 var rules: RefCounted
 var npc: RefCounted
+var survival: RefCounted
 
 var clock := 0.0
 var player_position := Vector3.ZERO
@@ -178,9 +181,14 @@ func _tick_time_limit() -> void:
 		emit("timer.warning", {"seconds_left": int(ceil(left))})
 
 
-## True when something in this game can lower the player's health (a hostile). The HUD shows health only then.
+## True when something in this game can lower the player's health (a hostile, hunger or cold). The HUD shows
+## health only then.
 func can_be_harmed() -> bool:
-	if attributes == null or npc == null:
+	if attributes == null:
+		return false
+	if survival != null and (survival.hunger_on() or survival.warmth_on()):
+		return true
+	if npc == null:
 		return false
 	for id: String in entities.keys():
 		if entities[id]["def"]["kind"] == "npc":
@@ -334,6 +342,20 @@ func op_interact(entity_id: String, actor: Vector3, request_id: String = "") -> 
 			emit("entity.used", {"entity_id": entity_id, "effect": effect})
 			return used_result
 		"loot":
+			if ent["def"].has("food"):
+				# A food pickup (runtime 0.1.2): refills hunger and is gone. Refused when not hungry.
+				if survival == null:
+					return {"ok": false, "code": "module.disabled"}
+				if not bool(ent["alive"]):
+					return {"ok": false, "code": "loot.empty"}
+				var ate: Dictionary = survival.eat(float(ent["def"]["food"]))
+				if not ate["ok"]:
+					return ate
+				ent["alive"] = false
+				var eat_result := _remember(request_id, ate)
+				emit("player.ate", {"amount": ate["ate"], "hunger": survival.hunger, "source": entity_id})
+				emit("entity.destroyed", {"entity_id": entity_id, "cause": "used"})
+				return eat_result
 			if ent["def"].has("heal"):
 				# A health pickup: restores health and is gone. Refused at full health so it is not wasted.
 				if attributes == null:

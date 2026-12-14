@@ -135,7 +135,9 @@ class Npc extends ModuleBase:
 	const REACH_TOLERANCE_M := 0.25
 	const STEER_ANGLES: Array[float] = [0.0, 0.785, -0.785, 1.571, -1.571]   # radians: ahead, then 45 and 90 degrees
 	const MAX_SLOPE := 1.0          # rise over run (45 degrees): a drone never climbs anything steeper
-	var brains: Dictionary = {}   # entity id -> {state, cooldown, home}
+	const PATROL_SPEED_SHARE := 0.5 # a patrol walks; a chase runs
+	const PATROL_POINTS := 4
+	var brains: Dictionary = {}   # entity id -> {state, cooldown, home, patrol}
 
 	func start() -> void:
 		for id: String in session.entities.keys():
@@ -147,9 +149,11 @@ class Npc extends ModuleBase:
 				"windup": clampf(float(stats.get("attack_windup_s", 0.0)), 0.0, 5.0),
 				"speed": clampf(float(stats.get("speed", 2.5)), 0.0, 8.0),
 				"aggro": clampf(float(stats.get("aggro_range_m", 10.0)), 0.0, 40.0),
-				"reach": clampf(float(stats.get("attack_range_m", 1.8)), 0.5, 4.0),
+				"reach": clampf(float(stats.get("attack_range_m", 1.8)), 0.5, 20.0),   # beyond 4 m: the turret (0.1.2)
 				"damage": clampf(float(stats.get("attack_damage", 5.0)), 0.0, 100.0),
-				"interval": clampf(float(stats.get("attack_cooldown_s", 1.2)), 0.3, 10.0)}
+				"interval": clampf(float(stats.get("attack_cooldown_s", 1.2)), 0.3, 10.0),
+				# Runtime 0.1.2: an idle hostile with a patrol radius walks a loop round its post, and goes back to it.
+				"patrol": clampf(float(stats.get("patrol_radius_m", 0.0)), 0.0, 30.0), "leg": 0, "stuck": 0.0}
 			session.attributes.add_pool(id, float(stats.get("max_health", 30.0)))
 
 	func tick(delta: float) -> void:
@@ -183,7 +187,9 @@ class Npc extends ModuleBase:
 				b["state"] = "attack"
 			elif b["state"] != "idle" or (dist <= float(b["aggro"]) and session.has_line_of_sight(pos, session.player_position, id)):
 				b["state"] = "chase"
-			if b["state"] == "chase" and dist > 0.01:
+			if b["state"] == "idle" and float(b["patrol"]) > 0.0:
+				_patrol(id, ent, b, delta)
+			elif b["state"] == "chase" and dist > 0.01:
 				_step(id, ent, to_player / dist, float(b["speed"]) * delta)
 			elif b["state"] == "attack" and float(b["cooldown"]) <= 0.0:
 				if session.has_line_of_sight(pos, session.player_position, id):
@@ -195,6 +201,27 @@ class Npc extends ModuleBase:
 						session.damage_player(float(b["damage"]), id)
 				elif dist > 0.3:
 					_step(id, ent, to_player / dist, float(b["speed"]) * delta)   # a wall is between: work round it
+
+	## The next corner of the patrol square round the post. A blocked corner is skipped after a second of trying.
+	func patrol_point(b: Dictionary) -> Vector3:
+		var home: Vector3 = b["home"]
+		var angle := PI / 4.0 + TAU * float(int(b["leg"]) % PATROL_POINTS) / float(PATROL_POINTS)
+		return home + Vector3(cos(angle), 0.0, sin(angle)) * float(b["patrol"])
+
+	func _patrol(id: String, ent: Dictionary, b: Dictionary, delta: float) -> void:
+		var pos: Vector3 = ent["position"]
+		var target := patrol_point(b)
+		var to := Vector2(target.x - pos.x, target.z - pos.z)
+		if to.length() < 0.5:
+			b["leg"] = int(b["leg"]) + 1
+			b["stuck"] = 0.0
+			return
+		_step(id, ent, to.normalized(), float(b["speed"]) * PATROL_SPEED_SHARE * delta)
+		if (ent["position"] as Vector3).is_equal_approx(pos):
+			b["stuck"] = float(b["stuck"]) + delta
+			if float(b["stuck"]) > 1.0:
+				b["leg"] = int(b["leg"]) + 1
+				b["stuck"] = 0.0
 
 	## How far through its wind-up a hostile is: 0 when not winding up, rising to 1 just before the hit.
 	func windup_progress(id: String) -> float:

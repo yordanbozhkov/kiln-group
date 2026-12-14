@@ -115,7 +115,9 @@ export interface Template { id: string; name: string; genre: string; biome: stri
 export interface Capabilities {
   provider: Provider; hosted_ai: HostedAiStatus; runtime_version: string; generator_version: string; catalogue_version: string; runtime_available: boolean;
   modules: ModuleInfo[]; templates: Template[];
-  intents: { biome: Record<string, string[]>; genre: Record<string, string[]>; lighting: Record<string, string[]>; modifiers: Record<string, string[]> };
+  intents: { biome: Record<string, string[]>; genre: Record<string, string[]>; lighting: Record<string, string[]>; modifiers: Record<string, string[]>;
+    /** "collect: sea shells" or "guard: sentry turrets" -> the words that choose it (improvement plan 3.2). */
+    themes?: Record<string, string[]> };
   unsupported: { terms: string[]; message: string }[]; edit_commands: string[]; job_stages: string[];
   limits: { world_sizes_m: number[]; max_entities: number; max_players: number; request_bytes: number };
   asset_import: { available: boolean; reason: string };

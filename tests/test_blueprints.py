@@ -95,3 +95,20 @@ def test_a_one_goal_game_carries_only_what_its_goal_needs(genre, biome, loops):
         grew = len(needed) > before
     handed_out = {e["item_id"] for e in spec["entities"] if "item_id" in e}
     assert handed_out <= needed, "pickups for items nothing needs: %s" % sorted(handed_out - needed)
+
+
+def test_a_guard_that_is_not_a_hostile_is_refused(monkeypatch, tmp_path):
+    shutil.copytree(blueprints.BLUEPRINT_DIR, tmp_path / "b")
+    path = tmp_path / "b" / "scavenging.json"
+    table = json.loads(path.read_text(encoding="utf-8"))
+    table["guard_assets"] = ["builtin.loot"]
+    path.write_text(json.dumps(table), encoding="utf-8")
+    monkeypatch.setattr(blueprints, "BLUEPRINT_DIR", tmp_path / "b")
+    blueprints.table.cache_clear()
+    blueprints.biomes.cache_clear()
+    try:
+        with pytest.raises(blueprints.BlueprintError, match="not a hostile"):
+            blueprints.table("scavenging")
+    finally:
+        blueprints.table.cache_clear()
+        blueprints.biomes.cache_clear()

@@ -7,7 +7,7 @@ import type { Capabilities } from "@/lib/types";
 import { ErrorState, Loading, SupportBadge, useLoad } from "@/components/ui";
 
 // The same names New game uses, so a setting has one name on every page.
-const GROUP_NAMES: Record<string, string> = { biome: "Biome", genre: "Genre", lighting: "Time of day", modifiers: "Terrain and plants" };
+const GROUP_NAMES: Record<string, string> = { biome: "Biome", genre: "Genre", lighting: "Time of day", modifiers: "Terrain and plants", themes: "Themes" };
 
 export default function DocsPage() {
   const caps = useLoad<Capabilities>("docs-caps", (signal) => api("/capabilities", { signal }));
@@ -52,16 +52,16 @@ export default function DocsPage() {
         )}
         <ul>
           <li><strong>English only.</strong> Kiln reads descriptions in English, and all of its pages are in English, including dates and numbers. Other languages are not read yet, and Review says so when it happens.</li>
-          <li><strong>The choices decide the game.</strong> A game&apos;s objectives, items and rules come from its genre and the other New game choices. A description helps pick the closest preset, and on Review it can change how hilly the land is and how much grows on it. It cannot add new things to a game.</li>
+          <li><strong>The choices decide the game.</strong> A game&apos;s objectives, items and rules come from its genre and the other New game choices. A description helps pick the closest preset, and on Review it can change how hilly the land is and how much grows on it. It can also pick a theme from a short fixed list: what a collecting walk gathers, and what guards a game that has enemies. It cannot add new things to a game.</li>
           <li><strong>Review shows what was read.</strong> It lists each thing Kiln took from your words, the words that did not change anything, and anything you asked for that is not built yet.</li>
         </ul>
         {c ? (
           <div className="grid">
-            {(["biome", "genre", "lighting", "modifiers"] as const).map((group) => (
+            {(["biome", "genre", "lighting", "modifiers", "themes"] as const).filter((group) => c.intents[group]).map((group) => (
               <div key={group} className="panel stack-sm" style={{ padding: 16 }}>
                 <h3 style={{ marginTop: 0 }}>{GROUP_NAMES[group]}</h3>
                 <dl className="kv" style={{ gridTemplateColumns: "minmax(90px, auto) 1fr" }}>
-                  {Object.entries(c.intents[group]).map(([value, words]) => (
+                  {Object.entries(c.intents[group] ?? {}).map(([value, words]) => (
                     <div key={value} style={{ display: "contents" }}><dt>{titleCase(value)}</dt><dd className="small">{words.join(", ")}</dd></div>
                   ))}
                 </dl>

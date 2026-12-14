@@ -11,7 +11,7 @@
     "objectives": "supported",
     "rules": "supported",
     "npc": "experimental",
-    "survival": "planned",
+    "survival": "experimental",
     "construction": "planned"
   },
   "modules": [
@@ -25,7 +25,7 @@
     { "id": "objectives", "version": "1.0.0", "description": "Sequential collect, craft, reach, defeat and use objectives", "dependencies": [{ "id": "interaction", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": ["objective.completed"], "state_schema_version": 1, "priority": "P0" },
     { "id": "rules", "version": "1.0.0", "description": "Allowlisted event-condition-action interpreter", "dependencies": [{ "id": "objectives", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": [], "state_schema_version": 1, "priority": "P0" },
     { "id": "npc", "version": "1.0.0", "description": "Simple hostile state machine with a wind-up before each hit (experimental)", "dependencies": [{ "id": "movement", "min_version": "1.0.0" }, { "id": "attributes", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": ["entity.destroyed"], "state_schema_version": 1, "priority": "P1" },
-    { "id": "survival", "version": "1.0.0", "description": "Hunger and thirst effects (planned)", "dependencies": [{ "id": "attributes", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": [], "state_schema_version": 1, "priority": "P1" },
+    { "id": "survival", "version": "1.0.0", "description": "Hunger and warmth: food refills hunger, fires bring warmth back (experimental; no thirst)", "dependencies": [{ "id": "attributes", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": [], "state_schema_version": 1, "priority": "P1" },
     { "id": "construction", "version": "1.0.0", "description": "Snap placement building (planned)", "dependencies": [{ "id": "inventory", "min_version": "1.0.0" }, { "id": "interaction", "min_version": "1.0.0" }], "authority": "local_or_server", "commands": [], "events": [], "state_schema_version": 1, "priority": "P1" }
   ]
 }

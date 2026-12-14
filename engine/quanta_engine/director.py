@@ -47,9 +47,13 @@ MODIFIERS = {
     "hilly": ["hilly", "hills", "mountain", "mountainous", "rugged", "steep"],
     "flat": ["flat", "plain", "plains"],
     "hostile": ["enemy", "enemies", "hostile", "hostiles", "drone", "drones", "sentry", "sentries", "guard", "guards", "guarded",
+                "turret", "turrets",
                 "combat", "fight", "fighting", "battle"],
     # Words that ask for a game with nothing to fight. They are read the same way as "no enemies".
     "peaceful": ["peaceful", "non-violent", "nonviolent", "pacifist", "cozy", "cosy", "calm"],
+    # Survival needs (improvement plan 3.9, experimental): hunger and cold, only in survival games.
+    "needs": ["hunger", "hungry", "starve", "starving", "food", "eat", "eating", "cold", "freezing", "warmth",
+              "keep warm", "stay warm", "temperature", "survival needs"],
     # Words for the gentle walk: exploring and picking things up, nothing to fight or craft. They choose that game
     # when the description names no kind of game itself. The keepsakes it collects are named here too.
     "gentle": ["walk", "walking", "stroll", "strolling", "wander", "wandering", "hike", "hiking", "ramble", "relaxing",
@@ -67,11 +71,11 @@ UNSUPPORTED = [
     (["gun", "guns", "shooter", "rifle", "firearm", "firearms", "shooting", "bow", "bows", "rifles", "pistol", "pistols", "ranged"], "Ranged weapons aren't supported yet. Combat is basic melee only."),
     (["base building", "construction", "build a base", "shelter placement", "build a cabin", "build a house", "build a fort",
       "hut", "treehouse", "fortress"], "Construction (placing your own buildings) isn't supported yet (planned module)."),
-    (["hunger", "thirst", "temperature", "stamina", "starve"], "Survival needs (hunger, thirst) aren't supported yet (planned module)."),
+    (["thirst", "thirsty", "stamina"], "Thirst and stamina aren't supported yet. Survival games can have hunger and cold (experimental)."),
     (["dialogue", "story", "conversation", "conversations", "companions"], "Quests with dialogue aren't supported yet. Objectives are collect, craft, reach and defeat."),
     (["magic", "spell", "spells", "wizard"], "Magic systems aren't supported yet."),
     (["zombie", "monster", "dragon", "alien", "robot", "ghost", "skeleton", "bandit", "pirate", "soldier", "boss"],
-     "Only one hostile type (sentry drone, experimental) is available."),
+     "The only hostiles are a patrolling sentry drone and, in big scavenging maps, a sentry turret (experimental)."),
     (["animal", "wildlife", "deer", "wolf", "wolves", "bear", "boar", "bird", "fish", "fishing", "hunt", "hunting", "pet", "cat",
       "dog", "horse", "dinosaur", "creature", "insect", "bug"], "Animals and creatures aren't supported yet."),
     (["farming", "farm", "gardening", "garden", "crop", "crops", "cooking", "cook", "recipe book"],
@@ -137,6 +141,10 @@ def _vocabulary() -> set[str]:
     for terms, _message in UNSUPPORTED:
         for term in terms:
             words.update(term.split(" "))
+    for kind in blueprints.themes().values():
+        for theme in kind.values():
+            for term in theme["words"]:
+                words.update(term.split(" "))
     return words
 
 
@@ -197,6 +205,18 @@ def read_description(prompt: str) -> dict:
         refused.append({"field": "hostile", "value": True, "matched": (no_mods["hostile"] or mods["peaceful"])["written"]})
     elif mods["hostile"]:
         asked["hostile"] = {"value": True, "matched": mods["hostile"]["written"], "close": False}
+    if no_mods["needs"]:
+        refused.append({"field": "needs", "value": "hunger and cold", "matched": no_mods["needs"]["written"]})
+    elif mods["needs"]:
+        asked["needs"] = {"value": True, "matched": mods["needs"]["written"], "close": False}
+    # Themes (3.2): one closed list per kind. A theme is read when exactly one of its kind is named and not ruled
+    # out; guards only when enemies were not ruled out.
+    for kind, rows in blueprints.themes().items():
+        if kind == "guard" and any(r["field"] == "hostile" for r in refused):
+            continue
+        hits = [(tid, hit) for tid, row in rows.items() if (hit := reading.find(row["words"]))]
+        if len(hits) == 1:
+            asked["theme_" + kind] = {"value": hits[0][0], "matched": hits[0][1]["written"], "close": False}
     if (mods["gentle"] or mods["peaceful"]) and "hostile" not in asked:
         asked["gentle"] = {"value": True, "matched": (mods["peaceful"] or mods["gentle"])["written"], "close": False,
                            "words": [m["written"] for m in reading.matches(MODIFIERS["gentle"]) if not m["negated"]]}
@@ -343,9 +363,24 @@ def interpret(prompt: str, choices: dict | None = None) -> dict:
                                                 asked.get("gentle", {}).get("matched"))})
         elif "hostile" in asked or params.get("hostile"):
             params["hostile"] = True
-            interpreted.append({"field": "hostile", "value": "sentry drone (experimental)",
+            interpreted.append({"field": "hostile", "value": "guards (experimental)",
                                 "source": "keyword" if "hostile" in asked else "template",
                                 "matched": asked["hostile"]["matched"] if "hostile" in asked else None})
+        if "needs" in asked:
+            params["needs"] = True          # kept either way: the builder adds needs only to a survival game
+            if params.get("genre") == "survival":
+                interpreted.append({"field": "needs", "value": NEEDS_LABEL, "source": "keyword", "matched": asked["needs"]["matched"]})
+            elif params.get("genre"):
+                unsupported.append({"term": asked["needs"]["matched"], "message": NEEDS_ONLY_SURVIVAL})
+        for kind in ("collect", "guard"):
+            hit = asked.get("theme_" + kind)
+            # Kept in the parameters either way (New game choices may make it count, and the builder ignores a theme it
+            # cannot use), but said back only when this game uses it: a collect theme in the gentle walk, a guard
+            # theme where there are enemies.
+            if hit:
+                params.setdefault("theme", {})[kind] = hit["value"]
+                if params.get("gentle") if kind == "collect" else params.get("hostile"):
+                    interpreted.append(theme_entry(kind, hit["value"], "keyword", hit["matched"]))
     if needed:
         details()
         return {"status": "choice_required", "provider": PROVIDER, "interpreted": interpreted,
@@ -368,6 +403,16 @@ def interpret(prompt: str, choices: dict | None = None) -> dict:
     left_out = bool(unsupported or read["unrecognised"])
     return {"status": "ok", "provider": PROVIDER, "interpreted": interpreted, "unsupported": unsupported,
             "choices": [], "params": params, "understanding": _understanding(bool(asked), left_out), **extras}
+
+
+NEEDS_LABEL = "hunger and cold (experimental)"
+NEEDS_ONLY_SURVIVAL = "Hunger and cold are only in survival games (experimental)."
+
+
+def theme_entry(kind: str, theme_id: str, source: str, matched: str | None) -> dict:
+    """How a read theme is said back on Review: "Theme: sea shells, from 'shells'"."""
+    return {"field": "theme_" + kind, "value": blueprints.themes()[kind][theme_id]["label"], "theme": theme_id,
+            "source": source, "matched": matched}
 
 
 def with_preset(prompt: str, params: dict, interpretation: dict) -> dict:
@@ -428,8 +473,25 @@ def with_preset(prompt: str, params: dict, interpretation: dict) -> dict:
         conflict("loops", "combat", asked["hostile"]["matched"], "no combat")
     elif "hostile" in asked:
         agrees("loops", "combat", asked["hostile"]["matched"])
-    added = {k: v for k, v in interpretation.get("params", {}).items() if k in ("vegetation_density", "elevation_m")}
-    shown = [i for i in interpretation.get("interpreted", []) if i["field"] in added]
+    added = {k: v for k, v in interpretation.get("params", {}).items() if k in ("vegetation_density", "elevation_m", "theme")}
+    if "theme" in added:
+        loops = set(params.get("loops") or [])
+        gentle = params.get("genre") == "exploration" and "gathering" in loops and not loops & {"crafting", "combat"}
+        added["theme"] = {k: v for k, v in added["theme"].items() if (gentle if k == "collect" else has_combat)}
+        if not added["theme"]:
+            added.pop("theme")
+    shown = [i for i in interpretation.get("interpreted", []) if i["field"] in added and i["field"] != "theme"]
+    hosted_read = bool(interpretation.get("provider", {}).get("ai"))
+    if "needs" in asked and params.get("genre") == "survival":
+        added["needs"] = True
+        agrees("needs", NEEDS_LABEL, asked["needs"]["matched"])
+    elif "needs" in asked:
+        read["unsupported"].append({"term": asked["needs"]["matched"], "message": NEEDS_ONLY_SURVIVAL})
+    elif interpretation.get("params", {}).get("needs") and params.get("genre") == "survival":
+        added["needs"] = True               # read by the hosted model
+        agrees("needs", NEEDS_LABEL, "")
+    shown += [theme_entry(kind, tid, "keyword" if "theme_" + kind in asked else ("hosted_ai" if hosted_read else "keyword"),
+                          asked.get("theme_" + kind, {}).get("matched")) for kind, tid in added.get("theme", {}).items()]
     for item in shown:
         agrees(item["field"], item["value"], item.get("matched") or "", item.get("source") == "close_match")
     # Unsupported terms may come from a hosted model; what the words say about counts and sizes always comes from here.
@@ -670,7 +732,8 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
     # The genre's content comes from its table (content/blueprints/<genre>.json); the biome table fills what
     # differs per biome. Everything below is the same for every genre.
     table_name = blueprints.table_for(genre, gentle)
-    t = blueprints.fill(blueprints.table(table_name), blueprints.biome_vars(biome))
+    theme = params.get("theme") if isinstance(params.get("theme"), dict) else {}
+    t = blueprints.fill(blueprints.table(table_name), blueprints.theme_vars(biome, theme))
     wood_asset = blueprints.biomes()[biome]["wood_asset"]
     loop_on = {"gathering": extra_gathering, "crafting": extra_crafting}
 
@@ -748,21 +811,45 @@ def build_blueprint(project_id: str, title: str, params: dict, description: str 
             modules.append(_module("attributes", {"max_health": 100}))
         modules += [_module("combat", {"damage": 12}), _module("npc")]
         by_id = {e["id"]: e for e in entities}
+        # New games get the patrolling drone (runtime 0.1.2). builtin.sentry stays as it was, so games saved before
+        # keep loading on the runtime they declare.
+        guard_assets = t.get("guard_assets", ["builtin.sentry_patrol"])
+        if theme.get("guard") in blueprints.themes()["guard"]:
+            guard_assets = blueprints.themes()["guard"][theme["guard"]]["assets"]
         for n, guarded in enumerate(guard_points[: 2 if big else 1]):
             gx, gz = by_id[guarded]["position"][0], by_id[guarded]["position"][2]
             spot = placer.place_near(gx, gz, 5.0, 8.0) or placer.place(far * 0.4, far * 0.6, 6)
             sentry_id = "sentry_%02d" % (n + 1)
-            entities.append(_entity(sentry_id, "builtin.sentry", "npc", spot))
+            entities.append(_entity(sentry_id, guard_assets[n % len(guard_assets)], "npc", spot))
             kit = placer.place_near(gx, gz, 14.0, 24.0, 6.0) or placer.place(far * 0.3, far * 0.5, 6)
             entities.append(_entity("medkit_%02d" % (n + 1), "builtin.medkit", "loot", kit, heal=40))
             if loops is not None:
                 before(first_step_at(guarded), _objective(
-                    "defeat_sentry" if n == 0 else "defeat_sentry_%02d" % (n + 1), "defeat", sentry_id, 1,
-                    "Disable the sentry drone" if n == 0 else "Disable the second sentry drone"))
+                    "defeat_sentry" if n == 0 else "defeat_sentry_%02d" % (n + 1), "defeat", sentry_id, 1, "Disable the guard"))
         # Named in the order they are met on the route, whichever guard point each one came from.
+        names = {aid: a["record"]["name"].lower() for aid, a in catalogue.assets().items()}
+        seen: dict[str, int] = {}
         for n, o in enumerate([o for o in objectives if o["type"] == "defeat"]):
+            name = names.get(next(e["asset_id"] for e in entities if e["id"] == o["target_id"]), "guard")
+            seen[name] = seen.get(name, 0) + 1
             o["id"] = "defeat_sentry" if n == 0 else "defeat_sentry_%02d" % (n + 1)
-            o["label"] = "Disable the sentry drone" if n == 0 else "Disable the second sentry drone"
+            o["label"] = "Disable the %s%s" % ("second " if seen[name] == 2 else "", name)
+    # Survival needs (improvement plan 3.9, experimental): hunger and warmth, in a survival game that asks for them.
+    # Food grows along the way; a few fires burn off the route. The cold comes sooner when it is overcast or dusk.
+    if params.get("needs") and genre == "survival" and t.get("needs"):
+        nd = t["needs"]
+        if not any(m["id"] == "attributes" for m in modules):
+            modules.append(_module("attributes", {"max_health": 100}))
+        warmth_minutes = nd["warmth_minutes"].get(lighting, max(nd["warmth_minutes"].values()))
+        modules.append(_module("survival", {"hunger_enabled": True, "thirst_enabled": False, "warmth_enabled": True,
+                                            "hunger_minutes": nd["hunger_minutes"], "warmth_minutes": warmth_minutes}))
+        for n in range(nd["food_count"][1 if big else 0]):
+            entities.append(_entity("food_%02d" % (n + 1), nd["food_asset"], "loot",
+                                    placer.place(far * (0.15 + 0.13 * n), far * (0.3 + 0.13 * n), 8), food=nd["food"]))
+        for n in range(nd["fire_count"][1 if big else 0]):
+            entities.append(_entity("fire_%02d" % (n + 1), nd["fire_asset"], "prop",
+                                    placer.place(far * (0.25 + 0.25 * n), far * (0.4 + 0.25 * n), 10),
+                                    warmth_radius_m=nd["fire_radius_m"]))
     full_route = list(objectives)           # the time limit is sized from the whole route, before steps are dropped
     if loops is not None and "quests" not in loops:
         # No quest list: the game keeps its one goal. Rules that announce other steps go with them.
@@ -1010,8 +1097,8 @@ def _edit_one(spec: dict, raw: str) -> dict:
     if (m := re.search(r"(?:\bto|\bof|=)\s*(-?\d+),(\d+)(?![\d,])", low)) and not re.search(r"\b(?:move|add|place|put|spawn)\b", low):
         return done("Write decimals with a point: %s.%s, not %s,%s." % (m.group(1), m.group(2), m.group(1), m.group(2)))
     if _HOSTILE_COUNT.search(t):
-        return {"refused": "Kiln Director can't add enemies or change how many there are yet. A game has the one sentry drone "
-                           "its kind of game places, and only where combat is part of it."}
+        return {"refused": "Kiln Director can't add enemies or change how many there are yet. A game has the guards "
+                           "its kind of game places (one on a 256 m map, two on a 512 m map), and only where combat is part of it."}
     if _HOSTILE_STAT.search(t) and not re.search(r"\b(?:move|delete|remove)\b.*\bto\s+-?\d", t):
         return {"refused": "Kiln Director can't change the sentry drone's speed, health or damage yet. It can move or delete "
                            "the drone, and change how much damage your own attacks do."}

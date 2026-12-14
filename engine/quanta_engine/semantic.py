@@ -43,9 +43,28 @@ def uses_rules_v2(spec: dict) -> bool:
                or r["action"]["type"] in ("win_session", "fail_session") for r in spec.get("rules", []))
 
 
+# Hostile stats added in runtime 0.1.2 (in the asset catalogue): a patrol, and a reach beyond melee (the turret).
+MELEE_REACH_LIMIT_M = 4.0
+
+
+def uses_hostiles_v2(spec: dict) -> bool:
+    assets = catalogue.assets()
+    for e in spec.get("entities", []):
+        stats = assets.get(e.get("asset_id"), {}).get("prefab", {}).get("npc") if e.get("kind") == "npc" else None
+        if stats and ("patrol_radius_m" in stats or float(stats.get("attack_range_m", 0.0)) > MELEE_REACH_LIMIT_M):
+            return True
+    return False
+
+
+def uses_needs(spec: dict) -> bool:
+    """Survival needs (runtime 0.1.2): the survival module, food pickups or warming fires."""
+    return any(m.get("id") == "survival" for m in spec.get("modules", [])) \
+        or any("food" in e or "warmth_radius_m" in e for e in spec.get("entities", []))
+
+
 def required_runtime(spec: dict) -> str:
     """The lowest runtime version that understands everything this spec uses."""
-    if uses_rules_v2(spec):
+    if uses_rules_v2(spec) or uses_hostiles_v2(spec) or uses_needs(spec):
         return RULES_RUNTIME_VERSION
     uses_new = "time_limit" in spec.get("session", {}) \
         or any(k in e for e in spec.get("entities", []) for k in NEW_ENTITY_FIELDS) \
@@ -135,6 +154,9 @@ def validate_spec(spec: dict) -> list[dict]:
                     _version_tuple(have["version"]) < _version_tuple(dep["min_version"]):
                 out.append(_d("module.dependency_version", "Module %s requires %s >= %s"
                               % (m["id"], dep["id"], dep["min_version"]), "/modules/%d" % i))
+    if "survival" in mods and mods["survival"]["config"].get("thirst_enabled"):
+        out.append(_d("unsupported.thirst", "Thirst isn't supported yet. Survival games can have hunger and cold (experimental)",
+                      "/modules/%d/config/thirst_enabled" % next(i for i, m in enumerate(spec["modules"]) if m["id"] == "survival")))
     if "movement" in mods:
         mv = mods["movement"]["config"]
         if mv["sprint_speed"] < mv["walk_speed"]:
@@ -185,7 +207,20 @@ def validate_spec(spec: dict) -> list[dict]:
             out.append(_d("entity.bounds", "Entity %s is outside the %dm world" % (e["id"], w["size_m"]), path + "/position"))
         if abs(y) > MAX_Y_OFFSET_M:
             out.append(_d("entity.offset", "Entity %s height offset exceeds %dm" % (e["id"], MAX_Y_OFFSET_M), path + "/position"))
-        if "heal" in e:
+        needs_cfg = mods["survival"]["config"] if "survival" in mods else {}
+        if "warmth_radius_m" in e:
+            # A warming fire (survival needs): a prop or marker that brings warmth back nearby.
+            if e["kind"] not in ("prop", "marker"):
+                out.append(_d("entity.fields", "Entity %s: warmth_radius_m belongs on a prop or marker" % e["id"], path + "/warmth_radius_m"))
+            if not needs_cfg.get("warmth_enabled"):
+                out.append(_d("module.missing", "Warming fire %s needs the survival module with warmth on" % e["id"], path))
+        if "food" in e:
+            # A food pickup (survival needs): loot that refills hunger instead of giving an item.
+            if e["kind"] != "loot" or "item_id" in e or "quantity" in e or "heal" in e:
+                out.append(_d("entity.fields", "Entity %s: food belongs on a loot entity without item_id, quantity or heal" % e["id"], path + "/food"))
+            if not needs_cfg.get("hunger_enabled"):
+                out.append(_d("module.missing", "Food %s needs the survival module with hunger on" % e["id"], path))
+        elif "heal" in e:
             # A health pickup: loot that restores health instead of giving an item.
             if e["kind"] != "loot" or "item_id" in e or "quantity" in e:
                 out.append(_d("entity.fields", "Entity %s: heal belongs on a loot entity without item_id or quantity" % e["id"], path + "/heal"))

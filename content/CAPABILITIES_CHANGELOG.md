@@ -19,6 +19,19 @@ declaring the lowest runtime they need, so they still say 0.1.1 unless they use 
   single-goal mixes below.
 - A game with one goal (no quest list) now leaves out items nothing needs and the pickups that hand them out:
   exploration with gathering only, scavenging with gathering only, and scavenging with combat only.
+- Hostiles: the sentry drone now patrols its post (`patrol_radius_m`, new asset `builtin.sentry_patrol`), and big
+  scavenging maps add a sentry turret (`builtin.sentry_turret`) that does not move and fires from range after a
+  wind-up that can be dodged. A hit's reach (`attack_range_m`) may now be up to 20 m; reach above 4 m or a patrol
+  needs runtime 0.1.2. `builtin.sentry` is unchanged, so games that use it still declare 0.1.1. `loop.combat` note
+  rewritten to say so.
+- Themes: a description can choose from a short fixed list in `content/blueprints/themes.json`: what the gentle walk
+  collects (sea shells, wildflowers, metal offcuts) and what guards a game with combat (sentry drones, sentry
+  turrets). Both the keyword reader and the hosted model pick only from that list, and Review says what was picked.
+- Survival needs (experimental): the `survival` module is no longer planned. A survival game whose description asks
+  for hunger or cold gets hunger and warmth bars, berry bushes to eat (`food`, new asset `builtin.berry_bush`) and
+  fires to warm up by (`warmth_radius_m`). Empty bars cost a little health until the player eats or warms up. The
+  cold comes sooner when it is overcast and sooner still at dusk. Thirst is refused, not ignored. `genre.survival`
+  description says so. A game with survival needs declares runtime 0.1.2.
 
 ## 0.3.0 (2026-12-14)
 
