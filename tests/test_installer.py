@@ -30,10 +30,18 @@ def test_installs_for_one_user_without_administrator_rights():
     assert "{commonpf" not in ISS and "{autopf" not in ISS
 
 
+def test_kiln_started_from_setup_can_follow_the_python_folder_link():
+    # v0.1.0-rc.1 failed here: what Setup starts inherits RedirectionGuard, which blocks the link uv makes for Python.
+    assert "{app}\\Start Kiln.cmd" in ISS.split("[Run]", 1)[1].split("\n[", 1)[0]
+    assert setting("RedirectionGuard") == "no"
+
+
 def test_uninstall_removes_only_what_setup_and_first_start_put_in_the_program_folder():
     section = ISS.split("[UninstallDelete]", 1)[1]
     targets = re.findall(r'Name: "([^"]+)"', section)
     assert targets, "nothing is cleaned up"
+    for package in ("engine\\quanta_engine", "services\\platform-api\\quanta_api"):      # Python writes these when Kiln runs
+        assert "{app}\\%s\\__pycache__" % package in targets, package
     for target in targets:
         assert target.startswith("{app}\\"), target
         assert ".quanta" not in target, "an old install may keep its data in .quanta: never delete it"

@@ -32,6 +32,11 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
+; "Start Kiln now" runs the first setup as a child of Setup, and children inherit RedirectionGuard, which blocks folder
+; links made without administrator rights. uv makes one for Python (.tools\python\cpython-3.13-...), so with the guard
+; on the first start fails with "untrusted mount point" (os error 448). The guard protects elevated installers; this one
+; never asks for administrator rights.
+RedirectionGuard=no
 #ifdef Sign
 SignTool=kilnsign $f
 SignedUninstaller=yes
@@ -63,3 +68,7 @@ Type: filesandordirs; Name: "{app}\.venv"
 Type: filesandordirs; Name: "{app}\apps\platform-web\node_modules"
 Type: filesandordirs; Name: "{app}\apps\platform-web\.next"
 Type: filesandordirs; Name: "{app}\apps\game-runtime\.godot"
+Type: filesandordirs; Name: "{app}\engine\quanta_engine\__pycache__"
+Type: filesandordirs; Name: "{app}\services\platform-api\quanta_api\__pycache__"
+Type: filesandordirs; Name: "{app}\scripts\__pycache__"
+Type: files; Name: "{app}\apps\platform-web\tsconfig.tsbuildinfo"

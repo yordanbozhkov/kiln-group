@@ -33,6 +33,9 @@ One page. Every step is run by a person; none is automated yet. A build that ski
     `scripts\installer.ps1 -Thumbprint <thumbprint> -TimestampUrl <your CA's timestamp address>` (or `-PfxPath`
     with the password in `KILN_SIGN_PFX_PASSWORD`): the player, Setup and the uninstaller are then signed. Without a
     certificate the installer is unsigned and Windows SmartScreen warns; tell testers so.
+9d. Run the installer by hand, tick "Start Kiln now" on its last page, and wait until Kiln opens in the browser. Then
+    stop Kiln, start it from the Start menu, and uninstall it. A silent install does not test this: programs started
+    from Setup run under its restrictions, which is how `v0.1.0-rc.1` went out with a first start that failed.
 10. Unpack the zip into an empty folder on a clean Windows account and run `Start Kiln.cmd`. Record the time to the
     first screen and whether the download step worked. A warm cache does not count.
 
